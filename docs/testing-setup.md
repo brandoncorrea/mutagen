@@ -27,6 +27,8 @@ src/
     mutation-status.js
     report-data.js
     pool.js
+    stop-timed-out-run.js       ← stops a run that timed out, or restarts
+    close-runner.js             ← close() within its limit
   cli/
     args.js
     dispatch.js
@@ -38,6 +40,7 @@ src/
     vitest.js                   ← the runner: warm and cold modes
     vitest-specs.js             ← which test files a run asks for
     vitest-session.js           ← one Vitest, and its runs
+    vitest-workers.js           ← the worker processes a Vitest's runs start
     vitest-run-watch.js         ← the reporter: ended modules, one cancel
     vitest-verdict.js           ← judges a run by what it asked for
     vitest-failures.js          ← failures by file and test
@@ -47,6 +50,8 @@ tests/
     ast-engine.test.js
     report-data.test.js
     pool.test.js
+    stop-timed-out-run.test.js
+    close-runner.test.js
   cli/
     args.test.js
     shared.test.js
@@ -68,10 +73,13 @@ tests/
     vitest-windows-paths.test.js ← the same, with node:path as on Windows
     vitest-verdict.test.js
     vitest-run-watch.test.js
+    vitest-workers.test.js
     vitest-helpers.js           ← vitest runner mock utilities
   integration/                  ← npm run test:integration
     vitest-real.test.js         ← the vitest runner on real Vitest
     vitest-real-timeout.test.js
+    vitest-workers-real.test.js ← the worker tracker on real processes
+    mutagen-timeout.test.js     ← mutagen's command line on a looping mutant
     real-vitest/                ← fixture projects and the runner process
 ```
 
@@ -179,6 +187,8 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | `makeMutant(id, name, status, line)` | Creates a mutant object for report tests |
 | `capture()` | Returns `{ out, lines }` for capturing log output |
 | `hashOf(content)` | SHA-256 hash prefix for incremental mode tests |
+| `twoMutantSource` | A source with two mutants: `'if (a === b && c === d) {}'` |
+| `runnerWithLoopingRuns(results)` | A runner whose runs come to `results` in turn, `LOOPS` for one that never ends until the runner's `abort()`; each run waits for the one before it, as one Vitest's do |
 
 ### `tests/runners/vitest-helpers.js`
 
@@ -188,6 +198,9 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | `useMockVitest(mock)` | Serves the mock from the mocked `createVitest` |
 | `vitestOptionsPassed()` | The options the runner created Vitest with |
 | `runResult(unhandledErrors)` | What `runTestSpecifications` resolves to |
+| `runStuckInALoop(mock)` | The next run hangs until a second cancel, as one with a worker stuck in a loop does |
+| `runStuckUntilItsWorkerIsKilled(mock)` | The next run starts a worker and hangs until it is killed; returns the worker |
+| `runThatNeverEnds(mock)` | The next run, and its cancels, never end |
 
 ### `tests/integration/real-vitest/`
 
@@ -195,8 +208,10 @@ Mocks of Vitest can't show that the runner works with a real Vitest, so the
 `vitest-real*.test.js` files drive it against a real one: mutagen's own,
 the Vitest it supports. Each test builds a small project in the temp
 directory, set up the way a user's is: mutagen in `node_modules` (a copy of
-`src/`) and `node_modules/vitest` linked to mutagen's own Vitest. The runner then runs in a child process, as it does
-in a user's project, and the test talks to it over IPC. They take a few
+`src/`) and `node_modules/vitest` linked to mutagen's own Vitest, as are
+mutagen's own dependencies. The runner then runs in a child process, as it does
+in a user's project, and the test talks to it over IPC. `mutagen-timeout.test.js`
+runs mutagen's command line in such a project instead. They take a few
 seconds each, so they run apart from the unit tests (`npm run
 test:integration`).
 
@@ -205,8 +220,11 @@ test:integration`).
 | `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `writeFile(path, text)`, `resolve`, `throughSymlink()` (a path to the project through a symlink), `testFilesRun`, `forgetRuns`, `remove` (the teardown) |
 | `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
 | `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
-| `startRunnerProcess(project, options)` | Starts the runner; `preflight`, `run({ timeout })`, `switchFile(sourceFile)`, `closesWithin(ms)`, `exitsOnItsOwnWithin(ms)`. Options go over IPC as JSON, so `relatedTests` is given as the list of test files its hook returns |
+| `startRunnerProcess(project, options)` | Starts the runner; `preflight`, `run({ timeout })`, `switchFile(sourceFile)`, `abort()`, `closesWithin(ms)`, `exitsOnItsOwnWithin(ms)`. Options go over IPC as JSON, so `relatedTests` is given as the list of test files its hook returns |
 | `RUNNER_MODES` | The runner's warm and cold modes, for `describe.each` |
+| `projectWithALoopingMutant({ warm })` | A project whose `src/count.js` has a mutant that loops forever, then one the tests kill and one they don't, with a mutagen config that makes only those; its Vitest runner is warm unless `warm` is false |
+| `runMutagen(project, args)` | Runs mutagen's command line in the project, in a process group the project owns; resolves to `{ exitCode, stdout, stderr, leftRunning }` |
+| `looping-process.js` | A script stuck in a loop, for the worker tracker's test |
 | `ON_WINDOWS` | For `describe.skipIf`: the harness doesn't run on Windows |
 
 Each fixture test file logs its own runs, so `testFilesRun()` shows which

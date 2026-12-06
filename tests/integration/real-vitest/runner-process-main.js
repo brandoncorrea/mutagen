@@ -30,6 +30,7 @@ async function carryOut(command, { options, timeout, sourceFile }) {
   if (command === 'create') return createRunner(options)
   if (command === 'run') return withTimeout(runner.run, timeout)
   if (command === 'switchFile') return runner.switchFile(sourceFile)
+  if (command === 'abort') return runner.abort()
   if (command === 'close') return runner.close()
   throw new Error(`unknown command: ${command}`)
 }

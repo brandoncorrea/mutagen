@@ -44,18 +44,17 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest with a timeout', 
   })
 
   describe('warm mode', () => {
-    // Known defect: a timed-out run is only walked away from. Its worker
-    // keeps looping, so the next mutant's run waits behind it and times out
-    // too, and close() waits for it forever. Timeout recovery is to stop
-    // the run's workers and restart the runner.
-    it('leaves a timed-out run going, so the next run times out and close never finishes', async () => {
+    it('stops a timed-out run on abort, so the next mutant is killed by its own run', async () => {
       await timeOutOnALoopingMutant(WARM).catch(() => {})
+      await runner.abort()
       project.writeSource(MATH_MUTANTS.subtracting)
 
-      const nextRun = runner.run({ timeout: MUTATION_TIMEOUT_MS })
+      const result = await runner.run({ timeout: MUTATION_TIMEOUT_MS })
 
-      await expect(nextRun).rejects.toThrow('timed out')
-      expect(await runner.closesWithin(CLOSE_LIMIT_MS)).toBe(false)
+      expect(result).toMatchObject({
+        passed: false,
+        killedBy: [project.resolve('tests/math.test.js')]
+      })
     })
   })
 
@@ -72,15 +71,11 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest with a timeout', 
       })
     })
 
-    // Known defect: a timed-out run is only walked away from, and close()
-    // has nothing to close (each run's Vitest is its own), so the looping
-    // run's Vitest is never stopped and the process can't exit. Timeout
-    // recovery is to stop the run's workers.
-    it('leaves a timed-out run going after close, so the process can not exit', async () => {
+    it('stops a timed-out run on close, so the process can exit', async () => {
       await timeOutOnALoopingMutant(COLD).catch(() => {})
 
       expect(await runner.closesWithin(CLOSE_LIMIT_MS)).toBe(true)
-      expect(await runner.exitsOnItsOwnWithin(EXIT_LIMIT_MS)).toBe(false)
+      expect(await runner.exitsOnItsOwnWithin(EXIT_LIMIT_MS)).toBe(true)
     })
   })
 })

@@ -4,7 +4,9 @@
  * for concurrent execution.
  *
  * Runner interface:
- *   { applyMutation(source), run(), close() }
+ *   { applyMutation(source), run(), stopTimedOutRun(), close() }
+ * stopTimedOutRun() is called after a run that timed out, before the
+ * runner's next mutant.
  *
  * Usage:
  *   const pool = createPool({ workerCount: 4, createRunner })
@@ -12,7 +14,9 @@
  *   await pool.close()
  */
 
+import { closeRunner } from './close-runner.js'
 import { judgeMutant } from './judge-mutant.js'
+import { STATUS } from './mutation-status.js'
 import { emptyOutcomes, recordOutcome } from './outcomes.js'
 
 // Module-level tracking of active pools for process signal cleanup
@@ -116,21 +120,11 @@ async function runPool(pool, mutations, poolOptions, runOptions) {
   return outcomes
 }
 
-const CLOSE_TIMEOUT = 5000
-
 async function closePool(pool) {
   if (pool.closed) return
   pool.closed = true
   untrackPool(pool)
-  await Promise.all(pool.runners.map(runner =>
-    Promise.race([
-      runner.close().then(() => false),
-      new Promise(resolve => setTimeout(() => resolve(true), CLOSE_TIMEOUT))
-    ]).then(timedOut => {
-      if (timedOut)
-        console.warn('Warning: runner.close() timed out after 5s')
-    })
-  ))
+  await Promise.all(pool.runners.map(closeRunner))
 }
 
 async function ensureRunners(pool, { createRunner, workerCount }) {
@@ -156,6 +150,7 @@ async function runOne(runner, mutation, outcomes, options = {}) {
   const { timeout, onResult } = options
   runner.applyMutation(mutation.source)
   const verdict = await judgeMutant(runner.run, timeout)
+  if (verdict.status === STATUS.TIMEOUT) await runner.stopTimedOutRun()
   recordOutcome(outcomes, mutation, verdict)
   onResult?.({ mutation, status: verdict.status })
 }

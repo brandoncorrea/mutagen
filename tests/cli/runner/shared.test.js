@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest'
-import { PREFLIGHT_ABORT_MSG, runPreflightTests } from '../../../src/cli/runner/shared.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { PREFLIGHT_LIMIT_MS } from '../../../src/core/preflight-limit.js'
+import {
+  PREFLIGHT_ABORT_MSG, PREFLIGHT_TIMEOUT_MSG, runPreflightTests
+} from '../../../src/cli/runner/shared.js'
 
 describe('shared constants', () => {
   it('exports PREFLIGHT_ABORT_MSG constant', () => {
@@ -7,16 +11,22 @@ describe('shared constants', () => {
       '\nABORT: Tests already FAILING on original source. Fix the suite first.\n'
     )
   })
+
+  it('says how long the tests had to finish on the original', () => {
+    expect(PREFLIGHT_TIMEOUT_MSG).toBe(
+      '\nABORT: Tests did not FINISH on original source within 5 minutes. Fix the suite first.\n'
+    )
+  })
 })
+
+function capture() {
+  const errors = []
+  return { out: { log: () => {}, error: msg => errors.push(msg) }, text: () => errors.join('') }
+}
 
 describe('runPreflightTests', () => {
   const copy = {
     mapPaths: paths => paths?.map(path => path.replace('/copy/', `${process.cwd()}/`))
-  }
-
-  function capture() {
-    const errors = []
-    return { out: { log: () => {}, error: msg => errors.push(msg) }, text: () => errors.join('') }
   }
 
   it('passes when the runner says its preflight passed', async () => {
@@ -77,4 +87,42 @@ describe('runPreflightTests', () => {
 
     expect(text()).toBe(PREFLIGHT_ABORT_MSG)
   })
+
+  it('says the tests did not finish when the runner\'s preflight outlasted the limit', async () => {
+    const { out, text } = capture()
+
+    const result = await runPreflightTests(out, { preflight: { passed: false, timedOut: true } })
+
+    expect(result).toEqual({ error: true })
+    expect(text()).toBe(PREFLIGHT_TIMEOUT_MSG)
+  })
 })
+
+describe('a live preflight', () => {
+  afterEach(() => vi.useRealTimers())
+
+  async function preflightEndingAfter(ms) {
+    vi.useFakeTimers()
+    const { out, text } = capture()
+    const runner = {
+      run: () => new Promise(resolve => setTimeout(resolve, ms, { passed: true }))
+    }
+    const preflight = runPreflightTests(out, runner)
+    await vi.advanceTimersByTimeAsync(PREFLIGHT_LIMIT_MS)
+    return { result: await preflight, text }
+  }
+
+  it('is given up on when the tests outlast the limit', async () => {
+    const { result, text } = await preflightEndingAfter(PREFLIGHT_LIMIT_MS + 1)
+
+    expect(result).toEqual({ error: true })
+    expect(text()).toBe(PREFLIGHT_TIMEOUT_MSG)
+  })
+
+  it('is waited for up to the limit', async () => {
+    const { result } = await preflightEndingAfter(PREFLIGHT_LIMIT_MS - 1)
+
+    expect(result).toEqual({})
+  })
+})
+

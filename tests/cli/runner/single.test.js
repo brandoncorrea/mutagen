@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -17,9 +17,10 @@ vi.mock('../../../src/core/temp-copy.js')
 import { runSingle } from '../../../src/cli/runner/index.js'
 import { reportMutation } from '../../../src/cli/runner/shared.js'
 import { prepareMutationConfig } from '../../../src/core/generate.js'
+import { CLOSE_LIMIT_MS } from '../../../src/core/close-runner.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { testMutators, sourceCode, genericArrowSource, mockFs as _mockFs, noop } from '../helpers.js'
+import { testMutators, sourceCode, twoMutantSource, genericArrowSource, mockFs as _mockFs, noop, LOOPS, runnerWithLoopingRuns } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -352,7 +353,7 @@ describe('runSingle', () => {
       out: { log: msg => lines.push(msg), error: () => {} }
     })
 
-    expect(lines.some(line => line.includes('timeout'))).toBe(false)
+    expect(lines.some(line => line.endsWith('... timeout'))).toBe(false)
   })
 
   it('suppresses error report with survivorsOnly', async () => {
@@ -510,5 +511,117 @@ describe('runSingle', () => {
     expect(result.error).toBe(true)
     expect(runner.run).not.toHaveBeenCalled()
     expect(errors.some(msg => msg.includes('ABORT'))).toBe(true)
+  })
+})
+
+describe('a run that times out', () => {
+  const TIMEOUT_MS = 50
+
+  function runWith(runner, createRunner = vi.fn().mockResolvedValue(runner)) {
+    mockFs({ [resolve('src/a.js')]: twoMutantSource })
+    return runSingle({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner,
+      timeout: TIMEOUT_MS,
+      out: noop
+    })
+  }
+
+  function withoutAbort(runner) {
+    const { abort, ...rest } = runner
+    return rest
+  }
+
+  const statusesOf = result =>
+    result.jsonData.mutants.map(({ status }) => status).sort()
+
+  it('is stopped before the next mutant runs, which its own run judges', async () => {
+    const runner = runnerWithLoopingRuns([
+      { passed: true },
+      LOOPS,
+      { passed: false, killedBy: ['t.js'] }
+    ])
+
+    const result = await runWith(runner)
+
+    expect(statusesOf(result)).toEqual(['killed', 'timeout'])
+  })
+
+  it('restarts a runner with no abort(), so the next mutant runs on a fresh one', async () => {
+    const stuck = withoutAbort(runnerWithLoopingRuns([{ passed: true }, LOOPS]))
+    const fresh = runnerWithLoopingRuns([{ passed: false, killedBy: ['t.js'] }])
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(stuck)
+      .mockResolvedValueOnce(fresh)
+
+    const result = await runWith(stuck, createRunner)
+
+    expect(statusesOf(result)).toEqual(['killed', 'timeout'])
+    expect(stuck.close).toHaveBeenCalled()
+  })
+
+  it('closes the runner it went on with once the run ends', async () => {
+    const stuck = withoutAbort(runnerWithLoopingRuns([{ passed: true }, LOOPS]))
+    const fresh = runnerWithLoopingRuns([{ passed: false, killedBy: ['t.js'] }])
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(stuck)
+      .mockResolvedValueOnce(fresh)
+
+    await runWith(stuck, createRunner)
+
+    expect(fresh.close).toHaveBeenCalled()
+  })
+
+  it('writes the original source back before it restarts the runner', async () => {
+    const stuck = withoutAbort(runnerWithLoopingRuns([{ passed: true }, LOOPS]))
+    let sourceAtRestart
+    const lastWriteTo = path => writeFileSync.mock.calls
+      .filter(([written]) => written === path).at(-1)?.[1]
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(stuck)
+      .mockImplementationOnce(async sourceFile => {
+        sourceAtRestart = lastWriteTo(sourceFile)
+        return runnerWithLoopingRuns([])
+      })
+
+    await runWith(stuck, createRunner)
+
+    expect(sourceAtRestart).toBe(twoMutantSource)
+  })
+})
+
+describe('a runner that never finishes closing', () => {
+  let warn
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    warn.mockRestore()
+    vi.useRealTimers()
+  })
+
+  it('is given up on, so the run ends and cleans up its worktree', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const runner = {
+      run: vi.fn().mockResolvedValue({ passed: true }),
+      close: vi.fn(() => new Promise(() => {}))
+    }
+    const wt = fakeWorktree()
+    createTempCopy.mockReturnValue(wt)
+
+    const running = runSingle({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(runner),
+      out: noop
+    })
+    await vi.advanceTimersByTimeAsync(CLOSE_LIMIT_MS)
+    await running
+
+    expect(wt.cleanup).toHaveBeenCalled()
   })
 })

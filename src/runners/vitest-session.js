@@ -3,8 +3,16 @@
  * test modules it asked for (vitest-verdict.js).
  */
 
+import { resolvesWithin } from '../core/timeout.js'
 import { createRunWatch } from './vitest-run-watch.js'
 import { judgeRun } from './vitest-verdict.js'
+import { trackWorkers } from './vitest-workers.js'
+
+/**
+ * How long a cancelled run has to end before its workers are killed, and
+ * then again before the run is given up on.
+ */
+const STOP_WAIT_MS = 5000
 
 /**
  * Vitest's own bail is turned off whatever the project's config says: the
@@ -15,6 +23,7 @@ import { judgeRun } from './vitest-verdict.js'
  */
 export async function startVitestSession(createVitest, vitestOpts) {
   const runWatch = createRunWatch()
+  const workers = trackWorkers()
   const vitest = await withoutVitestSignalHandlers(() => createVitest({
     ...vitestOpts,
     watch: false,
@@ -22,17 +31,63 @@ export async function startVitestSession(createVitest, vitestOpts) {
     coverage: { enabled: false },
     reporters: [runWatch.reporter]
   }))
+  // The runs going, each with whether abort() has stopped it
+  const running = new Set()
   return {
     vitest,
     async run(specs) {
       if (!specs.length) return judgeRun([], [])
-      runWatch.begin(vitest)
-      const { unhandledErrors } = await vitest.runTestSpecifications(specs)
-      await runWatch.end()
-      return judgeRun(
-        specs, runWatch.endedModules(), errorsJudged(vitest, unhandledErrors))
+      const run = {
+        verdict: workers.startedBy(() => runAndJudge(vitest, runWatch, specs)),
+        isAborted: false
+      }
+      running.add(run)
+      try {
+        const verdict = await run.verdict
+        return run.isAborted ? { ...verdict, aborted: true } : verdict
+      } finally {
+        running.delete(run)
+      }
+    },
+    /**
+     * Stops the runs going. Each says it was aborted, so that whoever
+     * started it starts no other on the back of it.
+     */
+    async abort() {
+      const runs = [...running]
+      for (const run of runs) run.isAborted = true
+      for (const run of runs) await stopRun(vitest, run.verdict, workers)
     }
   }
+}
+
+async function runAndJudge(vitest, runWatch, specs) {
+  runWatch.begin(vitest)
+  const { unhandledErrors } = await vitest.runTestSpecifications(specs)
+  await runWatch.end()
+  return judgeRun(
+    specs, runWatch.endedModules(), errorsJudged(vitest, unhandledErrors))
+}
+
+const ABORT_REASON = 'abort'
+
+/**
+ * Stops the run going. Vitest's cancel waits for the tests running to end,
+ * which one stuck in a loop never does; a second cancel stops its workers.
+ * The run has ended once it and both cancels have. If it hasn't in time,
+ * its workers are killed, and if it still hasn't, it is given up on.
+ */
+async function stopRun(vitest, running, workers) {
+  const ended = Promise.allSettled([
+    running,
+    vitest.cancelCurrentRun(ABORT_REASON),
+    vitest.cancelCurrentRun(ABORT_REASON)
+  ])
+  if (await resolvesWithin(ended, STOP_WAIT_MS)) return
+  workers.kill()
+  if (await resolvesWithin(ended, STOP_WAIT_MS)) return
+  throw new Error('the run did not stop, though its workers were killed '
+    + `${STOP_WAIT_MS}ms ago`)
 }
 
 /**

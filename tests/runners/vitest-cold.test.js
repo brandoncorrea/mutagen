@@ -4,7 +4,7 @@ vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
 import { createVitest } from 'vitest/node'
-import { createMockVitest, useMockVitest } from './vitest-helpers.js'
+import { createMockVitest, runStuckInALoop, useMockVitest } from './vitest-helpers.js'
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -165,6 +165,61 @@ describe('createVitestRunner', () => {
       await runner.close()
 
       expect(mock.close).not.toHaveBeenCalled()
+    })
+
+    it('stops a run still going when closed, as one stuck in a loop, and closes its Vitest', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([specA])
+      useMockVitest(mock)
+      runStuckInALoop(mock)
+      const runner = await createVitestRunner('src/a.js', { warm: false })
+      const run = runner.run()
+      await vi.waitFor(() => expect(mock.runTestSpecifications).toHaveBeenCalled())
+
+      await runner.close()
+
+      await expect(run).resolves.toMatchObject({ inconclusive: true })
+      expect(mock.close).toHaveBeenCalled()
+    })
+
+    it('resolves close() once the run going has ended', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([specA])
+      useMockVitest(mock)
+      runStuckInALoop(mock, { stopsAfterMs: 10 })
+      const runner = await createVitestRunner('src/a.js', { warm: false })
+      let ended = false
+      runner.run().catch(() => {}).then(() => { ended = true })
+      await vi.waitFor(() => expect(mock.runTestSpecifications).toHaveBeenCalled())
+
+      await runner.close()
+
+      expect(ended).toBe(true)
+    })
+
+    it('runs nothing in a Vitest still starting when the runner closed, and closes it', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([specA])
+      let finishStarting
+      createVitest.mockImplementation(({ reporters = [] }) => new Promise(resolve => {
+        finishStarting = () => {
+          mock.reporters = reporters
+          resolve(mock)
+        }
+      }))
+      const runner = await createVitestRunner('src/a.js', { warm: false })
+      const run = runner.run()
+      await vi.waitFor(() => expect(finishStarting).toBeDefined())
+
+      await runner.close()
+      finishStarting()
+
+      await expect(run).rejects.toMatchObject({
+        name: 'Error',
+        message: 'the runner closed before the run began'
+      })
+      expect(mock.runTestSpecifications).not.toHaveBeenCalled()
+      expect(mock.close).toHaveBeenCalled()
     })
 
     it('has no preflight of its own: mutagen runs the tests once instead', async () => {

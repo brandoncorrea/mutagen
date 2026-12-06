@@ -17,6 +17,7 @@ export const testMutators = [{
 }]
 
 export const sourceCode = 'if (a === b) {}'
+export const twoMutantSource = 'if (a === b && c === d) {}'
 // Parses only as TypeScript without JSX: in a .tsx file, <T> opens an element
 export const genericArrowSource = 'const same = <T>(a: T, b: T) => a === b'
 export const HASH_PREFIX_LENGTH = 16
@@ -42,6 +43,33 @@ export function fakeRunner(results) {
 export function runnerAfterPreflight(run) {
   run.mockImplementationOnce(async () => ({ passed: true }))
   return { run, close: vi.fn().mockResolvedValue(undefined) }
+}
+
+/** A result for runnerWithLoopingRuns: a run that never ends by itself. */
+export const LOOPS = Symbol('loops')
+
+/**
+ * A runner whose runs go one after another, as a warm Vitest's do: each
+ * starts once the one before has ended. Its runs end with the results
+ * given, in order, then pass; a LOOPS run never ends by itself, as one
+ * stuck in an endless loop, and abort() ends it, inconclusive.
+ */
+export function runnerWithLoopingRuns(results) {
+  const queued = [...results]
+  let lastRun = Promise.resolve()
+  let endLoop = () => {}
+  const loop = () => new Promise(resolve => {
+    endLoop = () => resolve({ passed: false, inconclusive: true })
+  })
+  return {
+    run: vi.fn(() => {
+      const result = queued.shift() ?? { passed: true }
+      lastRun = lastRun.then(() => (result === LOOPS ? loop() : result))
+      return lastRun
+    }),
+    abort: vi.fn(async () => endLoop()),
+    close: vi.fn().mockResolvedValue(undefined)
+  }
 }
 
 export function mockFs(readFileSync, files) {

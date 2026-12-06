@@ -312,6 +312,12 @@ Mutagen creates a temporary worktree (project copy) and writes mutations there. 
 
 A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them) and `switchFile(sourceFile)` (move on to another source without being created again). A failed run of `run()` that is not `inconclusive` counts as a kill. A `run()` that throws, other than by timing out, is an `error`.
 
+A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is stopped before the next mutant, which gets a run of its own. A runner may have `abort()` for that: it stops the run going, so the same runner can run the next mutant. Mutagen gives it 15 seconds. A runner with no `abort()`, or whose `abort()` fails or runs out of time, is closed and created again, on the original source.
+
+`close()` should stop a run still going too. Mutagen gives it 5 seconds and then goes on without it.
+
+The tests have 5 minutes to finish on the original source. If they haven't, mutagen aborts, saying so. A runner's own `preflight` that ran past that should be `{ passed: false, timedOut: true }`.
+
 ## Vitest runner
 
 Built-in adapter for Vitest 5:
@@ -338,6 +344,12 @@ kills the mutant, crediting the test files and tests that failed; one in
 which every one ends passed (or skipped) with no error outside a test
 lets it survive; anything else is inconclusive. It stops a run on its
 first failure. It collects no coverage.
+
+A run that outlasts `--timeout` is stopped with Vitest's cancel, twice,
+which stops its workers mid-test. If the run hasn't ended 5 seconds later,
+the runner kills its worker processes. A warm runner then runs the next
+mutant in the same Vitest; a cold one starts a fresh Vitest, as it does for
+every run. A preflight that outlasts 5 minutes is stopped the same way.
 
 Against each mutant it runs the test files related to the source, as
 Vitest's `--related` finds them (all of them when it finds none), those

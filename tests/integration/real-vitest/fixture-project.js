@@ -1,8 +1,9 @@
 /**
  * A small project in the temp directory, set up the way a user's project
  * is: mutagen installed in node_modules (a copy of this checkout's src), and
- * node_modules/vitest linked to the Vitest installed here, mutagen's own.
- * The runner then imports that project's Vitest.
+ * node_modules/vitest linked to the Vitest installed here, mutagen's own,
+ * as are mutagen's own dependencies. The runner then imports that
+ * project's Vitest.
  *
  * Each case gets its own directory. The project sits in it, next to a log
  * that the fixture test files append their names to whenever they run, so
@@ -46,7 +47,7 @@ export async function createFixtureProject({ sourceFile, files }) {
   const processGroups = await watchProcessGroups(caseDir)
   const root = join(caseDir, 'project')
   installMutagen(root)
-  linkVitest(root)
+  linkDependencies(root)
   writeFiles(root, { 'package.json': '{ "type": "module" }\n', ...files })
   return {
     root,
@@ -106,8 +107,17 @@ function killProcessGroup(group) {
   try {
     process.kill(-group, 'SIGKILL')
   } catch (error) {
-    if (error.code !== 'ESRCH') throw error
+    if (!isNothingRunningIn(error)) throw error
   }
+}
+
+/**
+ * Whether a signal to a process group failed because nothing runs in it:
+ * the group is gone (ESRCH) or, on macOS, holds only processes that have
+ * exited and are not reaped yet (EPERM).
+ */
+export function isNothingRunningIn(error) {
+  return error.code === 'ESRCH' || error.code === 'EPERM'
 }
 
 function installMutagen(root) {
@@ -116,9 +126,15 @@ function installMutagen(root) {
   cpSync(join(MUTAGEN_ROOT, 'package.json'), join(installed, 'package.json'))
 }
 
-function linkVitest(root) {
-  const installed = join(MUTAGEN_ROOT, 'node_modules/vitest')
-  symlinkSync(realpathSync(installed), join(root, 'node_modules/vitest'))
+function linkDependencies(root) {
+  const { dependencies } = JSON.parse(
+    readFileSync(join(MUTAGEN_ROOT, 'package.json'), 'utf-8'))
+  for (const name of ['vitest', ...Object.keys(dependencies)]) {
+    const installed = realpathSync(join(MUTAGEN_ROOT, 'node_modules', name))
+    const link = join(root, 'node_modules', name)
+    mkdirSync(dirname(link), { recursive: true })
+    symlinkSync(installed, link)
+  }
 }
 
 /**

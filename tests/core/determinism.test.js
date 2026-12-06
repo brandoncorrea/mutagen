@@ -33,6 +33,7 @@ function deterministicRunner() {
       return Promise.resolve({ passed: false, killedBy: ['test.js'] })
     }),
     close: vi.fn().mockResolvedValue(),
+    stopTimedOutRun: vi.fn().mockResolvedValue(),
     applyMutation: vi.fn().mockImplementation(source => {
       currentSource = source
     })

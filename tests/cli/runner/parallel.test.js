@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -17,9 +17,10 @@ vi.mock('../../../src/core/temp-copy.js')
 
 import { runParallel, createBatchPool } from '../../../src/cli/runner/index.js'
 import { prepareMutationConfig } from '../../../src/core/generate.js'
+import { CLOSE_LIMIT_MS } from '../../../src/core/close-runner.js'
 import { createPool } from '../../../src/core/pool.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { testMutators, sourceCode, genericArrowSource, noop, fakePoolRunner, mockFs as _mockFs, outcomes } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
@@ -33,6 +34,7 @@ function fakeWorktree() {
   return {
     root: tempRoot,
     resolve: vi.fn((path) => path.replace(resolve('.'), tempRoot)),
+    mapPaths: vi.fn(paths => paths),
     cleanup: vi.fn()
   }
 }
@@ -608,3 +610,168 @@ describe('createBatchPool', () => {
     expect(createTempCopy).toHaveBeenCalled()
   })
 })
+
+/** A pool worker over src/a.js, whose runners createRunner makes. */
+async function workerOver(createRunner) {
+  mockFs({ [resolve('src/a.js')]: sourceCode, [resolve('src/b.js')]: sourceCode })
+  createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
+  createBatchPool({ workerCount: 1, sourceFile: resolve('src/a.js'), createRunner })
+  return createPool.mock.calls[0][0].createRunner()
+}
+
+/** A runner whose close() takes a moment, and that says when it has closed. */
+function slowClosingRunner(results) {
+  const runner = { ...fakePoolRunner(results), closed: false }
+  runner.close = vi.fn(() => new Promise(resolve => setTimeout(resolve, 10))
+    .then(() => { runner.closed = true }))
+  return runner
+}
+
+describe('a pool worker closing its runner', () => {
+  it('removes its temp copy only once the runner has closed', async () => {
+    const runner = slowClosingRunner()
+    const worker = await workerOver(vi.fn().mockResolvedValue(runner))
+    let closedAtCleanup
+    createTempCopy.mock.results[0].value.cleanup
+      .mockImplementation(() => { closedAtCleanup = runner.closed })
+
+    await worker.close()
+
+    expect(closedAtCleanup).toBe(true)
+  })
+
+  it('moving to another source, starts another runner once the old one has closed, and runs on it', async () => {
+    const old = slowClosingRunner()
+    const next = fakePoolRunner([{ passed: false, killedBy: [] }])
+    let oldClosedAtStart
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(old)
+      .mockImplementationOnce(async () => {
+        oldClosedAtStart = old.closed
+        return next
+      })
+    const worker = await workerOver(createRunner)
+
+    await worker.switchFile(resolve('src/b.js'))
+    const result = await worker.run()
+
+    expect(oldClosedAtStart).toBe(true)
+    expect(result.passed).toBe(false)
+  })
+
+  it('runParallel ends only once its preflight runner has closed', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const preflightRunner = slowClosingRunner([{ passed: true }])
+    createPool.mockReturnValue({
+      run: vi.fn().mockResolvedValue(outcomes()),
+      close: vi.fn().mockResolvedValue()
+    })
+
+    await runParallel({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      workerCount: 1,
+      out: noop
+    })
+
+    expect(preflightRunner.closed).toBe(true)
+  })
+})
+
+describe('a pool worker after a timed-out run', () => {
+  it('stops the run with its runner\'s abort(), and goes on with the runner', async () => {
+    const runner = { ...fakePoolRunner([]), abort: vi.fn().mockResolvedValue() }
+    const createRunner = vi.fn().mockResolvedValue(runner)
+    const worker = await workerOver(createRunner)
+
+    await worker.stopTimedOutRun()
+
+    expect(runner.abort).toHaveBeenCalled()
+    expect(createRunner).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes the original source back, then restarts a runner with no abort()', async () => {
+    const stuck = fakePoolRunner([])
+    const fresh = fakePoolRunner([])
+    let sourceAtRestart
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(stuck)
+      .mockImplementationOnce(async sourceFile => {
+        sourceAtRestart = writeFileSync.mock.calls
+          .filter(([path]) => path === sourceFile).at(-1)?.[1]
+        return fresh
+      })
+    const worker = await workerOver(createRunner)
+    worker.applyMutation('if (a !== b) {}')
+
+    await worker.stopTimedOutRun()
+    await worker.close()
+
+    expect(stuck.close).toHaveBeenCalled()
+    expect(sourceAtRestart).toBe(sourceCode)
+    expect(fresh.close).toHaveBeenCalled()
+  })
+})
+
+describe('runners that never finish closing', () => {
+  let warn
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    warn.mockRestore()
+    vi.useRealTimers()
+  })
+
+  it('runParallel gives up on its preflight runner\'s close, and ends', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const preflightRunner = {
+      ...fakePoolRunner([{ passed: true }]),
+      close: vi.fn(() => new Promise(() => {}))
+    }
+    const poolRun = vi.fn().mockResolvedValue(outcomes())
+    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+
+    const running = runParallel({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      workerCount: 1,
+      out: noop
+    })
+    await vi.advanceTimersByTimeAsync(CLOSE_LIMIT_MS)
+
+    await expect(running).resolves.toHaveProperty('jsonData')
+  })
+
+  it('a pool worker gives up on, and removes its temp copy anyway', async () => {
+    const runner = { ...fakePoolRunner([]), close: vi.fn(() => new Promise(() => {})) }
+    const worker = await workerOver(vi.fn().mockResolvedValue(runner))
+
+    const closing = worker.close()
+    await vi.advanceTimersByTimeAsync(CLOSE_LIMIT_MS)
+    await closing
+
+    expect(createTempCopy.mock.results[0].value.cleanup).toHaveBeenCalled()
+  })
+
+  it('a pool worker moving to another source gives up on, and starts another runner', async () => {
+    const stuck = { ...fakePoolRunner([]), close: vi.fn(() => new Promise(() => {})) }
+    const next = fakePoolRunner([])
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(stuck)
+      .mockResolvedValueOnce(next)
+    const worker = await workerOver(createRunner)
+
+    const switching = worker.switchFile(resolve('src/b.js'))
+    await vi.advanceTimersByTimeAsync(CLOSE_LIMIT_MS)
+    await switching
+
+    expect(createRunner).toHaveBeenCalledTimes(2)
+  })
+})
+

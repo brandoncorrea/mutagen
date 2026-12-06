@@ -7,11 +7,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
+import { closeRunner } from '../../core/close-runner.js'
 import { generateMutations } from '../../core/generate.js'
 import { createPool } from '../../core/pool.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
 import { countOutcomes, inOriginalPaths } from '../../core/outcomes.js'
 import { toJsonMutants } from '../../core/report-data.js'
+import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
 import { createTempCopy } from '../../core/temp-copy.js'
 import { printRunReport } from '../report.js'
 import { createOrderedBuffer } from '../progress.js'
@@ -65,7 +67,7 @@ export async function runParallel(options) {
       { ...options, workerCount, original, out }
     )
   } finally {
-    await preflightRunner.close()
+    await closeRunner(preflightRunner)
   }
 }
 
@@ -114,39 +116,44 @@ async function runWithNewPool(mutations, options) {
 async function createRunnerWithOptions(options) {
   const { sourceFile, createRunner } = options
   const tempCopy = createTempCopy(process.cwd())
-  const initialTemp = tempCopy.resolve(sourceFile)
-
-  const state = {
-    sourceFile,
-    tempSource: initialTemp,
-    runner: await createRunner(initialTemp, { root: tempCopy.root })
-  }
+  const state = { sourceFile, tempSource: tempCopy.resolve(sourceFile) }
+  const startRunner = () =>
+    createRunner(state.tempSource, { root: tempCopy.root })
+  state.runner = await startRunner()
 
   return {
     applyMutation(source) { writeFileSync(state.tempSource, source) },
     async run() {
       return inOriginalPaths(await state.runner.run(), tempCopy)
     },
+    // The original goes back first, so a runner started again, if it runs
+    // the tests as it starts, runs them on the original
+    async stopTimedOutRun() {
+      restoreOriginal(state)
+      state.runner = await stopTimedOutRun(state.runner, startRunner)
+    },
     async switchFile(newSourceFile) {
-      await switchRunnerToFile(state, tempCopy, createRunner, newSourceFile)
+      await switchRunnerToFile(state, tempCopy, startRunner, newSourceFile)
     },
     async close() {
-      await state.runner.close()
+      await closeRunner(state.runner)
       tempCopy.cleanup()
     }
   }
 }
 
-async function switchRunnerToFile(state, tempCopy, createRunner, newSourceFile) {
+function restoreOriginal(state) {
   writeFileSync(state.tempSource, readFileSync(state.sourceFile, 'utf-8'))
+}
+
+async function switchRunnerToFile(state, tempCopy, startRunner, newSourceFile) {
+  restoreOriginal(state)
   state.sourceFile = newSourceFile
   state.tempSource = tempCopy.resolve(newSourceFile)
   if (state.runner.switchFile)
     return await state.runner.switchFile(state.tempSource)
-  await state.runner.close()
-  state.runner = await createRunner(
-    state.tempSource, { root: tempCopy.root }
-  )
+  await closeRunner(state.runner)
+  state.runner = await startRunner()
 }
 
 async function runPool(

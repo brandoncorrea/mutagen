@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync
 } from 'node:fs'
@@ -9,7 +9,11 @@ vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
 import { createVitest } from 'vitest/node'
-import { createMockVitest, useMockVitest, vitestOptionsPassed } from './vitest-helpers.js'
+import { PREFLIGHT_LIMIT_MS } from '../../src/core/preflight-limit.js'
+import { createMockVitest, runResult, runStuckInALoop, runStuckUntilItsWorkerIsKilled, runThatNeverEnds, useMockVitest, vitestOptionsPassed } from './vitest-helpers.js'
+
+/** How long a cancelled run has before its workers are killed, as the README gives it. */
+const DOCUMENTED_STOP_WAIT_MS = 5000
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -209,6 +213,252 @@ describe('createVitestRunner', () => {
       await runner.close()
 
       expect(mock.close).toHaveBeenCalled()
+    })
+  })
+
+  describe('a preflight that outlasts the limit', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    async function createAfterPreflightOf(ms) {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+      useMockVitest(mock)
+      if (ms === Infinity) runStuckInALoop(mock)
+      else mock.runTestSpecifications.mockImplementationOnce(specs =>
+        new Promise(resolve => setTimeout(resolve, ms))
+          .then(() => mock.runTestSpecifications(specs)))
+      const creating = createVitestRunner('src/a.js')
+      await vi.advanceTimersByTimeAsync(PREFLIGHT_LIMIT_MS)
+      return { mock, runner: await creating }
+    }
+
+    it('is stopped, and reported as timed out', async () => {
+      const { mock, runner } = await createAfterPreflightOf(Infinity)
+
+      expect(runner.preflight).toEqual({ passed: false, timedOut: true })
+      expect(mock.cancelCurrentRun).toHaveBeenCalledTimes(2)
+    })
+
+    it('is waited for up to the limit', async () => {
+      const { runner } = await createAfterPreflightOf(PREFLIGHT_LIMIT_MS - 1)
+
+      expect(runner.preflight).toMatchObject({ passed: true })
+    })
+
+    it('has the runner wait until it has stopped', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+      useMockVitest(mock)
+      runStuckInALoop(mock, { stopsAfterMs: 100 })
+      let created = false
+      const creating = createVitestRunner('src/a.js').then(() => { created = true })
+
+      await vi.advanceTimersByTimeAsync(PREFLIGHT_LIMIT_MS)
+      expect(created).toBe(false)
+      await vi.advanceTimersByTimeAsync(100)
+      await creating
+
+      expect(created).toBe(true)
+    })
+  })
+
+  describe('abort', () => {
+    it('ends a run that only a second cancel stops, as one stuck in a loop, and reads it as inconclusive', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      runStuckInALoop(mock)
+      const run = runner.run()
+
+      await runner.abort()
+
+      await expect(run).resolves.toMatchObject({ inconclusive: true, aborted: true })
+    })
+
+    it('resolves once the run has ended', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      runStuckInALoop(mock, { stopsAfterMs: 10 })
+      let ended = false
+      runner.run().then(() => { ended = true })
+
+      await runner.abort()
+
+      expect(ended).toBe(true)
+    })
+
+    it('resolves once the run has ended, not only once Vitest has finished cancelling', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      let endRun
+      const ended = new Promise(resolve => { endRun = resolve })
+      mock.runTestSpecifications.mockImplementationOnce(async () => {
+        await ended
+        return runResult()
+      })
+      const run = runner.run()
+      let aborted = false
+      const aborting = runner.abort().then(() => { aborted = true })
+
+      await new Promise(resolve => setImmediate(resolve))
+      expect(mock.cancelCurrentRun).toHaveBeenCalledTimes(2)
+      expect(aborted).toBe(false)
+      endRun()
+      await aborting
+      await run
+
+      expect(aborted).toBe(true)
+    })
+
+    it('resolves once Vitest has finished cancelling, not only once the run has ended', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      let endRun
+      const ended = new Promise(resolve => { endRun = resolve })
+      mock.runTestSpecifications.mockImplementationOnce(async () => {
+        await ended
+        return runResult()
+      })
+      let finishForcedCancel
+      mock.cancelCurrentRun
+        .mockImplementationOnce(() => ended)
+        .mockImplementationOnce(() => {
+          endRun()
+          return new Promise(resolve => { finishForcedCancel = resolve })
+        })
+      const run = runner.run()
+      let aborted = false
+      const aborting = runner.abort().then(() => { aborted = true })
+
+      await run
+      await new Promise(resolve => setImmediate(resolve))
+      expect(aborted).toBe(false)
+      finishForcedCancel()
+      await aborting
+
+      expect(aborted).toBe(true)
+    })
+
+    it('kills the workers of a run its cancels do not stop, and the run ends', async () => {
+      vi.useFakeTimers()
+      try {
+        const mock = createMockVitest()
+        mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+        useMockVitest(mock)
+        const runner = await createVitestRunner('src/a.js')
+        const worker = runStuckUntilItsWorkerIsKilled(mock)
+        const run = runner.run()
+
+        const aborting = runner.abort()
+        await vi.advanceTimersByTimeAsync(DOCUMENTED_STOP_WAIT_MS - 1)
+        expect(worker.kill).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
+        await aborting
+
+        expect(worker.kill).toHaveBeenCalledWith('SIGKILL')
+        await expect(run).resolves.toMatchObject({ inconclusive: true })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('fails when the run has not ended even once its workers were killed', async () => {
+      vi.useFakeTimers()
+      try {
+        const mock = createMockVitest()
+        mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+        useMockVitest(mock)
+        const runner = await createVitestRunner('src/a.js')
+        runThatNeverEnds(mock)
+        runner.run()
+
+        const aborting = runner.abort()
+        const failure = expect(aborting).rejects.toMatchObject({
+          name: 'Error',
+          message: 'the run did not stop, though its workers were killed 5000ms ago'
+        })
+        await vi.advanceTimersByTimeAsync(2 * DOCUMENTED_STOP_WAIT_MS)
+
+        await failure
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('is done by close() first, so a run stuck in a loop does not keep Vitest from closing', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      runStuckInALoop(mock)
+      const run = runner.run()
+
+      await runner.close()
+
+      await expect(run).resolves.toMatchObject({ inconclusive: true })
+      expect(mock.close).toHaveBeenCalled()
+    })
+
+    it('is done by close() before it closes Vitest, so close() resolves once the run has ended', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      runStuckInALoop(mock, { stopsAfterMs: 10 })
+      mock.close.mockResolvedValue(undefined)
+      let ended = false
+      runner.run().then(() => { ended = true })
+
+      await runner.close()
+
+      expect(ended).toBe(true)
+    })
+
+    it('ends a run in two tiers at the first, so no tier runs on once abort() resolves', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([
+        { moduleId: 'test/a.test.js' }, { moduleId: 'test/other.test.js' }
+      ])
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      const endModules = mock.runTestSpecifications.getMockImplementation()
+      let endFirstTier
+      const firstTierEnds = new Promise(resolve => { endFirstTier = resolve })
+      mock.runTestSpecifications.mockImplementationOnce(async specs => {
+        await firstTierEnds
+        return endModules(specs)
+      })
+      const run = runner.run()
+      await vi.waitFor(() => expect(mock.runTestSpecifications).toHaveBeenCalledTimes(2))
+
+      const aborting = runner.abort()
+      // Its tests had all ended as the cancels came, so the first tier passes
+      endFirstTier()
+      await aborting
+      await run
+
+      // The preflight and the first tier
+      expect(mock.runTestSpecifications).toHaveBeenCalledTimes(2)
+    })
+
+    it('cancels nothing when no run is going', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      await runner.run()
+
+      await runner.abort()
+
+      expect(mock.cancelCurrentRun).not.toHaveBeenCalled()
     })
   })
 

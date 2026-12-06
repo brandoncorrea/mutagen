@@ -44,6 +44,9 @@ Breaking changes:
 - The Vitest runner finds a source's tests with Vitest's own related lookup
   (as `--related` does); under Vitest 5 it had run every test file. The
   `testFile` filter now holds for every run, not only the preflight
+- The tests have 5 minutes to finish on the original source (the
+  preflight), after which mutagen aborts. A suite that takes longer on the
+  original can't be mutation tested
 
 Other changes:
 - A killed mutant in the JSON report lists the tests that failed
@@ -54,6 +57,16 @@ Other changes:
 - The Vitest runner takes `testFiles`, an exact list of test files to run,
   and `relatedTests(source)`, a hook naming the test files that reach a
   source, given by its path from the runner's root
+- A run that outlasts `--timeout` is stopped before the next mutant runs,
+  which is judged by a run of its own: the run that timed out no longer
+  goes on, holding up or failing the mutants after it. A runner may have
+  `abort()` to stop it (15 seconds); one without, or whose `abort()` fails,
+  is closed and created again on the original source. The Vitest runner's
+  `abort()` cancels the run twice and kills its workers if that doesn't
+  end it. Closing a Vitest runner stops a run still going
+- `close()` has 5 seconds in single-file mode too, as it had with
+  `--parallel`, so a runner that never finishes closing no longer keeps
+  mutagen from ending
 - Fixed some documentation and examples
 - Upgraded `picomatch` to 4.0.7
 - Mutagen's own tests now run on Vitest 5

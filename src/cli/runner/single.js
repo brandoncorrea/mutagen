@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
+import { closeRunner } from '../../core/close-runner.js'
 import { generateMutations } from '../../core/generate.js'
 import { judgeMutant } from '../../core/judge-mutant.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
@@ -15,6 +16,7 @@ import {
   countOutcomes, emptyOutcomes, inOriginalPaths, recordOutcome
 } from '../../core/outcomes.js'
 import { toJsonMutants } from '../../core/report-data.js'
+import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
 import { createTempCopy } from '../../core/temp-copy.js'
 import { printRunReport } from '../report.js'
 import { runPreflightTests, reportMutation, printBanner } from './shared.js'
@@ -45,20 +47,23 @@ export async function runSingle(options) {
   printBanner(out, 'MUTAGEN', sourceFile, targetLine, timeout)
 
   const tempSourceFile = tempCopy.resolve(sourceFile)
-  const runner = await createRunner(tempSourceFile, { root: tempCopy.root })
+  const startRunner = () =>
+    createRunner(tempSourceFile, { root: tempCopy.root })
 
+  // The runner is replaced when a timed-out run can't be stopped otherwise
   const runOptions = {
     original,
     tempCopy,
     tempSourceFile,
-    runner,
+    startRunner,
+    runner: await startRunner(),
     ...options
   }
 
   try {
     return await runMutations(runOptions)
   } finally {
-    await runner.close()
+    await closeRunner(runOptions.runner)
     tempCopy.cleanup()
   }
 }
@@ -105,8 +110,20 @@ async function runMutation(runOptions, total, outcomes, mutation) {
   writeFileSync(tempSourceFile, mutation.source)
   const run = async () => inOriginalPaths(await runner.run(), tempCopy)
   const verdict = await judgeMutant(run, timeout)
+  if (verdict.status === STATUS.TIMEOUT) await restoreAfterTimeout(runOptions)
   recordOutcome(outcomes, mutation, verdict)
   maybeReportMutation(runOptions, total, mutation, verdict.status)
+}
+
+/**
+ * Puts the original source back before it stops the run that timed out,
+ * so a runner started again, if it runs the tests as it starts, runs them
+ * on the original.
+ */
+async function restoreAfterTimeout(runOptions) {
+  const { runner, startRunner, tempSourceFile, original } = runOptions
+  writeFileSync(tempSourceFile, original)
+  runOptions.runner = await stopTimedOutRun(runner, startRunner)
 }
 
 function maybeReportMutation(runOptions, total, mutation, status) {

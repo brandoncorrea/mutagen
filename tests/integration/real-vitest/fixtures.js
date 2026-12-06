@@ -138,3 +138,49 @@ it('adds, later', () => {
     }
   }
 }
+
+export const LOOPING_MUTANT_TIMEOUT_MS = 3000
+
+/**
+ * A project to run mutagen on, whose config gives it three mutants of
+ * src/count.js, in this order: one that loops forever (n-- → n++), one
+ * that a test catches (* → /) and one that no test does (+ → -). Its
+ * timeout is short, as it needs to outlast only small test runs. Its
+ * Vitest runner is warm unless warm is false.
+ */
+export function projectWithALoopingMutant({ warm = true } = {}) {
+  return {
+    sourceFile: 'src/count.js',
+    files: {
+      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+
+const NAMES = ['-- → ++', '* → /', '+ → -']
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
+  include: ['src/**/*.js'],
+  createRunner: (sourceFile, options = {}) =>
+    createVitestRunner(sourceFile, { ...options, warm: ${warm} }),
+  timeout: ${LOOPING_MUTANT_TIMEOUT_MS}
+}
+`,
+      'vitest.config.js': DEFAULT_CONFIG,
+      'src/count.js': `export function countDown(from) {
+  let steps = 0
+  for (let n = from; n > 0; n--) steps++
+  return steps
+}
+
+export const double = value => value * 2
+
+export const increment = value => value + 1
+`,
+      'tests/count.test.js': `import { expect, it } from 'vitest'
+import { countDown, double } from '../src/count.js'
+
+it('counts down', () => expect(countDown(3)).toBe(3))
+it('doubles', () => expect(double(2)).toBe(4))
+`
+    }
+  }
+}

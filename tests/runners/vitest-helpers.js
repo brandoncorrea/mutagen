@@ -1,3 +1,6 @@
+import { channel } from 'node:diagnostics_channel'
+import { EventEmitter } from 'node:events'
+
 import { vi } from 'vitest'
 import { createVitest } from 'vitest/node'
 
@@ -76,6 +79,60 @@ const FAILED_TEST = {
     state: 'failed',
     errors: [{ name: 'Error', message: 'failed' }]
   })
+}
+
+/**
+ * Has the mock's next run hang, as a run with a worker stuck in a loop
+ * does, until a second cancel stops it, as Vitest's forced cancel does:
+ * at once, or stopsAfterMs after it. The run then ends no test module. Each
+ * cancel resolves once the run has ended, as Vitest's do, and so does
+ * closing the mock, which cancels the run only once.
+ */
+export function runStuckInALoop(mock, { stopsAfterMs = 0 } = {}) {
+  let cancels = 0
+  let endRun
+  const ended = new Promise(resolve => { endRun = resolve })
+  const stopRun = () =>
+    stopsAfterMs ? setTimeout(endRun, stopsAfterMs) : endRun()
+  mock.runTestSpecifications.mockImplementationOnce(async () => {
+    await ended
+    return runResult()
+  })
+  mock.cancelCurrentRun.mockImplementation(async () => {
+    cancels += 1
+    if (cancels === 2) stopRun()
+    await ended
+  })
+  mock.close.mockImplementation(() => ended)
+}
+
+/**
+ * Has the mock's next run start a worker process, as Node announces one,
+ * and hang until that worker is killed: a run its cancels don't stop. The
+ * run then ends no test module, and each cancel resolves once it has
+ * ended. Returns the worker.
+ */
+export function runStuckUntilItsWorkerIsKilled(mock) {
+  let endRun
+  const ended = new Promise(resolve => { endRun = resolve })
+  const worker = Object.assign(new EventEmitter(), { kill: vi.fn(() => endRun()) })
+  mock.runTestSpecifications.mockImplementationOnce(async () => {
+    channel('child_process').publish({ process: worker })
+    await ended
+    return runResult()
+  })
+  mock.cancelCurrentRun.mockImplementation(() => ended)
+  return worker
+}
+
+/**
+ * Has the mock's next run hang for good: neither its cancels nor anything
+ * else ends it.
+ */
+export function runThatNeverEnds(mock) {
+  const never = new Promise(() => {})
+  mock.runTestSpecifications.mockImplementationOnce(() => never)
+  mock.cancelCurrentRun.mockImplementation(() => never)
 }
 
 /** What Vitest's runTestSpecifications resolves to. */

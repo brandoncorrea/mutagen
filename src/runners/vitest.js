@@ -1,6 +1,6 @@
 /**
  * Vitest test runner adapter.
- * Runner interface: { preflight, run, switchFile, close } when warm,
+ * Runner interface: { preflight, run, switchFile, abort, close } when warm,
  * { run, close } when cold.
  *
  * Options:
@@ -19,6 +19,10 @@
  *               each run when false.
  */
 
+import {
+  PREFLIGHT_LIMIT_MS, PREFLIGHT_TIMED_OUT
+} from '../core/preflight-limit.js'
+import { resolvesWithin } from '../core/timeout.js'
 import { startVitestSession } from './vitest-session.js'
 import {
   realPathOf, relatedSpecsOf, splitSpecs, testSpecsOf
@@ -40,8 +44,11 @@ export async function createVitestRunner(sourceFile, options = {}) {
 
 /**
  * Warm runner: one Vitest for every run, with no file watcher, so it runs
- * only what the runner asks it to, starting with the preflight. A Vitest
- * that the runner can't be built on is closed.
+ * only what the runner asks it to, starting with the preflight, which is
+ * stopped if it outlasts mutagen's preflight limit. A Vitest that the
+ * runner can't be built on is closed. abort() stops the run going, so
+ * that the same Vitest can run the next mutant, and closing the runner
+ * stops it first too.
  */
 async function warmRunner(startSession, selection, sourceFile) {
   const session = await startSession()
@@ -56,7 +63,7 @@ async function warmRunner(startSession, selection, sourceFile) {
 async function buildWarmRunner(session, selection, sourceFile) {
   const { vitest } = session
   const allSpecs = await testSpecsOf(vitest, selection)
-  const preflight = await session.run(allSpecs)
+  const preflight = await preflightWithinLimit(session, allSpecs)
   const specsFor = source =>
     relatedSpecsOf(vitest, source, allSpecs, selection)
 
@@ -64,7 +71,7 @@ async function buildWarmRunner(session, selection, sourceFile) {
   let specs = await specsFor(sourceFile)
 
   return {
-    preflight: preflightOf(preflight),
+    preflight,
     async switchFile(newSourceFile) {
       flushModuleState(vitest)
       currentSourceFile = realPathOf(newSourceFile)
@@ -73,10 +80,26 @@ async function buildWarmRunner(session, selection, sourceFile) {
     async run() {
       return runTieredSpecs(session, currentSourceFile, specs)
     },
+    async abort() {
+      await session.abort()
+    },
     async close() {
+      await session.abort()
       await vitest.close()
     }
   }
+}
+
+/**
+ * The preflight, unless it outlasts the limit: it is then stopped and comes
+ * to PREFLIGHT_TIMED_OUT.
+ */
+async function preflightWithinLimit(session, specs) {
+  const run = session.run(specs)
+  if (await resolvesWithin(run, PREFLIGHT_LIMIT_MS))
+    return preflightOf(await run)
+  await session.abort()
+  return PREFLIGHT_TIMED_OUT
 }
 
 /** What a failed preflight has to show: what failed, and what didn't end. */
@@ -86,8 +109,8 @@ function preflightOf({ passed, failures, unfinished, errors }) {
 
 /**
  * Run specs in two tiers: direct (test name matches source) first,
- * then indirect. Short-circuits if tier 1 finds a failure, or ran every
- * spec. An empty tier 2 runs nothing and passes.
+ * then indirect. Short-circuits if tier 1 finds a failure, ran every
+ * spec, or was aborted. An empty tier 2 runs nothing and passes.
  */
 async function runTieredSpecs(session, sourceFile, specs) {
   if (sourceFile) session.vitest.invalidateFile(sourceFile)
@@ -95,7 +118,7 @@ async function runTieredSpecs(session, sourceFile, specs) {
 
   const tier1 = await session.run(direct.length ? direct : specs)
 
-  if (!tier1.passed || !direct.length) return tier1
+  if (tier1.aborted || !tier1.passed || !direct.length) return tier1
 
   const tier2 = await session.run(indirect)
 
@@ -123,20 +146,39 @@ function createVitestOptions({ config, root }) {
 
 /**
  * Cold runner: a fresh Vitest for each run, closed after it, running every
- * test file, or those the relatedTests hook names.
+ * test file, or those the relatedTests hook names. Closing the runner
+ * stops a run still going, so that its Vitest closes too.
  */
 function coldRunner(startSession, selection, sourceFile) {
+  // The latest run: its session, once started, and whether the runner has
+  // closed since it began
+  let current = {}
   return {
     async run() {
-      const session = await startSession()
-      try {
-        return await session.run(
-          await coldSpecsOf(session.vitest, selection, sourceFile))
-      } finally {
-        await session.vitest.close()
-      }
+      current = {}
+      return runInOwnVitest(current, startSession, session =>
+        coldSpecsOf(session.vitest, selection, sourceFile))
     },
-    async close() {}
+    async close() {
+      current.isClosed = true
+      await current.session?.abort()
+    }
+  }
+}
+
+/**
+ * One cold run, in a Vitest of its own. A run whose runner closed while
+ * its Vitest was starting runs nothing in it.
+ */
+async function runInOwnVitest(run, startSession, specsOf) {
+  run.session = await startSession()
+  try {
+    const specs = await specsOf(run.session)
+    if (run.isClosed)
+      throw new Error('the runner closed before the run began')
+    return await run.session.run(specs)
+  } finally {
+    await run.session.vitest.close()
   }
 }
 
