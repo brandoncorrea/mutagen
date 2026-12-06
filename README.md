@@ -2,11 +2,48 @@
 
 A lightweight mutation testing engine for JavaScript/TypeScript projects. AST-based mutations with automatic worktree isolation — original source files are never modified.
 
-Requires Node.js >= 20.11.0.
+Requires Node.js 26 or later.
 
 ```bash
 npm install @bwawan/mutagen
 ```
+
+## Upgrading from 0.1
+
+Breaking changes:
+
+- Mutagen needs Node.js 26 or later. 0.1 ran on Node.js 20.11 and later.
+- The Vitest runner supports Vitest 5 only. `vitest` is an optional peer
+  dependency (`^5.0.0`): projects that use the Vitest runner need Vitest 5,
+  and others (with the Jest runner, say) need no Vitest at all. npm refuses
+  to install mutagen next to Vitest 4 (`ERESOLVE`), so upgrade Vitest
+  first.
+- Sources are parsed with `@babel/parser` 8, so custom mutators and
+  `skipNodes` patterns see Babel 8's AST: `import()` is an
+  `ImportExpression`, for one, no longer a `CallExpression`. Babel lists the
+  changes under [AST Changes](https://babeljs.io/docs/v8-migration-api#ast-changes).
+  The built-in mutators no longer mutate template literal types
+  (`` `key-${string}` ``): they are types, which running tests doesn't
+  exercise. And Babel 8 rejects JSX that the JSX spec forbids (`>` or `}`
+  in JSX text, a sequence expression directly inside a JSX attribute), so a
+  file with it gets no mutants, as any file mutagen can't parse.
+- Each source is read by its file extension, as TypeScript reads it: `.ts`,
+  `.mts` and `.cts` as TypeScript, `.tsx` as TypeScript with JSX, and
+  `.js`, `.mjs`, `.cjs` and `.jsx` as JavaScript with JSX. 0.1 read every
+  file as TypeScript with JSX, and still does any file with another
+  extension. So:
+  - A `.ts` file with an old-style type assertion (`<number>value`), which
+    0.1 couldn't parse, now gets mutants.
+  - JavaScript is no longer read as TypeScript. `f(a < b, c > (d))` is two
+    comparisons, not a generic call, and a `.js` file with type
+    annotations (`function f(x: number)`, as Flow writes them), which 0.1
+    parsed, now gets no mutants.
+  - In `.tsx`, write a generic arrow function `<T,>(x: T) => x`, as
+    TypeScript requires: Babel 8 reads `<T>(x: T) => x` there as JSX.
+- If you call `generateMutations` yourself, its third argument is an
+  options object, `{ sourceFile, targetLine }`. Pass `sourceFile` so the
+  source is read by its extension; without it, the source is read as
+  TypeScript with JSX.
 
 ## Quick start
 
@@ -232,7 +269,7 @@ Mutagen creates a temporary worktree (project copy) and writes mutations there. 
 
 ## Vitest runner
 
-Built-in adapter for Vitest with warm/cold fallback and module-graph-based test narrowing:
+Built-in adapter for Vitest 5 with warm/cold fallback and module-graph-based test narrowing:
 
 ```js
 import { createVitestRunner } from '@bwawan/mutagen/runners/vitest'
@@ -287,7 +324,7 @@ AST mutators target specific node types in the parsed syntax tree:
 ```js
 {
   name: '=== → !==',               // Human-readable name
-  types: ['BinaryExpression'],      // ESTree/Babel node types to visit
+  types: ['BinaryExpression'],      // Babel 8 AST node types to visit
   test(node, source, parent) {},    // Return true if this node should be mutated
   mutate(node, source, parent) {}   // Return { start, end, replacement } or null
 }
@@ -330,6 +367,9 @@ Returns exit code 1 if regressions are found.
 
 ### Setup
 
+Developing mutagen needs Node.js 26 or later, as using it does; npm checks
+it (`devEngines` in `package.json`).
+
     # Install Node
     brew install node
 
@@ -338,8 +378,12 @@ Returns exit code 1 if regressions are found.
 
 ### Useful Commands
 
-    # Run tests once
+    # Run the unit tests once (also what mutation runs use)
     npm run test
+
+    # Run the integration tests: the Vitest runner against a real Vitest
+    # (slower, and not on Windows)
+    npm run test:integration
 
     # Run tests (auto)
     npm run test:watch
@@ -357,12 +401,13 @@ Returns exit code 1 if regressions are found.
 ### Release
 
 1. Run tests: `npm test`
-2. Run mutation tests: `npm run mutate`
-3. Update version in `package.json`
-4. Update `CHANGELOG.md`
-5. Tag: `git tag vx.x.x`
-6. Push: `git push && git push --tags`
-7. Publish: `npm publish --access public`
+2. Run integration tests: `npm run test:integration`
+3. Run mutation tests: `npm run mutate`
+4. Update version in `package.json`
+5. Update `CHANGELOG.md`
+6. Tag: `git tag vx.x.x`
+7. Push: `git push && git push --tags`
+8. Publish: `npm publish --access public`
 
 ## License
 

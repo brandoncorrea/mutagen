@@ -36,9 +36,16 @@ describe('generateMutations', () => {
   it('respects targetLine', () => {
     const config = { mutators: [equalityMutator] }
     const source = 'if (a === b) {}\nconst x = true'
-    const mutations = generateMutations(source, config, 1)
+    const mutations = generateMutations(source, config, { targetLine: 1 })
     expect(mutations).toHaveLength(1)
     expect(mutations[0].line).toBe(1)
+  })
+
+  it('reads the source by its file name, so a .ts file is TypeScript without JSX', () => {
+    const config = { mutators: [equalityMutator] }
+    const source = 'const same = <T>(a: T, b: T) => a === b'
+    const mutations = generateMutations(source, config, { sourceFile: 'src/same.ts' })
+    expect(mutations).toHaveLength(1)
   })
 
   it('returns all mutations in standard shape', () => {

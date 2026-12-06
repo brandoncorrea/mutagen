@@ -1,7 +1,11 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
+// The unit tests: `npm test`, and mutagen's own mutation runs
+// (mutagen.config.js). The integration tests in tests/integration have a
+// config of their own (vitest.integration.config.js).
 export default defineConfig({
   test: {
+    exclude: [...configDefaults.exclude, 'tests/integration/**'],
     testTimeout: 1000,
     fileParallelism: true,
     coverage: {

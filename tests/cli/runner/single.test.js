@@ -19,7 +19,7 @@ import { reportMutation } from '../../../src/cli/runner/shared.js'
 import { prepareMutationConfig } from '../../../src/core/generate.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { testMutators, sourceCode, mockFs as _mockFs, noop } from '../helpers.js'
+import { testMutators, sourceCode, genericArrowSource, mockFs as _mockFs, noop } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -39,6 +39,27 @@ function fakeWorktree() {
 beforeEach(() => {
   vi.clearAllMocks()
   createTempCopy.mockReturnValue(fakeWorktree())
+})
+
+describe('reading the source file', () => {
+  it('runs the mutants of a TypeScript file with a generic arrow function', async () => {
+    mockFs({ [resolve('src/a.ts')]: genericArrowSource })
+    const runner = {
+      run: vi.fn()
+        .mockResolvedValueOnce({ passed: true })
+        .mockResolvedValueOnce({ passed: false }),
+      close: vi.fn().mockResolvedValue(undefined)
+    }
+
+    const result = await runSingle({
+      sourceFile: resolve('src/a.ts'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(runner),
+      out: noop
+    })
+
+    expect(result.killed).toBe(1)
+  })
 })
 
 describe('worktree-based mutation isolation', () => {

@@ -26,7 +26,7 @@ export function dryRun(sourceFile, mutationConfig, targetLine, out) {
 
 function loadMutationsFromSource(sourceFile, mutationConfig, targetLine) {
   const source = readFileSync(sourceFile, 'utf-8')
-  return generateMutations(source, mutationConfig, targetLine)
+  return generateMutations(source, mutationConfig, { sourceFile, targetLine })
 }
 
 function formatEntry(entry) {

@@ -19,7 +19,7 @@ import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { createPool } from '../../../src/core/pool.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
-import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
+import { testMutators, sourceCode, genericArrowSource, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -81,6 +81,27 @@ describe('createManualRunner --retest', () => {
     const exitCode = await manual.run(['--retest', 'reports/latest.json'])
 
     expect(exitCode).toBe(0)
+  })
+
+  it('retests a survivor in a TypeScript file with a generic arrow function', async () => {
+    const reportPath = resolve('reports/latest.json')
+    const survivor = { id: mutationId('src/a.ts', 1, '=== → !=='), file: 'src/a.ts', line: 1, name: '=== → !==' }
+    mockFs({
+      [reportPath]: JSON.stringify({ survivors: [survivor] }),
+      [resolve('src/a.ts')]: genericArrowSource
+    })
+    const runner = fakeRunner([
+      { passed: true },                           // preflight
+      { passed: false, killedBy: ['t.test.js'] }  // killed
+    ])
+
+    const manual = createTestRunner({
+      mutators: testMutators, sources: ['src/a.ts'],
+      createRunner: vi.fn().mockResolvedValue(runner)
+    })
+    await manual.run(['--retest', 'reports/latest.json'])
+
+    expect(runner.run).toHaveBeenCalledTimes(2)
   })
 
   it('exits 1 when survivors still survive', async () => {

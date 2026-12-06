@@ -163,7 +163,7 @@ function loadRetestMutations(file, { mutationConfig, survivorIds, out }) {
     return { done: true, result: toEmptyResult(0) }
   }
 
-  const allMutations = generateMutations(source, mutationConfig)
+  const allMutations = generateMutations(source, mutationConfig, { sourceFile: absPath })
   const relPath = relative(process.cwd(), absPath)
   assignMutationIds(allMutations, relPath)
   const { matched, skipped } = filterMutationsToSurvivors(

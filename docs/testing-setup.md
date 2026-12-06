@@ -4,12 +4,16 @@ Stack-specific testing conventions for mutagen. For general testing philosophy, 
 
 ## Framework
 
-Vitest with ESM. Configuration in `vitest.config.js`.
+Vitest with ESM. The unit tests are configured in `vitest.config.js`, and the
+integration tests in `tests/integration/`, which start real processes and take
+seconds each, in `vitest.integration.config.js`. Mutagen's own mutation runs
+use the unit tests only (`mutagen.config.js`). A release runs both.
 
 ```bash
-npm run test              # Run entire suite
-npm run test:coverage     # Run with coverage
-npx vitest run <file>     # Run a single file
+npm run test              # Run the unit tests
+npm run test:integration  # Run the integration tests
+npm run test:coverage     # Run the unit tests with coverage
+npm test -- <file>        # Run a single unit test file
 ```
 
 ## File Organization
@@ -55,6 +59,11 @@ tests/
     vitest-warm.test.js
     vitest-cold.test.js
     vitest-helpers.js           ← vitest runner mock utilities
+  integration/                  ← npm run test:integration
+    vitest-real.test.js         ← the vitest runner on real Vitest
+    vitest-real-timeout.test.js
+    vitest-real-known-defects.test.js
+    real-vitest/                ← fixture projects and the runner process
 ```
 
 Not every source file needs a test file — see "Implicit Coverage Is Real Coverage" in `/docs/testing-standards.md`.
@@ -169,14 +178,53 @@ const { poolRun } = setupPool(createPool, {
 | `createMockVitest()` | Mock vitest instance with state, projects, module graph |
 | `createMockModuleGraph()` | Mock vite module graph with `invalidateAll`, `getModuleById` |
 
+### `tests/integration/real-vitest/`
+
+Mocks of Vitest can't show that the runner works with a real Vitest, so the
+`vitest-real*.test.js` files drive it against a real one: mutagen's own,
+the Vitest it supports. Each test builds a small project in the temp
+directory, set up the way a user's is: mutagen in `node_modules` (a copy of
+`src/`) and `node_modules/vitest` linked to mutagen's own Vitest. The runner then runs in a child process, as it does
+in a user's project, and the test talks to it over IPC. They take a few
+seconds each, so they run apart from the unit tests (`npm run
+test:integration`).
+
+| Export | Purpose |
+|--------|---------|
+| `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `resolve`, `testFilesRun`, `forgetRuns`, `remove` (the teardown) |
+| `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
+| `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
+| `startRunnerProcess(project, options)` | Starts the runner; `preflight`, `run({ timeout })`, `closesWithin(ms)`, `exitsOnItsOwnWithin(ms)` |
+| `RUNNER_MODES` | The runner's warm and cold modes, for `describe.each` |
+| `ON_WINDOWS` | For `describe.skipIf`: the harness doesn't run on Windows |
+
+Each fixture test file logs its own runs, so `testFilesRun()` shows which
+test files actually ran. The runner's process leads its own process group,
+which the project owns: removing the project kills the group, so a Vitest
+worker stuck in an endless loop never outlives its test. Vitest kills a
+worker mid-test when it cancels a run (with `--bail`, say), and then no
+teardown runs. So each project also has a watchdog shell
+(`orphan-watchdog.js`) that, once the test's process has gone, kills the
+project's process groups and removes it.
+
+The harness needs `sh` and POSIX process groups, so the real-Vitest tests
+are skipped on Windows.
+
+`vitest-real-known-defects.test.js` pins defects the runner has today, so a
+change to them is seen. Defects that show up only some of the time have a
+skipped test that says why.
+
 ## Running Tests
 
 ```bash
-# Full suite
+# Unit tests
 npm run test
 
+# Integration tests
+npm run test:integration
+
 # Single file
-npx vitest run tests/core/ast-engine.test.js
+npm test -- tests/core/ast-engine.test.js
 
 # Watch mode
 npm run test:watch
@@ -185,5 +233,5 @@ npm run test:watch
 npm run test:coverage
 
 # Only tests affected by uncommitted changes
-npx vitest run --changed
+npm test -- --changed
 ```

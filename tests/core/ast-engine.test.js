@@ -69,7 +69,7 @@ describe('ast-engine generateMutations', () => {
 
   it('restricts mutations to targetLine when specified', () => {
     const source = 'if (a === b) {}\nif (c === d) {}'
-    const mutations = generateMutations(source, [equalityMutator], 2)
+    const mutations = generateMutations(source, [equalityMutator], { targetLine: 2 })
     expect(mutations).toHaveLength(1)
     expect(mutations[0].line).toBe(2)
   })
@@ -271,6 +271,57 @@ describe('ast-engine generateMutations', () => {
     expect(mutations[0].mutated).toBe('const x: boolean = true !== false')
   })
 
+  it('leaves template literal types alone, as types and not values', () => {
+    const templateMutator = {
+      name: '`${...}` → ``',
+      types: ['TemplateLiteral'],
+      test: node => node.expressions.length > 0,
+      mutate: node => ({ start: node.start, end: node.end, replacement: '``' })
+    }
+    const source = 'type Key = `key-${string}`\nconst key: Key = `key-${id}`'
+    const mutations = generateMutations(source, [templateMutator])
+    expect(mutations.map(mutation => mutation.mutated)).toEqual(['const key: Key = ``'])
+  })
+
+  it.each(['same.ts', 'same.mts', 'same.cts'])('mutates a TypeScript file with a generic arrow function (%s)', sourceFile => {
+    const source = 'const same = <T>(a: T, b: T) => a === b'
+    const mutations = generateMutations(source, [equalityMutator], { sourceFile })
+    expect(mutations.map(mutation => mutation.mutated)).toEqual(['const same = <T>(a: T, b: T) => a !== b'])
+  })
+
+  it('reads the extension in any case, as TypeScript does', () => {
+    const source = 'const same = <T>(a: T, b: T) => a === b'
+    const mutations = generateMutations(source, [equalityMutator], { sourceFile: 'Same.TS' })
+    expect(mutations).toHaveLength(1)
+  })
+
+  it.each(['tool', 'same.es6'])('reads a file of no known extension (%s) as TypeScript with JSX, as before', sourceFile => {
+    const source = 'const same = (a: number, b: number) => (a === b ? <i /> : null)'
+    const mutations = generateMutations(source, [equalityMutator], { sourceFile })
+    expect(mutations).toHaveLength(1)
+  })
+
+  it('mutates a TSX file with JSX and a generic arrow function written as TSX allows', () => {
+    const source = 'const pick = <T,>(a: T, b: T) => (a === b ? <i>{a}</i> : null)'
+    const mutations = generateMutations(source, [equalityMutator], { sourceFile: 'pick.tsx' })
+    expect(mutations.map(mutation => mutation.mutated)).toEqual(['const pick = <T,>(a: T, b: T) => (a !== b ? <i>{a}</i> : null)'])
+  })
+
+  it.each(['el.js', 'el.mjs', 'el.cjs', 'el.jsx'])('reads %s as JavaScript with JSX, where f(a < b, c > (d)) makes two comparisons', sourceFile => {
+    const lessThanMutator = {
+      name: '< → <=',
+      types: ['BinaryExpression'],
+      test: node => node.operator === '<',
+      mutate: (node, source) => {
+        const at = findBetween(source, node.left.end, node.right.start, '<')
+        return { start: at, end: at + 1, replacement: '<=' }
+      }
+    }
+    const source = 'const el = <b>{f(a < b, c > (d))}</b>'
+    const mutations = generateMutations(source, [lessThanMutator], { sourceFile })
+    expect(mutations.map(mutation => mutation.mutated)).toEqual(['const el = <b>{f(a <= b, c > (d))}</b>'])
+  })
+
   it('handles JSX source code', () => {
     const source = 'const el = <div>{a === b ? "yes" : "no"}</div>'
     const mutations = generateMutations(source, [equalityMutator])
@@ -319,14 +370,14 @@ describe('skipNodes', () => {
   it('skips all mutations inside nodes matching a type-only pattern', () => {
     const source = 'if (a === b) {}'
     const skipNodes = [{ type: 'IfStatement' }]
-    const mutations = generateMutations(source, [equalityMutator], undefined, skipNodes)
+    const mutations = generateMutations(source, [equalityMutator], { skipNodes })
     expect(mutations).toEqual([])
   })
 
   it('still generates mutations for non-matching nodes', () => {
     const source = 'const x = a === b'
     const skipNodes = [{ type: 'IfStatement' }]
-    const mutations = generateMutations(source, [equalityMutator], undefined, skipNodes)
+    const mutations = generateMutations(source, [equalityMutator], { skipNodes })
     expect(mutations).toHaveLength(1)
   })
 
@@ -335,7 +386,7 @@ describe('skipNodes', () => {
     const skipNodes = [
       { type: 'IfStatement', test: { type: 'CallExpression', callee: 'check' } }
     ]
-    const mutations = generateMutations(source, [equalityMutator], undefined, skipNodes)
+    const mutations = generateMutations(source, [equalityMutator], { skipNodes })
     expect(mutations).toEqual([])
   })
 
@@ -344,7 +395,7 @@ describe('skipNodes', () => {
     const skipNodes = [
       { type: 'CallExpression', callee: { object: 'process', property: 'exit' } }
     ]
-    const mutations = generateMutations(source, [equalityMutator], undefined, skipNodes)
+    const mutations = generateMutations(source, [equalityMutator], { skipNodes })
     expect(mutations).toEqual([])
   })
 
@@ -353,7 +404,7 @@ describe('skipNodes', () => {
     const skipNodes = [
       { type: 'CallExpression', callee: { object: 'process', property: 'exit' } }
     ]
-    const mutations = generateMutations(source, [equalityMutator], undefined, skipNodes)
+    const mutations = generateMutations(source, [equalityMutator], { skipNodes })
     expect(mutations).toHaveLength(1)
   })
 
@@ -363,19 +414,19 @@ describe('skipNodes', () => {
       { type: 'IfStatement' },
       { type: 'CallExpression', callee: { object: 'process', property: 'exit' } }
     ]
-    const mutations = generateMutations(source, [equalityMutator], undefined, skipNodes)
+    const mutations = generateMutations(source, [equalityMutator], { skipNodes })
     expect(mutations).toEqual([])
   })
 
   it('works with empty skipNodes array', () => {
     const source = 'if (a === b) {}'
-    const mutations = generateMutations(source, [equalityMutator], undefined, [])
+    const mutations = generateMutations(source, [equalityMutator], { skipNodes: [] })
     expect(mutations).toHaveLength(1)
   })
 
   it('works when skipNodes is undefined', () => {
     const source = 'if (a === b) {}'
-    const mutations = generateMutations(source, [equalityMutator], undefined, undefined)
+    const mutations = generateMutations(source, [equalityMutator], {})
     expect(mutations).toHaveLength(1)
   })
 })

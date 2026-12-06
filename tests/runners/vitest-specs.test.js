@@ -393,8 +393,8 @@ describe('createVitestRunner', () => {
       const runner = await createVitestRunner('src/engine.js')
       await runner.run()
 
-      const runCalls = mock.runTestSpecifications.mock.calls
-      expect(runCalls[runCalls.length - 1][0]).toEqual(specs)
+      expect(mock.runTestSpecifications).toHaveBeenCalledTimes(1)
+      expect(mock.runTestSpecifications).toHaveBeenCalledWith(specs)
     })
   })
 
@@ -451,6 +451,38 @@ describe('createVitestRunner', () => {
       expect(runDone).toBe(false)
 
       d.resolve()
+      await runPromise
+      expect(runDone).toBe(true)
+    })
+
+    it('warm run awaits the indirect tier before compiling its results', async () => {
+      const mock = createMockVitest()
+      const indirectTier = deferred()
+      mock.globTestSpecifications.mockResolvedValue([
+        { moduleId: 'test/a.test.js' },
+        { moduleId: 'test/b.test.js' }
+      ])
+      mock.runTestSpecifications
+        .mockResolvedValueOnce(undefined)
+        .mockReturnValueOnce(indirectTier.promise)
+      mock.state.getFiles.mockReturnValue([
+        { result: { state: 'pass' }, filepath: 'a.test.js' }
+      ])
+      startVitest.mockResolvedValue(mock)
+
+      const runner = await createVitestRunner('src/a.js')
+
+      let runDone = false
+      const runPromise = runner.run().then(r => {
+        runDone = true
+        return r
+      })
+
+      await flushMicrotasks()
+      expect(mock.runTestSpecifications).toHaveBeenCalledTimes(2)
+      expect(runDone).toBe(false)
+
+      indirectTier.resolve()
       await runPromise
       expect(runDone).toBe(true)
     })

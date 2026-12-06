@@ -16,6 +16,8 @@ export const testMutators = [{
 }]
 
 export const sourceCode = 'if (a === b) {}'
+// Parses only as TypeScript without JSX: in a .tsx file, <T> opens an element
+export const genericArrowSource = 'const same = <T>(a: T, b: T) => a === b'
 export const HASH_PREFIX_LENGTH = 16
 export const noop = { log: () => {}, error: () => {} }
 

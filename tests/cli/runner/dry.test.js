@@ -15,7 +15,7 @@ vi.mock('node:fs', async (importOriginal) => {
 import { dryRun } from '../../../src/cli/runner/index.js'
 import { prepareMutationConfig } from '../../../src/core/generate.js'
 import { readFileSync } from 'node:fs'
-import { testMutators, sourceCode, mockFs as _mockFs } from '../helpers.js'
+import { testMutators, sourceCode, genericArrowSource, mockFs as _mockFs, noop } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -35,5 +35,11 @@ describe('dryRun', () => {
     expect(mutationLines.length).toBeGreaterThan(0)
     for (const line of mutationLines)
       expect(line).toContain('=== → !==')
+  })
+
+  it('lists the mutants of a TypeScript file with a generic arrow function', () => {
+    mockFs({ [resolve('src/a.ts')]: genericArrowSource })
+    const count = dryRun(resolve('src/a.ts'), mutationConfig, null, noop)
+    expect(count).toBe(1)
   })
 })

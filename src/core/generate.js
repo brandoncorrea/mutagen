@@ -12,12 +12,20 @@ import { generateMutations as astGenerate } from './ast-engine.js'
  * @param {Object} config - mutation config from prepareMutationConfig
  * @param {Array} config.mutators - AST visitor mutators
  * @param {Array} [config.skipNodes] - AST node patterns to exclude
- * @param {number} [targetLine] - optional line to restrict mutations to
+ * @param {Object} [options]
+ * @param {string} [options.sourceFile] - the source's file name, whose
+ *   extension says how to parse it: .ts, .mts and .cts as TypeScript;
+ *   .js, .mjs, .cjs and .jsx as JavaScript with JSX; anything else, .tsx
+ *   included, as TypeScript with JSX. Without it, the source is read as
+ *   TypeScript with JSX.
+ * @param {number} [options.targetLine] - line to restrict mutations to
  * @returns {Array} mutations { line, original, mutated, name, source }
  */
-export function generateMutations(source, config, targetLine) {
+export function generateMutations(source, config, { sourceFile, targetLine } = {}) {
   if (!config.mutators?.length) return []
-  return astGenerate(source, config.mutators, targetLine, config.skipNodes)
+  return astGenerate(source, config.mutators, {
+    sourceFile, targetLine, skipNodes: config.skipNodes
+  })
 }
 
 /**

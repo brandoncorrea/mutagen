@@ -20,7 +20,7 @@ import { prepareMutationConfig } from '../../../src/core/generate.js'
 import { createPool } from '../../../src/core/pool.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync } from 'node:fs'
-import { testMutators, sourceCode, noop, fakePoolRunner, mockFs as _mockFs } from '../helpers.js'
+import { testMutators, sourceCode, genericArrowSource, noop, fakePoolRunner, mockFs as _mockFs } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -44,6 +44,25 @@ beforeEach(() => {
 })
 
 describe('runParallel', () => {
+  it('runs the mutants of a TypeScript file with a generic arrow function', async () => {
+    mockFs({ [resolve('src/a.ts')]: genericArrowSource })
+    const poolRun = vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] })
+    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+
+    await runParallel({
+      sourceFile: resolve('src/a.ts'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(fakePoolRunner([{ passed: true }])),
+      workerCount: 2,
+      out: noop
+    })
+
+    expect(poolRun).toHaveBeenCalledWith(
+      [expect.objectContaining({ line: 1, name: '=== → !==' })],
+      expect.anything()
+    )
+  })
+
   it('creates a pool with specified workerCount and dispatches mutations', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])

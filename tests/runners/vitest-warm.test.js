@@ -61,7 +61,8 @@ describe('createVitestRunner', () => {
     it('exposes preflight.passed = false when initial run has failures', async () => {
       const mock = createMockVitest()
       mock.state.getFiles.mockReturnValue([
-        { result: { state: 'fail' }, filepath: 'test/a.test.js' }
+        { result: { state: 'pass' }, filepath: 'test/a.test.js' },
+        { result: { state: 'fail' }, filepath: 'test/b.test.js' }
       ])
       startVitest.mockResolvedValue(mock)
 
@@ -228,12 +229,12 @@ describe('createVitestRunner', () => {
   })
 
   describe('options', () => {
-    it('passes config and root through to vitest', async () => {
+    it.each([true, false])('passes config and root through to vitest (warm: %s)', async warm => {
       const mock = createMockVitest()
       startVitest.mockResolvedValue(mock)
 
       const runner = await createVitestRunner('src/a.js', {
-        warm: false, config: 'vitest.config.ts', root: '/app'
+        warm, config: 'vitest.config.ts', root: '/app'
       })
       await runner.run()
 
@@ -259,11 +260,21 @@ describe('createVitestRunner', () => {
       )
     })
 
-    it('sets bail to 1 to stop on first failure', async () => {
+    it('leaves config and root to vitest when none are given', async () => {
+      startVitest.mockResolvedValue(createMockVitest())
+
+      await createVitestRunner('src/a.js')
+
+      const options = startVitest.mock.calls[0][2]
+      expect(Object.keys(options)).not.toContain('config')
+      expect(Object.keys(options)).not.toContain('root')
+    })
+
+    it.each([true, false])('sets bail to 1 to stop on first failure (warm: %s)', async warm => {
       const mock = createMockVitest()
       startVitest.mockResolvedValue(mock)
 
-      const runner = await createVitestRunner('src/a.js', { warm: false })
+      const runner = await createVitestRunner('src/a.js', { warm })
       await runner.run()
 
       expect(startVitest).toHaveBeenCalledWith(
@@ -302,24 +313,33 @@ describe('createVitestRunner', () => {
       process.on('SIGINT', preExisting)
       process.on('SIGTERM', preExisting)
 
+      // Vitest adds its listeners partway through starting up, after
+      // awaiting other work.
       startVitest.mockImplementation(async () => {
+        await Promise.resolve()
         process.on('SIGINT', () => {})
         process.on('SIGTERM', () => {})
         return mock
       })
 
       const before = {
-        sigint: process.listenerCount('SIGINT'),
-        sigterm: process.listenerCount('SIGTERM')
+        sigint: process.listeners('SIGINT'),
+        sigterm: process.listeners('SIGTERM')
       }
 
       await createVitestRunner('src/a.js')
 
-      expect(process.listenerCount('SIGINT')).toBe(before.sigint)
-      expect(process.listenerCount('SIGTERM')).toBe(before.sigterm)
+      expectSameListeners(process.listeners('SIGINT'), before.sigint)
+      expectSameListeners(process.listeners('SIGTERM'), before.sigterm)
 
       process.removeListener('SIGINT', preExisting)
       process.removeListener('SIGTERM', preExisting)
     })
   })
 })
+
+/** The same listener functions, in order: a count can't tell them apart. */
+function expectSameListeners(actual, expected) {
+  expect(actual).toHaveLength(expected.length)
+  actual.forEach((listener, i) => expect(listener).toBe(expected[i]))
+}

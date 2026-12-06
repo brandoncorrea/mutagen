@@ -76,7 +76,7 @@ async function runMutations(runOptions) {
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 
   const mutations = retestMutations
-    || generateMutations(original, mutationConfig, targetLine)
+    || generateMutations(original, mutationConfig, { sourceFile, targetLine })
   const relPath = relative(process.cwd(), sourceFile)
   assignMutationIds(mutations, relPath)
   out.log(`Found ${mutations.length} mutation(s) to run.\n`)
