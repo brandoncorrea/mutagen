@@ -44,6 +44,15 @@ Breaking changes:
   options object, `{ sourceFile, targetLine }`. Pass `sourceFile` so the
   source is read by its extension; without it, the source is read as
   TypeScript with JSX.
+- Mutants have two new statuses, `inconclusive` and `error` (see
+  [Mutant statuses](#mutant-statuses)). A run that throws, other than by
+  timing out, used to count as a kill; it is now an `error`. Either status
+  counts in the score's total, not among the killed, so some scores fall,
+  and makes mutagen exit 1. With `--min-score`, the score decides for
+  inconclusive mutants, but an errored one still makes mutagen exit 1.
+- The Vitest runner no longer collects coverage, watches no files, and
+  runs only the test files related to the source (and, with `testFile`,
+  only those the filter matches) in every run.
 
 ## Quick start
 
@@ -105,7 +114,25 @@ npx mutagen --all --survivors-only
 | Code | Meaning |
 |------|---------|
 | 0 | All mutations killed |
-| 1 | Surviving mutations or errors |
+| 1 | Surviving, inconclusive or errored mutations, or errors |
+
+With `--min-score N`, the score decides instead: mutagen exits 1 when it
+is below N%. Survived and inconclusive mutants count only through the
+score, which they lower. An errored mutant still makes mutagen exit 1,
+whatever the score: its run broke down and showed nothing of the tests.
+
+### Mutant statuses
+
+| Status | Meaning |
+|--------|---------|
+| `killed` | A test failed against the mutant |
+| `timeout` | The run outlasted `--timeout`; counted as killed |
+| `survived` | Every test passed against the mutant |
+| `inconclusive` | Two runs showed neither: a test file did not finish, or an error came from outside any test, and no test failed |
+| `error` | The run threw (the runner broke down), so it showed nothing of the mutant |
+
+A runner says a run is inconclusive with `inconclusive: true` (see
+[Runner interface](#runner-interface)); mutagen then runs it once more.
 
 ### JSON report schema
 
@@ -118,6 +145,8 @@ When `--json [path]` is used, a structured report is written:
   "killed": 12,
   "survived": 2,
   "timedOut": 0,
+  "inconclusive": 0,
+  "errored": 0,
   "files": {
     "src/foo.js": {
       "score": 100,
@@ -130,7 +159,8 @@ When `--json [path]` is used, a structured report is written:
         "line": 10,
         "original": "if (a === b) {}",
         "mutated": "if (a !== b) {}",
-        "killedBy": ["tests/foo.test.js"]
+        "killedBy": ["tests/foo.test.js"],
+        "failures": [{ "file": "tests/foo.test.js", "test": "foo > compares" }]
       }]
     },
     "src/bar.js": {
@@ -164,7 +194,7 @@ When `--json [path]` is used, a structured report is written:
 }
 ```
 
-Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, original, mutated, killedBy/coveredBy). Survivors are collected into the top-level `survivors` array for quick access. The `deltas` field is only present in incremental mode.
+Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, original, mutated, killedBy/coveredBy). A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. With `--survivors-only`, the `mutants` arrays hold the survived, inconclusive and errored mutants only, the ones the tests were not shown to kill: `--incremental` reads the inconclusive and errored ones back to run their sources again. Survivors are collected into the top-level `survivors` array for quick access. The `deltas` field is only present in incremental mode.
 
 ## Config file
 
@@ -210,10 +240,11 @@ skipNodes: [{ type: 'CallExpression', callee: { object: { name: 'console' } } }]
 --incremental --json            Incremental + JSON report with deltas
 --parallel [N]                  Run mutations in parallel (default: 2 workers, max 32)
 --quiet                         Suppress verbose output, one-line summary to stderr
---survivors-only                Only report surviving mutations
+--survivors-only                Only report surviving mutations (the JSON report keeps inconclusive and errored ones too)
 --changed                       Only mutate files changed in git (--all and --incremental)
 --progress                      Show compact per-file dot notation progress on stderr
---min-score N                   Exit 1 if mutation score is below N%
+                                (. killed  ! survived  T timeout  ? inconclusive  E error)
+--min-score N                   Exit 1 if mutation score is below N%, or a mutant errored
 --retest <report.json>          Re-run only previously-surviving mutations
 --diff <before> <after>         Compare two JSON report files
 --version, -v                   Print version number
@@ -267,9 +298,23 @@ async function createRunner(sourceFile, { root }) {
 
 Mutagen creates a temporary worktree (project copy) and writes mutations there. Original source files are never modified. `sourceFile` points into the worktree and `root` is the worktree root directory.
 
+`run()` resolves to the run's result:
+
+| Field | Meaning |
+|-------|---------|
+| `passed` | Every test passed: the mutant survived |
+| `killedBy` | The test files that failed |
+| `coveredBy` | The test files that ran (optional) |
+| `inconclusive` | The run showed neither a kill nor a survival (optional): mutagen runs it once more |
+| `failures` | The tests that failed, as `{ file, test, errors }` (optional) |
+| `unfinished` | The test files that did not finish (optional) |
+| `errors` | Errors from outside any test (optional) |
+
+A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them) and `switchFile(sourceFile)` (move on to another source without being created again). A failed run of `run()` that is not `inconclusive` counts as a kill. A `run()` that throws, other than by timing out, is an `error`.
+
 ## Vitest runner
 
-Built-in adapter for Vitest 5 with warm/cold fallback and module-graph-based test narrowing:
+Built-in adapter for Vitest 5:
 
 ```js
 import { createVitestRunner } from '@bwawan/mutagen/runners/vitest'
@@ -280,10 +325,49 @@ createVitestRunner(sourceFile)
 createVitestRunner(sourceFile, {
   config: 'frontend/vitest.config.js',
   root: 'frontend',
-  testFile: 'tests/specific.test.js',
-  warm: true   // default: warm rerun, falls back to cold
+  testFile: 'specific.test',          // Vitest filter: paths containing it
+  testFiles: ['tests/a.test.js'],     // or exactly these test files
+  relatedTests: source => testsOf[source] ?? [],  // test files reaching a source
+  warm: true   // default: one Vitest for every run; false: a fresh one per run
 })
 ```
+
+The runner starts Vitest with no file watcher and runs only the test files
+it asks for. It judges each run only by those: a run in which one fails
+kills the mutant, crediting the test files and tests that failed; one in
+which every one ends passed (or skipped) with no error outside a test
+lets it survive; anything else is inconclusive. It stops a run on its
+first failure. It collects no coverage.
+
+Against each mutant it runs the test files related to the source, as
+Vitest's `--related` finds them (all of them when it finds none), those
+whose names contain the source's first. `testFiles` (paths from `root`,
+or the working directory) limits every run, the preflight included, to
+those test files; a path Vitest runs no test file at is an error.
+`relatedTests(source)` replaces Vitest's lookup. It is given the source
+by its path from `root` (or the working directory), such as `src/math.js`,
+with forward slashes on every platform, wherever mutagen has copied the
+project. It returns the test files that reach the source, in the same
+form, or a promise of them, and the runner runs exactly those, none when
+there are none (the mutant then survives with nothing covering it):
+
+```js
+const testsOf = {
+  'src/math.js': ['tests/math.test.js'],
+  'src/total.js': ['tests/total.test.js', 'tests/report.test.js']
+}
+
+createManualRunner({
+  mutators: [...mutators.javascript],
+  include: ['src/**/*.js'],
+  createRunner: (sourceFile, options) => createVitestRunner(sourceFile, {
+    ...options, relatedTests: source => testsOf[source] ?? []
+  })
+})
+```
+
+An answer that is not a list is an error that names the source. Cold
+mode (`warm: false`) runs every test file, or those `relatedTests` names.
 
 ## Jest runner
 
@@ -346,7 +430,7 @@ npx mutagen --incremental --parallel 4  # Incremental + parallel
 
 ## Incremental mode
 
-Incremental mode tracks SHA-256 hashes of source and test files between runs. Only changed files (or files whose tests changed) are re-mutated. Cached results carry forward. The JSON report includes `deltas` showing fixes and regressions since the last run.
+Incremental mode tracks SHA-256 hashes of source and test files between runs. Only changed files (or files whose tests changed) are re-mutated, along with any file that has an inconclusive or errored mutant: neither says anything of the tests, so those are run again every time. Cached results carry forward. The JSON report includes `deltas` showing fixes and regressions since the last run.
 
 ```bash
 npx mutagen --incremental --json reports/mutation.json

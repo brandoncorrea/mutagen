@@ -8,9 +8,12 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
 import { generateMutations } from '../../core/generate.js'
-import { withTimeout } from '../../core/timeout.js'
+import { judgeMutant } from '../../core/judge-mutant.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
 import { STATUS } from '../../core/mutation-status.js'
+import {
+  countOutcomes, emptyOutcomes, inOriginalPaths, recordOutcome
+} from '../../core/outcomes.js'
 import { toJsonMutants } from '../../core/report-data.js'
 import { createTempCopy } from '../../core/temp-copy.js'
 import { printRunReport } from '../report.js'
@@ -71,7 +74,7 @@ async function runMutations(runOptions) {
     survivorsOnly,
     retestMutations
   } = runOptions
-  const preflight = await runPreflightTests(out, runner)
+  const preflight = await runPreflightTests(out, runner, runOptions.tempCopy)
   if (preflight.error) return preflight
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 
@@ -81,7 +84,7 @@ async function runMutations(runOptions) {
   assignMutationIds(mutations, relPath)
   out.log(`Found ${mutations.length} mutation(s) to run.\n`)
 
-  const outcomes = { killed: [], survived: [], timedOut: [] }
+  const outcomes = emptyOutcomes()
 
   for (let i = 0; i < mutations.length; i++)
     await runMutation(runOptions, mutations.length, outcomes, {
@@ -92,42 +95,18 @@ async function runMutations(runOptions) {
   printRunReport(mutations, outcomes, out)
 
   return {
-    survived: outcomes.survived.length,
-    killed: outcomes.killed.length + outcomes.timedOut.length,
-    timedOut: outcomes.timedOut.length,
+    ...countOutcomes(outcomes),
     jsonData: toJsonMutants(sourceFile, outcomes, { survivorsOnly })
   }
 }
 
 async function runMutation(runOptions, total, outcomes, mutation) {
   const { runner, timeout, tempSourceFile, tempCopy } = runOptions
-  try {
-    writeFileSync(tempSourceFile, mutation.source)
-
-    const result = await withTimeout(runner.run, timeout)
-
-    if (result.passed) {
-      outcomes.survived.push({
-        ...mutation,
-        coveredBy: tempCopy.mapPaths(result.coveredBy)
-      })
-      maybeReportMutation(runOptions, total, mutation, STATUS.SURVIVED)
-    } else {
-      outcomes.killed.push({
-        ...mutation,
-        killedBy: tempCopy.mapPaths(result.killedBy)
-      })
-      maybeReportMutation(runOptions, total, mutation, STATUS.KILLED)
-    }
-  } catch (err) {
-    if (err.message?.includes('timed out')) {
-      outcomes.timedOut.push(mutation)
-      maybeReportMutation(runOptions, total, mutation, STATUS.TIMEOUT)
-    } else {
-      outcomes.killed.push(mutation)
-      maybeReportMutation(runOptions, total, mutation, STATUS.KILLED)
-    }
-  }
+  writeFileSync(tempSourceFile, mutation.source)
+  const run = async () => inOriginalPaths(await runner.run(), tempCopy)
+  const verdict = await judgeMutant(run, timeout)
+  recordOutcome(outcomes, mutation, verdict)
+  maybeReportMutation(runOptions, total, mutation, verdict.status)
 }
 
 function maybeReportMutation(runOptions, total, mutation, status) {

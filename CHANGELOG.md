@@ -22,8 +22,38 @@ Breaking changes:
 - `generateMutations` takes its options as an object, `{ sourceFile,
   targetLine }`, no longer the line as a third argument of its own. Without
   `sourceFile`, the source is read as TypeScript with JSX
+- Two new mutant statuses, `inconclusive` and `error`, neither killed nor
+  survived. A run that neither kills nor passes (a test file that didn't
+  finish, an error outside any test) is run once more, and the mutant is
+  `inconclusive` if that run is too. A run that throws, other than by
+  timing out, is an `error`: it used to count as a kill. Both count in a
+  report's total and score but not among the killed, and show as `?` and
+  `E` in `--progress`. `--incremental` runs a source with either again
+  every time, changed or not, as neither says anything of the tests. A
+  `--survivors-only` report keeps them as well as the survivors.
+  Either makes the run exit 1. With `--min-score`, the score decides for
+  inconclusive mutants, but an errored one still makes the run exit 1
+- The Vitest runner judges each run only by the test files it asked for,
+  so an earlier mutant's failure no longer kills a later one, and
+  `coveredBy` lists only the test files that ran. It runs Vitest with no
+  file watcher, so writing a mutant no longer starts runs of Vitest's own
+  and a config change no longer cuts a run short. It stops a run on its
+  first failure with one cancel, not Vitest's `bail`, which could leave a
+  kill credited to no test file. Cold mode works the same way, a fresh
+  Vitest per run. Neither mode collects coverage
+- The Vitest runner finds a source's tests with Vitest's own related lookup
+  (as `--related` does); under Vitest 5 it had run every test file. The
+  `testFile` filter now holds for every run, not only the preflight
 
 Other changes:
+- A killed mutant in the JSON report lists the tests that failed
+  (`failures`, by file and name); an inconclusive one the test files that
+  did not finish and the errors; an errored one the error
+- A failed preflight now names the failing tests with their errors, the
+  test files that did not finish and errors outside any test
+- The Vitest runner takes `testFiles`, an exact list of test files to run,
+  and `relatedTests(source)`, a hook naming the test files that reach a
+  source, given by its path from the runner's root
 - Fixed some documentation and examples
 - Upgraded `picomatch` to 4.0.7
 - Mutagen's own tests now run on Vitest 5

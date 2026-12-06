@@ -95,7 +95,7 @@ describe('createManualRunner', () => {
       expect(killedMutant.killedBy).toEqual(['spec-a.js'])
     })
 
-    it('handles runner errors without message property', async () => {
+    it('counts runner errors without a message property as errors', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
       const runner = fakeRunner([{ passed: true }])
       runner.run.mockResolvedValueOnce({ passed: true }) // preflight
@@ -107,8 +107,9 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runBatch(false, null)
 
-      expect(result.totalKilled).toBe(1)
-      expect(result.totalTimedOut).toBe(0)
+      expect(result).toMatchObject({
+        totalKilled: 0, totalTimedOut: 0, totalErrored: 1
+      })
     })
 
     it('propagates runner.close() rejection', async () => {

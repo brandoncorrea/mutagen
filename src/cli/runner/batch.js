@@ -55,7 +55,10 @@ export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
 
 async function accumulateResults(filesToRun, options) {
   const { parallel, createRunner, progress, out } = options
-  const totals = { survived: 0, killed: 0, timedOut: 0, failures: 0 }
+  const totals = {
+    survived: 0, killed: 0, timedOut: 0, inconclusive: 0, errored: 0,
+    failures: 0
+  }
   const fileResults = {}
 
   const reporter = createBatchReporter(filesToRun, progress, out)
@@ -86,6 +89,8 @@ async function accumulateResults(filesToRun, options) {
     totalSurvived: totals.survived,
     totalKilled: totals.killed,
     totalTimedOut: totals.timedOut,
+    totalInconclusive: totals.inconclusive,
+    totalErrored: totals.errored,
     failures: totals.failures,
     fileResults
   }
@@ -107,7 +112,7 @@ async function processOneFile(
     out,
     onProgress: reporter.dot
   }
-  const { error, survived, killed, timedOut, jsonData } = parallel
+  const { error, jsonData, ...counts } = parallel
     ? await runParallel({ ...runOptions, workerCount, pool })
     : await runSingle(runOptions)
   reporter.endFile()
@@ -115,9 +120,8 @@ async function processOneFile(
   if (error) {
     totals.failures++
   } else {
-    totals.survived += survived
-    totals.killed += killed
-    totals.timedOut += timedOut || 0
+    for (const [verdict, count] of Object.entries(counts))
+      totals[verdict] += count
     fileResults[jsonData.path] = { mutants: jsonData.mutants }
   }
 }
@@ -143,10 +147,9 @@ function createBatchReporter(filesToRun, progress, out) {
   }
 }
 
-function printBatchSummary(
-  out, fileCount,
-  { totalKilled, totalSurvived, totalTimedOut, failures }
-) {
+function printBatchSummary(out, fileCount, result) {
+  const { totalKilled, totalSurvived, totalTimedOut, failures } = result
+  const { totalInconclusive, totalErrored } = result
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`BATCH SUMMARY`)
   out.log(HEADER_SEPARATOR)
@@ -156,5 +159,9 @@ function printBatchSummary(
   )
   if (totalTimedOut)
     out.log(`Timed out: ${totalTimedOut} (counted as killed)`)
+  if (totalInconclusive)
+    out.log(`Inconclusive: ${totalInconclusive} (not shown killed)`)
+  if (totalErrored)
+    out.log(`Errored: ${totalErrored} (runs that broke down)`)
   out.log(`${HEADER_SEPARATOR}\n`)
 }

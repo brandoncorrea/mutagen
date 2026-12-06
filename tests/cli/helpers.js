@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 
 import { createManualRunner as _createManualRunner } from '../../src/cli/manual.js'
+import { emptyOutcomes } from '../../src/core/outcomes.js'
 
 export const testMutators = [{
   name: '=== → !==',
@@ -35,6 +36,12 @@ export function fakeRunner(results) {
       Promise.resolve(results[callCount++] || { passed: true })),
     close: vi.fn().mockResolvedValue(undefined)
   }
+}
+
+/** A runner whose first run, the preflight, passes, and the rest are run. */
+export function runnerAfterPreflight(run) {
+  run.mockImplementationOnce(async () => ({ passed: true }))
+  return { run, close: vi.fn().mockResolvedValue(undefined) }
 }
 
 export function mockFs(readFileSync, files) {
@@ -83,7 +90,12 @@ export function createTestRunner(config) {
   return _createManualRunner({ out: noop, ...config })
 }
 
-export function setupPool(createPool, results = { killed: [], survived: [], timedOut: [] }) {
+/** A pool's outcomes, with the lists given and the rest empty. */
+export function outcomes(lists = {}) {
+  return { ...emptyOutcomes(), ...lists }
+}
+
+export function setupPool(createPool, results = outcomes()) {
   const poolRun = vi.fn().mockResolvedValue(results)
   const poolClose = vi.fn().mockResolvedValue()
   const poolSwitchFile = vi.fn().mockResolvedValue()

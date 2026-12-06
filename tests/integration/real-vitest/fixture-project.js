@@ -56,6 +56,7 @@ export async function createFixtureProject({ sourceFile, files }) {
     writeFile: (path, text) => writeFiles(root, { [path]: text }),
     testFilesRun: () => readRunsLog(caseDir),
     forgetRuns: () => rmSync(join(caseDir, RUNS_LOG), { force: true }),
+    throughSymlink: () => linkToProject(caseDir, root),
     ownProcessGroup: processGroups.own,
     remove: () => removeCase(caseDir, processGroups)
   }
@@ -118,6 +119,17 @@ function installMutagen(root) {
 function linkVitest(root) {
   const installed = join(MUTAGEN_ROOT, 'node_modules/vitest')
   symlinkSync(realpathSync(installed), join(root, 'node_modules/vitest'))
+}
+
+/**
+ * A path to the project through a symlink, as mutagen's temp copy is
+ * reached on macOS, where the temp directory sits behind one. Vitest
+ * reports and keys files by their real paths.
+ */
+function linkToProject(caseDir, root) {
+  const link = join(caseDir, 'link')
+  symlinkSync(root, link)
+  return link
 }
 
 function writeFiles(root, files) {

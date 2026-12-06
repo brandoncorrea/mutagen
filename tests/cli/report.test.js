@@ -17,6 +17,13 @@ describe('formatQuietSummary', () => {
     expect(result).toBe('Score: 83.3% (10/12) | 2 survivors | 1 files')
   })
 
+  it('counts inconclusive and errored mutations in the total, naming them', () => {
+    const result = formatQuietSummary({
+      killed: 6, survived: 2, timedOut: 0, inconclusive: 1, errored: 1, fileCount: 1
+    })
+    expect(result).toBe('Score: 60.0% (6/10) | 2 survivors | 1 inconclusive | 1 errored | 1 files')
+  })
+
   it('shows 100.0% when all killed', () => {
     const result = formatQuietSummary({
       killed: 50, survived: 0, timedOut: 0, fileCount: 3
@@ -51,6 +58,17 @@ describe('printScoreLine', () => {
     expect(output).toContain('1 survivors')
     expect(output).toContain('3 files')
     expect(output).toContain('report.json')
+  })
+
+  it('names inconclusive and errored mutants', () => {
+    const errors = []
+    const out = { log: () => {}, error: msg => errors.push(msg) }
+    printScoreLine(out, {
+      score: 50, killed: 2, total: 4, survived: 0, inconclusive: 1, errored: 1
+    }, 1, 'report.json')
+
+    expect(errors.join('\n'))
+      .toContain('Score: 50% (2/4) | 0 survivors | 1 inconclusive | 1 errored | 1 files')
   })
 
   it('displays "stdout" when outputPath is "-"', () => {
@@ -168,6 +186,49 @@ describe('printRunReport', () => {
     expect(output).toContain('100.0%')
     expect(output).toContain('Killed: 2')
     expect(output).toContain('ALL mutations killed')
+  })
+
+  it('lists inconclusive mutations, with the test files that did not finish and the errors', () => {
+    const lines = []
+    const out = { log: msg => lines.push(msg), error: () => {} }
+    const mutation = { id: 'abc', line: 4, name: '+ → -', original: 'a + b', mutated: 'a - b' }
+    const results = {
+      killed: [],
+      survived: [],
+      inconclusive: [{ ...mutation, unfinished: ['tests/b.test.js'], errors: ['Error: boom'] }],
+      errored: []
+    }
+
+    printRunReport([mutation], results, out)
+
+    const output = lines.join('\n')
+    expect(output).toContain('Inconclusive: 1')
+    expect(output).toContain('INCONCLUSIVE MUTATIONS:')
+    expect(output).toContain('[abc] Line 4: + → -')
+    expect(output).toContain('Unfinished: tests/b.test.js')
+    expect(output).toContain('Errors:     Error: boom')
+    expect(output).toContain('0.0%')
+    expect(output).not.toContain('ALL mutations killed')
+  })
+
+  it('lists mutations whose run broke down, with the error', () => {
+    const lines = []
+    const out = { log: msg => lines.push(msg), error: () => {} }
+    const mutation = { line: 4, name: '+ → -', original: 'a + b', mutated: 'a - b' }
+    const results = {
+      killed: [],
+      survived: [],
+      inconclusive: [],
+      errored: [{ ...mutation, error: 'worker crashed' }]
+    }
+
+    printRunReport([mutation], results, out)
+
+    const output = lines.join('\n')
+    expect(output).toContain('Errored: 1')
+    expect(output).toContain('ERRORED MUTATIONS:')
+    expect(output).toContain('Error:      worker crashed')
+    expect(output).not.toContain('ALL mutations killed')
   })
 
   it('uses out.log for output', () => {

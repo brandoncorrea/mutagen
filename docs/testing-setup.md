@@ -35,7 +35,12 @@ src/
       single.js
       parallel.js
   runners/
-    vitest.js
+    vitest.js                   ← the runner: warm and cold modes
+    vitest-specs.js             ← which test files a run asks for
+    vitest-session.js           ← one Vitest, and its runs
+    vitest-run-watch.js         ← the reporter: ended modules, one cancel
+    vitest-verdict.js           ← judges a run by what it asked for
+    vitest-failures.js          ← failures by file and test
     jest.js
 tests/
   core/
@@ -58,11 +63,15 @@ tests/
     jest.test.js
     vitest-warm.test.js
     vitest-cold.test.js
+    vitest-specs.test.js
+    vitest-test-files.test.js   ← the testFiles and relatedTests options
+    vitest-windows-paths.test.js ← the same, with node:path as on Windows
+    vitest-verdict.test.js
+    vitest-run-watch.test.js
     vitest-helpers.js           ← vitest runner mock utilities
   integration/                  ← npm run test:integration
     vitest-real.test.js         ← the vitest runner on real Vitest
     vitest-real-timeout.test.js
-    vitest-real-known-defects.test.js
     real-vitest/                ← fixture projects and the runner process
 ```
 
@@ -141,11 +150,9 @@ For parallel execution tests, mock `createPool`:
 vi.mock('../../src/core/pool.js')
 
 import { createPool } from '../../src/core/pool.js'
-import { setupPool } from './helpers.js'
+import { outcomes, setupPool } from './helpers.js'
 
-const { poolRun } = setupPool(createPool, {
-  killed: [mutation], survived: [], timedOut: []
-})
+const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 ```
 
 ### What NOT to mock
@@ -164,7 +171,9 @@ const { poolRun } = setupPool(createPool, {
 | `sourceCode` | Simple source string: `'if (a === b) {}'` |
 | `noop` | Silent output object: `{ log: () => {}, error: () => {} }` |
 | `fakeRunner(results)` | Mock runner with queued `run()` results |
+| `runnerAfterPreflight(run)` | A runner whose preflight passes, and whose later runs are the `run` mock |
 | `fakeWorktree(root)` | Mock temp copy with `resolve`, `mapPaths`, `cleanup` |
+| `outcomes(lists)` | A pool's outcomes: the lists given, the rest empty |
 | `createTestRunner(config)` | Wraps `createManualRunner` with silent output |
 | `mockFs(readFileSync, files)` | Sets up `readFileSync` mock to return file contents |
 | `makeMutant(id, name, status, line)` | Creates a mutant object for report tests |
@@ -175,8 +184,10 @@ const { poolRun } = setupPool(createPool, {
 
 | Export | Purpose |
 |--------|---------|
-| `createMockVitest()` | Mock vitest instance with state, projects, module graph |
-| `createMockModuleGraph()` | Mock vite module graph with `invalidateAll`, `getModuleById` |
+| `createMockVitest()` | Mock Vitest: its runs end each test module asked for, in `testFileStates[moduleId]` (`'passed'` by default), with `unhandledErrors`; its related lookup finds `relatedTestFiles[source]` |
+| `useMockVitest(mock)` | Serves the mock from the mocked `createVitest` |
+| `vitestOptionsPassed()` | The options the runner created Vitest with |
+| `runResult(unhandledErrors)` | What `runTestSpecifications` resolves to |
 
 ### `tests/integration/real-vitest/`
 
@@ -191,10 +202,10 @@ test:integration`).
 
 | Export | Purpose |
 |--------|---------|
-| `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `resolve`, `testFilesRun`, `forgetRuns`, `remove` (the teardown) |
+| `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `writeFile(path, text)`, `resolve`, `throughSymlink()` (a path to the project through a symlink), `testFilesRun`, `forgetRuns`, `remove` (the teardown) |
 | `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
 | `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
-| `startRunnerProcess(project, options)` | Starts the runner; `preflight`, `run({ timeout })`, `closesWithin(ms)`, `exitsOnItsOwnWithin(ms)` |
+| `startRunnerProcess(project, options)` | Starts the runner; `preflight`, `run({ timeout })`, `switchFile(sourceFile)`, `closesWithin(ms)`, `exitsOnItsOwnWithin(ms)`. Options go over IPC as JSON, so `relatedTests` is given as the list of test files its hook returns |
 | `RUNNER_MODES` | The runner's warm and cold modes, for `describe.each` |
 | `ON_WINDOWS` | For `describe.skipIf`: the harness doesn't run on Windows |
 
@@ -202,17 +213,13 @@ Each fixture test file logs its own runs, so `testFilesRun()` shows which
 test files actually ran. The runner's process leads its own process group,
 which the project owns: removing the project kills the group, so a Vitest
 worker stuck in an endless loop never outlives its test. Vitest kills a
-worker mid-test when it cancels a run (with `--bail`, say), and then no
-teardown runs. So each project also has a watchdog shell
+worker mid-test when a run is cancelled twice (with `--bail`, say, when two
+test files fail at once), and then no teardown runs. So each project also has a watchdog shell
 (`orphan-watchdog.js`) that, once the test's process has gone, kills the
 project's process groups and removes it.
 
 The harness needs `sh` and POSIX process groups, so the real-Vitest tests
 are skipped on Windows.
-
-`vitest-real-known-defects.test.js` pins defects the runner has today, so a
-change to them is seen. Defects that show up only some of the time have a
-skipped test that says why.
 
 ## Running Tests
 

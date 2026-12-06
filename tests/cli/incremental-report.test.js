@@ -57,6 +57,37 @@ describe('printIncrementalSummary', () => {
     expect(rerunLine).toContain('Survived: 2')
     expect(rerunLine).toContain('Errors: 1')
   })
+
+  it('totals the rerun mutants that got no verdict', () => {
+    const { out, lines } = capture()
+    const batchResult = {
+      totalSurvived: 2, totalKilled: 5, totalInconclusive: 3,
+      totalErrored: 1, failures: 0
+    }
+    const classification = { unchangedSources: [], changedSources: ['a.js'] }
+
+    const result = printIncrementalSummary(
+      out, batchResult, ['a.js'], { previousReport: null }, classification)
+
+    expect(lines).toContain(
+      'Total: 1 files  |  Killed: 5  |  Survived: 2'
+      + '  |  Inconclusive: 3  |  Errored: 1')
+    expect(result).toMatchObject({ totalInconclusive: 3, totalErrored: 1 })
+  })
+
+  it('shows no column for a status no mutant has', () => {
+    const { out, lines } = capture()
+    const batchResult = {
+      totalSurvived: 2, totalKilled: 5, totalInconclusive: 0,
+      totalErrored: 0, failures: 0
+    }
+    const classification = { unchangedSources: [], changedSources: ['a.js'] }
+
+    printIncrementalSummary(
+      out, batchResult, ['a.js'], { previousReport: null }, classification)
+
+    expect(lines).toContain('Total: 1 files  |  Killed: 5  |  Survived: 2')
+  })
 })
 
 describe('printIncrementalHeader', () => {
@@ -67,7 +98,7 @@ describe('printIncrementalHeader', () => {
       changedSources: ['c.js'],
       unchangedSources: ['a.js', 'b.js', 'd.js'],
       changedTestFiles: [],
-      testInvalidated: new Set()
+      rerun: { testChanges: 0, noVerdict: 0 }
     }
 
     printIncrementalHeader(out, sources, classification)
@@ -76,6 +107,35 @@ describe('printIncrementalHeader', () => {
     expect(totalLine).toContain('4')
     const cachedLine = lines.find(line => line.startsWith('Cached:'))
     expect(cachedLine).toMatch(/3$/)
+  })
+
+  it('says why sources that did not change are run again', () => {
+    const { out, lines } = capture()
+    const classification = {
+      changedSources: ['a.js', 'b.js', 'c.js'],
+      unchangedSources: [],
+      changedTestFiles: ['a.test.js'],
+      rerun: { testChanges: 1, noVerdict: 2 }
+    }
+
+    printIncrementalHeader(out, ['a.js', 'b.js', 'c.js'], classification)
+
+    expect(lines).toContain(
+      'Changed/new:   3 (1 from test changes, 2 with no verdict last run)')
+  })
+
+  it('gives no reason when no source that did not change runs again', () => {
+    const { out, lines } = capture()
+    const classification = {
+      changedSources: ['a.js'],
+      unchangedSources: [],
+      changedTestFiles: [],
+      rerun: { testChanges: 0, noVerdict: 0 }
+    }
+
+    printIncrementalHeader(out, ['a.js'], classification)
+
+    expect(lines).toContain('Changed/new:   1')
   })
 })
 

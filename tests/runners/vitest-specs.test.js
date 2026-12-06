@@ -1,155 +1,64 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('vitest/node', () => ({
-  startVitest: vi.fn()
-}))
+vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
-import { startVitest } from 'vitest/node'
-import { createMockVitest, createMockModuleGraph } from './vitest-helpers.js'
+import { createMockVitest, runResult, useMockVitest } from './vitest-helpers.js'
 
 beforeEach(() => vi.clearAllMocks())
 
 describe('createVitestRunner', () => {
-  describe('related specs via module graph', () => {
-    it('narrows tests to those that transitively import the source', async () => {
-      const specs = [
-        { moduleId: 'test/related.test.js' },
-        { moduleId: 'test/unrelated.test.js' }
-      ]
+  describe('related test files', () => {
+    const relatedSpec = { moduleId: 'test/related.test.js' }
+    const unrelatedSpec = { moduleId: 'test/unrelated.test.js' }
+
+    it('runs the test files Vitest finds related to the source', async () => {
       const mock = createMockVitest()
-      mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn((id) => {
-              if (id === 'src/a.js')
-                return { importers: new Set([{ id: 'test/related.test.js' }]) }
-              return null
-            })
-          }
-        }
-      }]
-      startVitest.mockResolvedValue(mock)
+      mock.globTestSpecifications.mockResolvedValue([relatedSpec, unrelatedSpec])
+      mock.relatedTestFiles['src/a.js'] = ['test/related.test.js']
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js')
       await runner.run()
 
-      expect(mock.runTestSpecifications).toHaveBeenLastCalledWith([
-        { moduleId: 'test/related.test.js' }
-      ])
+      expect(mock.runTestSpecifications).toHaveBeenLastCalledWith([relatedSpec])
     })
 
-    it('walks transitive importers to find test files', async () => {
-      const specs = [
-        { moduleId: 'test/indirect.test.js' },
-        { moduleId: 'test/other.test.js' }
-      ]
+    it('leaves no related files set in Vitest once it has looked', async () => {
       const mock = createMockVitest()
-      mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn((id) => {
-              if (id === 'src/a.js')
-                return { importers: new Set([{ id: 'src/b.js' }]) }
-              if (id === 'src/b.js')
-                return { importers: new Set([{ id: 'test/indirect.test.js' }]) }
-              return null
-            })
-          }
-        }
-      }]
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
-      const runner = await createVitestRunner('src/a.js')
-      await runner.run()
+      await createVitestRunner('src/a.js')
 
-      expect(mock.runTestSpecifications).toHaveBeenLastCalledWith([
-        { moduleId: 'test/indirect.test.js' }
-      ])
+      expect(mock.config.related).toBeUndefined()
     })
 
-    it('skips findRelatedSpecs when no sourceFile provided', async () => {
+    it('leaves no related files set in Vitest when the lookup fails', async () => {
+      const mock = createMockVitest()
+      mock.getRelevantTestSpecifications.mockRejectedValue(new Error('boom'))
+      useMockVitest(mock)
+
+      await expect(createVitestRunner('src/a.js')).rejects.toThrow('boom')
+      expect(mock.config.related).toBeUndefined()
+    })
+
+    it('looks only among the test files the testFile filter matches', async () => {
+      const mock = createMockVitest()
+      useMockVitest(mock)
+
+      await createVitestRunner('src/a.js', { testFile: 'related' })
+
+      expect(mock.getRelevantTestSpecifications).toHaveBeenCalledWith(['related'])
+    })
+
+    it('runs every test file, in tiers, when Vitest finds none related', async () => {
       const specs = [
         { moduleId: 'test/a.test.js' },
         { moduleId: 'test/b.test.js' }
       ]
       const mock = createMockVitest()
       mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn()
-          }
-        }
-      }]
-      startVitest.mockResolvedValue(mock)
-
-      const runner = await createVitestRunner(null)
-      await runner.run()
-
-      expect(mock.runTestSpecifications).toHaveBeenLastCalledWith(specs)
-      expect(mock.projects[0]._vite.moduleGraph.getModuleById).not.toHaveBeenCalled()
-    })
-
-    it('skips importers with null id', async () => {
-      const specs = [
-        { moduleId: 'test/a.test.js' }
-      ]
-      const mock = createMockVitest()
-      mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn((id) => {
-              if (id === 'src/a.js')
-                return {
-                  importers: new Set([
-                    { id: null },
-                    { id: 'test/a.test.js' }
-                  ])
-                }
-              return null
-            })
-          }
-        }
-      }]
-      startVitest.mockResolvedValue(mock)
-
-      const runner = await createVitestRunner('src/a.js')
-      await runner.run()
-
-      expect(mock.runTestSpecifications).toHaveBeenLastCalledWith([
-        { moduleId: 'test/a.test.js' }
-      ])
-    })
-
-    it('handles extensionless source files in tier splitting', async () => {
-      const specs = [
-        { moduleId: 'test/utils.test.js' },
-        { moduleId: 'test/other.test.js' }
-      ]
-      const mock = createMockVitest()
-      mock.globTestSpecifications.mockResolvedValue(specs)
-      startVitest.mockResolvedValue(mock)
-
-      const runner = await createVitestRunner('src/utils')
-      await runner.run()
-
-      const runCalls = mock.runTestSpecifications.mock.calls
-      expect(runCalls[runCalls.length - 2][0]).toEqual([{ moduleId: 'test/utils.test.js' }])
-      expect(runCalls[runCalls.length - 1][0]).toEqual([{ moduleId: 'test/other.test.js' }])
-    })
-
-    it('runs all specs in tiers when no module graph is available', async () => {
-      const specs = [
-        { moduleId: 'test/a.test.js' },
-        { moduleId: 'test/b.test.js' }
-      ]
-      const mock = createMockVitest()
-      mock.globTestSpecifications.mockResolvedValue(specs)
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js')
       await runner.run()
@@ -159,69 +68,53 @@ describe('createVitestRunner', () => {
       expect(runCalls[runCalls.length - 1][0]).toEqual([{ moduleId: 'test/b.test.js' }])
     })
 
-    it('terminates on circular imports without infinite loop', async () => {
-      const specs = [
-        { moduleId: 'test/circular.test.js' }
-      ]
+    it('runs only the test files the testFile filter matches when Vitest finds none related', async () => {
       const mock = createMockVitest()
-      mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn((id) => {
-              if (id === 'src/a.js')
-                return { importers: new Set([{ id: 'src/b.js' }]) }
-              if (id === 'src/b.js')
-                return { importers: new Set([{ id: 'src/a.js' }, { id: 'test/circular.test.js' }]) }
-              return null
-            })
-          }
-        }
-      }]
-      startVitest.mockResolvedValue(mock)
+      mock.globTestSpecifications.mockImplementation(async (filters = []) =>
+        [{ moduleId: 'test/a.test.js' }, { moduleId: 'test/b.test.js' }]
+          .filter(spec => filters.every(filter => spec.moduleId.includes(filter))))
+      useMockVitest(mock)
 
-      const runner = await createVitestRunner('src/a.js')
+      const runner = await createVitestRunner('src/a.js', { testFile: 'b.test' })
+      mock.runTestSpecifications.mockClear()
       await runner.run()
 
-      expect(mock.runTestSpecifications).toHaveBeenLastCalledWith([
-        { moduleId: 'test/circular.test.js' }
+      expect(mock.runTestSpecifications.mock.calls).toEqual([
+        [[{ moduleId: 'test/b.test.js' }]]
       ])
     })
 
-    it('runs all specs when no test files found in graph', async () => {
+    it('runs every test file, in one tier, when no source file is given', async () => {
       const specs = [
-        { moduleId: 'test/a.test.js' }
+        { moduleId: 'test/a.test.js' },
+        { moduleId: 'test/b.test.js' }
       ]
       const mock = createMockVitest()
       mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn(() => null)
-          }
-        }
-      }]
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
-      const runner = await createVitestRunner('src/a.js')
+      const runner = await createVitestRunner(null)
       await runner.run()
 
       expect(mock.runTestSpecifications).toHaveBeenLastCalledWith(specs)
+      expect(mock.getRelevantTestSpecifications).not.toHaveBeenCalled()
     })
 
-    it('handles project with undefined _vite gracefully', async () => {
+    it('handles extensionless source files in tier splitting', async () => {
       const specs = [
-        { moduleId: 'test/a.test.js' }
+        { moduleId: 'test/utils.test.js' },
+        { moduleId: 'test/other.test.js' }
       ]
       const mock = createMockVitest()
       mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{}]
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
-      const runner = await createVitestRunner('src/a.js')
+      const runner = await createVitestRunner('src/utils')
       await runner.run()
 
-      expect(mock.runTestSpecifications).toHaveBeenLastCalledWith(specs)
+      const runCalls = mock.runTestSpecifications.mock.calls
+      expect(runCalls[runCalls.length - 2][0]).toEqual([{ moduleId: 'test/utils.test.js' }])
+      expect(runCalls[runCalls.length - 1][0]).toEqual([{ moduleId: 'test/other.test.js' }])
     })
   })
 
@@ -233,32 +126,16 @@ describe('createVitestRunner', () => {
       ]
       const mock = createMockVitest()
       mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn((id) => {
-              if (id === 'src/engine.js')
-                return { importers: new Set([
-                  { id: 'test/engine.test.js' },
-                  { id: 'test/integration.test.js' }
-                ]) }
-              return null
-            })
-          }
-        }
-      }]
+      mock.relatedTestFiles['src/engine.js'] = ['test/engine.test.js', 'test/integration.test.js']
 
-      mock.state.getFiles = vi.fn()
-        .mockReturnValue([
-          { result: { state: 'fail' }, filepath: 'test/engine.test.js' }
-        ])
+      mock.testFileStates['test/engine.test.js'] = 'failed'
 
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/engine.js')
       const result = await runner.run()
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         passed: false,
         killedBy: ['test/engine.test.js'],
         coveredBy: ['test/engine.test.js']
@@ -277,39 +154,16 @@ describe('createVitestRunner', () => {
       ]
       const mock = createMockVitest()
       mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn((id) => {
-              if (id === 'src/engine.js')
-                return { importers: new Set([
-                  { id: 'test/engine.test.js' },
-                  { id: 'test/integration.test.js' }
-                ]) }
-              return null
-            })
-          }
-        }
-      }]
+      mock.relatedTestFiles['src/engine.js'] = ['test/engine.test.js', 'test/integration.test.js']
 
-      mock.state.getFiles = vi.fn()
-        .mockReturnValueOnce([
-          { result: { state: 'pass' }, filepath: 'test/engine.test.js' },
-          { result: { state: 'pass' }, filepath: 'test/integration.test.js' }
-        ])
-        .mockReturnValueOnce([
-          { result: { state: 'pass' }, filepath: 'test/engine.test.js' }
-        ])
-        .mockReturnValue([
-          { result: { state: 'fail' }, filepath: 'test/integration.test.js' }
-        ])
+      mock.testFileStates['test/integration.test.js'] = 'failed'
 
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/engine.js')
       const result = await runner.run()
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         passed: false,
         killedBy: ['test/integration.test.js'],
         coveredBy: ['test/engine.test.js', 'test/integration.test.js']
@@ -327,39 +181,14 @@ describe('createVitestRunner', () => {
       ]
       const mock = createMockVitest()
       mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn((id) => {
-              if (id === 'src/engine.js')
-                return { importers: new Set([
-                  { id: 'test/engine.test.js' },
-                  { id: 'test/integration.test.js' }
-                ]) }
-              return null
-            })
-          }
-        }
-      }]
+      mock.relatedTestFiles['src/engine.js'] = ['test/engine.test.js', 'test/integration.test.js']
 
-      mock.state.getFiles = vi.fn()
-        .mockReturnValueOnce([
-          { result: { state: 'pass' }, filepath: 'test/engine.test.js' },
-          { result: { state: 'pass' }, filepath: 'test/integration.test.js' }
-        ])
-        .mockReturnValueOnce([
-          { result: { state: 'pass' }, filepath: 'test/engine.test.js' }
-        ])
-        .mockReturnValue([
-          { result: { state: 'pass' }, filepath: 'test/integration.test.js' }
-        ])
-
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/engine.js')
       const result = await runner.run()
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         passed: true,
         killedBy: [],
         coveredBy: ['test/engine.test.js', 'test/integration.test.js']
@@ -373,24 +202,12 @@ describe('createVitestRunner', () => {
       ]
       const mock = createMockVitest()
       mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.projects = [{
-        _vite: {
-          moduleGraph: {
-            getModuleById: vi.fn((id) => {
-              if (id === 'src/engine.js')
-                return { importers: new Set([
-                  { id: 'test/integration.test.js' },
-                  { id: 'test/e2e.test.js' }
-                ]) }
-              return null
-            })
-          }
-        }
-      }]
+      mock.relatedTestFiles['src/engine.js'] = ['test/integration.test.js', 'test/e2e.test.js']
 
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/engine.js')
+      mock.runTestSpecifications.mockClear()
       await runner.run()
 
       expect(mock.runTestSpecifications).toHaveBeenCalledTimes(1)
@@ -409,11 +226,11 @@ describe('createVitestRunner', () => {
       for (let i = 0; i < 10; i++) await Promise.resolve()
     }
 
-    it('warm startup awaits waitForTestRunEnd before building runner', async () => {
+    it('warm startup awaits its preflight run before building runner', async () => {
       const mock = createMockVitest()
       const d = deferred()
-      mock.waitForTestRunEnd.mockReturnValue(d.promise)
-      startVitest.mockResolvedValue(mock)
+      mock.runTestSpecifications.mockReturnValue(d.promise)
+      useMockVitest(mock)
 
       let runnerCreated = false
       const promise = createVitestRunner('src/a.js').then(r => {
@@ -423,7 +240,7 @@ describe('createVitestRunner', () => {
       await flushMicrotasks()
       expect(runnerCreated).toBe(false)
 
-      d.resolve()
+      d.resolve(runResult())
       await promise
       expect(runnerCreated).toBe(true)
     })
@@ -433,13 +250,10 @@ describe('createVitestRunner', () => {
       const d = deferred()
       const specs = [{ moduleId: 'test/a.test.js' }]
       mock.globTestSpecifications.mockResolvedValue(specs)
-      mock.runTestSpecifications.mockReturnValue(d.promise)
-      mock.state.getFiles.mockReturnValue([
-        { result: { state: 'pass' }, filepath: 'a.test.js' }
-      ])
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js')
+      mock.runTestSpecifications.mockReturnValue(d.promise)
 
       let runDone = false
       const runPromise = runner.run().then(r => {
@@ -450,7 +264,7 @@ describe('createVitestRunner', () => {
       await flushMicrotasks()
       expect(runDone).toBe(false)
 
-      d.resolve()
+      d.resolve(runResult())
       await runPromise
       expect(runDone).toBe(true)
     })
@@ -462,15 +276,15 @@ describe('createVitestRunner', () => {
         { moduleId: 'test/a.test.js' },
         { moduleId: 'test/b.test.js' }
       ])
-      mock.runTestSpecifications
-        .mockResolvedValueOnce(undefined)
-        .mockReturnValueOnce(indirectTier.promise)
-      mock.state.getFiles.mockReturnValue([
-        { result: { state: 'pass' }, filepath: 'a.test.js' }
-      ])
-      startVitest.mockResolvedValue(mock)
-
+      useMockVitest(mock)
       const runner = await createVitestRunner('src/a.js')
+      const endModules = mock.runTestSpecifications.getMockImplementation()
+      mock.runTestSpecifications
+        .mockImplementationOnce(endModules)
+        .mockImplementationOnce(async specs => {
+          await indirectTier.promise
+          return endModules(specs)
+        })
 
       let runDone = false
       const runPromise = runner.run().then(r => {
@@ -479,7 +293,7 @@ describe('createVitestRunner', () => {
       })
 
       await flushMicrotasks()
-      expect(mock.runTestSpecifications).toHaveBeenCalledTimes(2)
+      expect(mock.runTestSpecifications).toHaveBeenCalledTimes(3)
       expect(runDone).toBe(false)
 
       indirectTier.resolve()
@@ -491,7 +305,7 @@ describe('createVitestRunner', () => {
       const mock = createMockVitest()
       const d = deferred()
       mock.close.mockReturnValue(d.promise)
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js')
 
@@ -511,10 +325,7 @@ describe('createVitestRunner', () => {
       const mock = createMockVitest()
       const d = deferred()
       mock.close.mockReturnValue(d.promise)
-      mock.state.getFiles.mockReturnValue([
-        { result: { state: 'pass' }, filepath: 'a.test.js' }
-      ])
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js', { warm: false })
 
@@ -533,18 +344,6 @@ describe('createVitestRunner', () => {
       expect(result.passed).toBe(true)
     })
 
-    it('createVitestRunner blocks until waitForTestRunEnd resolves', async () => {
-      const mock = createMockVitest()
-      mock.waitForTestRunEnd.mockReturnValue(new Promise(() => {}))
-      startVitest.mockResolvedValue(mock)
-
-      const result = await Promise.race([
-        createVitestRunner('src/a.js'),
-        new Promise(resolve => setTimeout(() => resolve('BLOCKED'), 50))
-      ])
-
-      expect(result).toBe('BLOCKED')
-    })
 
   })
 })

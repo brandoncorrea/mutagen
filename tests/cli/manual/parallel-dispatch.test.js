@@ -18,7 +18,7 @@ vi.mock('../../../src/core/temp-copy.js')
 import { createPool } from '../../../src/core/pool.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, existsSync } from 'node:fs'
-import { testMutators, sourceCode, fakeRunner, killedMutation, setupPool as _setupPool, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
+import { testMutators, sourceCode, fakeRunner, killedMutation, setupPool as _setupPool, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, outcomes } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 function setupPool(results) { return _setupPool(createPool, results) }
@@ -35,7 +35,7 @@ describe('--parallel flag wiring through manual.js', () => {
   describe('single-file mode', () => {
     it('dispatches to runParallel when --parallel is passed', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
-      setupPool({ killed: [killedMutation], survived: [], timedOut: [] })
+      setupPool(outcomes({ killed: [killedMutation], survived: [], timedOut: [] }))
       const runner = fakeRunner([{ passed: true }])
 
       const manual = createTestRunner({
@@ -50,7 +50,7 @@ describe('--parallel flag wiring through manual.js', () => {
 
     it('passes workerCount from --parallel N', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
-      setupPool({ killed: [killedMutation], survived: [], timedOut: [] })
+      setupPool(outcomes({ killed: [killedMutation], survived: [], timedOut: [] }))
       const runner = fakeRunner([{ passed: true }])
 
       const manual = createTestRunner({
@@ -87,7 +87,7 @@ describe('--parallel flag wiring through manual.js', () => {
         [resolve('src/a.js')]: sourceCode,
         [resolve('src/b.js')]: sourceCode
       })
-      setupPool({ killed: [killedMutation], survived: [], timedOut: [] })
+      setupPool(outcomes({ killed: [killedMutation], survived: [], timedOut: [] }))
       const runner = fakeRunner([{ passed: true }])
 
       const manual = createTestRunner({
@@ -101,7 +101,7 @@ describe('--parallel flag wiring through manual.js', () => {
 
     it('passes workerCount from --parallel N in batch mode', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
-      setupPool({ killed: [killedMutation], survived: [], timedOut: [] })
+      setupPool(outcomes({ killed: [killedMutation], survived: [], timedOut: [] }))
       const runner = fakeRunner([{ passed: true }])
 
       const manual = createTestRunner({
@@ -136,7 +136,7 @@ describe('--parallel flag wiring through manual.js', () => {
     it('dispatches to runParallel when --incremental --parallel is passed', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
       existsSync.mockReturnValue(false)
-      setupPool({ killed: [killedMutation], survived: [], timedOut: [] })
+      setupPool(outcomes({ killed: [killedMutation], survived: [], timedOut: [] }))
       const runner = fakeRunner([{ passed: true }])
 
       const manual = createTestRunner({

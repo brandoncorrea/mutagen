@@ -134,7 +134,7 @@ describe('createPool', () => {
       expect(results.killed).toEqual([])
     })
 
-    it('treats non-timeout errors as killed', async () => {
+    it('reads non-timeout errors as errors, with their message, not kills', async () => {
       const runner = fakeRunner()
       runner.run.mockRejectedValue(new Error('Worker crashed'))
       const createRunner = vi.fn().mockResolvedValue(runner)
@@ -143,7 +143,63 @@ describe('createPool', () => {
       const results = await pool.run([fakeMutation()])
       await pool.close()
 
+      expect(results.killed).toEqual([])
+      expect(results.errored).toEqual([
+        expect.objectContaining({ name: 'arithmetic', error: 'Worker crashed' })
+      ])
+    })
+
+    it('runs an inconclusive mutant once more, and takes that verdict', async () => {
+      const runner = fakeRunner()
+      runner.run
+        .mockResolvedValueOnce({ passed: false, inconclusive: true, killedBy: [] })
+        .mockResolvedValueOnce({ passed: false, killedBy: ['test.js'] })
+      const createRunner = vi.fn().mockResolvedValue(runner)
+      const pool = createPool({ workerCount: 1, createRunner })
+
+      const results = await pool.run([fakeMutation()])
+      await pool.close()
+
+      expect(runner.run).toHaveBeenCalledTimes(2)
       expect(results.killed).toHaveLength(1)
+    })
+
+    it('collects a mutant inconclusive twice as inconclusive, with what its run said', async () => {
+      const runner = fakeRunner({
+        passed: false,
+        inconclusive: true,
+        killedBy: [],
+        coveredBy: ['a.test.js'],
+        unfinished: ['b.test.js'],
+        errors: ['Error: boom']
+      })
+      const createRunner = vi.fn().mockResolvedValue(runner)
+      const pool = createPool({ workerCount: 1, createRunner })
+      const onResult = vi.fn()
+
+      const results = await pool.run([fakeMutation()], { onResult })
+      await pool.close()
+
+      expect(results.inconclusive).toEqual([expect.objectContaining({
+        name: 'arithmetic',
+        coveredBy: ['a.test.js'],
+        unfinished: ['b.test.js'],
+        errors: ['Error: boom']
+      })])
+      expect(results.killed).toEqual([])
+      expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ status: 'inconclusive' }))
+    })
+
+    it('keeps the tests a kill is credited to', async () => {
+      const failures = [{ file: 'test.js', test: 'adds', errors: ['Error: no'] }]
+      const runner = fakeRunner({ passed: false, killedBy: ['test.js'], failures })
+      const createRunner = vi.fn().mockResolvedValue(runner)
+      const pool = createPool({ workerCount: 1, createRunner })
+
+      const results = await pool.run([fakeMutation()])
+      await pool.close()
+
+      expect(results.killed[0].failures).toEqual(failures)
     })
 
     it('reuses runners across multiple run calls', async () => {

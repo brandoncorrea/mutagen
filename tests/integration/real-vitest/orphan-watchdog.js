@@ -1,9 +1,9 @@
 /**
  * Cleans up after a test whose process died before its teardown ran. Vitest
- * kills a worker in the middle of a test when it cancels a run (with bail,
- * say, as mutagen's runner does), so a test's afterEach can't be relied on,
- * and a fixture project can be cut short at any point, even while it is
- * still being built.
+ * kills a worker in the middle of a test when a run is cancelled twice
+ * (with bail, say, when two test files fail at once), so a test's afterEach
+ * can't be relied on, and a fixture project can be cut short at any point,
+ * even while it is still being built.
  *
  * So each fixture project gets a shell of its own, outside the test's
  * process, from the moment its directory exists. Once the test's process

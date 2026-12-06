@@ -10,6 +10,7 @@ import { relative } from 'node:path'
 import { generateMutations } from '../../core/generate.js'
 import { createPool } from '../../core/pool.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
+import { countOutcomes, inOriginalPaths } from '../../core/outcomes.js'
 import { toJsonMutants } from '../../core/report-data.js'
 import { createTempCopy } from '../../core/temp-copy.js'
 import { printRunReport } from '../report.js'
@@ -124,12 +125,7 @@ async function createRunnerWithOptions(options) {
   return {
     applyMutation(source) { writeFileSync(state.tempSource, source) },
     async run() {
-      const result = await state.runner.run()
-      return {
-        ...result,
-        killedBy: tempCopy.mapPaths(result.killedBy),
-        coveredBy: tempCopy.mapPaths(result.coveredBy)
-      }
+      return inOriginalPaths(await state.runner.run(), tempCopy)
     },
     async switchFile(newSourceFile) {
       await switchRunnerToFile(state, tempCopy, createRunner, newSourceFile)
@@ -179,9 +175,7 @@ async function runPool(
   printRunReport(mutations, outcomes, out)
 
   return {
-    survived: outcomes.survived.length,
-    killed: outcomes.killed.length + outcomes.timedOut.length,
-    timedOut: outcomes.timedOut.length,
+    ...countOutcomes(outcomes),
     jsonData: toJsonMutants(sourceFile, outcomes, { survivorsOnly })
   }
 }

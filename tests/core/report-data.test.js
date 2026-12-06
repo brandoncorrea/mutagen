@@ -152,6 +152,70 @@ describe('toJsonMutants', () => {
     expect(output.mutants[0].name).toBe('&& → ||')
   })
 
+  it('includes inconclusive mutations, with what their runs left unsettled', () => {
+    const results = {
+      killed: [],
+      survived: [],
+      inconclusive: [{
+        line: 3, name: '&& → ||', original: 'a && b', mutated: 'a || b',
+        coveredBy: ['tests/a.test.js'],
+        unfinished: ['tests/b.test.js'],
+        errors: ['Error: boom']
+      }]
+    }
+
+    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+
+    expect(mutant).toMatchObject({
+      status: 'inconclusive',
+      coveredBy: ['tests/a.test.js'],
+      unfinished: ['tests/b.test.js'],
+      errors: ['Error: boom']
+    })
+  })
+
+  it('includes mutations whose run broke down as errors, with the error', () => {
+    const results = {
+      killed: [],
+      survived: [],
+      errored: [{
+        line: 3, name: '&& → ||', original: 'a && b', mutated: 'a || b',
+        error: 'worker crashed'
+      }]
+    }
+
+    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+
+    expect(mutant).toMatchObject({ status: 'error', error: 'worker crashed' })
+  })
+
+  it('credits a kill to the tests that failed, by file and name', () => {
+    const results = {
+      killed: [{
+        line: 3, name: 'x', original: 'a', mutated: 'b',
+        killedBy: ['tests/a.test.js'],
+        failures: [{ file: 'tests/a.test.js', test: 'adds', errors: ['AssertionError: no'] }]
+      }],
+      survived: []
+    }
+
+    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+
+    expect(mutant.failures).toEqual([{ file: 'tests/a.test.js', test: 'adds' }])
+  })
+
+  it('leaves out of a mutant what its run did not say', () => {
+    const results = {
+      killed: [],
+      survived: [{ line: 3, name: 'x', original: 'a', mutated: 'b', unfinished: [], errors: [] }]
+    }
+
+    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+
+    expect(Object.keys(mutant).sort())
+      .toEqual(['id', 'line', 'mutated', 'name', 'original', 'status'])
+  })
+
   it('includes coveredBy on survived mutations when present', () => {
     const results = {
       killed: [],
@@ -219,6 +283,21 @@ describe('toJsonMutants', () => {
     expect(output.mutants[0].name).toBe('+ → -')
   })
 
+  it('keeps the mutants with no verdict too when survivorsOnly is true: --incremental reruns their sources', () => {
+    const results = {
+      killed: [{ line: 5, name: 'x', original: 'a', mutated: 'b', killedBy: ['t.js'] }],
+      survived: [{ line: 10, name: 'y', original: 'c', mutated: 'd' }],
+      timedOut: [{ line: 15, name: 'z', original: 'e', mutated: 'f' }],
+      inconclusive: [{ line: 20, name: 'v', original: 'g', mutated: 'h' }],
+      errored: [{ line: 25, name: 'w', original: 'i', mutated: 'j' }]
+    }
+
+    const output = toJsonMutants('/project/src/foo.js', results, { survivorsOnly: true })
+
+    expect(output.mutants.map(({ status }) => status))
+      .toEqual(['survived', 'inconclusive', 'error'])
+  })
+
   it('includes all mutants when survivorsOnly is false', () => {
     const results = {
       killed: [{ line: 5, name: 'x', original: 'a', mutated: 'b', killedBy: ['t.js'] }],
@@ -278,6 +357,28 @@ describe('tryLoadJson', () => {
 
 
 describe('buildStructuredReport', () => {
+  it('counts inconclusive and errored mutants in the total, not among the killed', () => {
+    const { report, stats } = buildStructuredReport({
+      'a.js': { mutants: [
+        { status: 'killed', name: 'w' },
+        { status: 'survived', name: 'x' },
+        { status: 'inconclusive', name: 'y' },
+        { status: 'error', name: 'z' }
+      ]}
+    })
+
+    expect(stats).toEqual({
+      score: 25,
+      total: 4,
+      killed: 1,
+      survived: 1,
+      timedOut: 0,
+      inconclusive: 1,
+      errored: 1
+    })
+    expect(report.files['a.js']).toMatchObject({ score: 25, total: 4 })
+  })
+
   it('returns report and stats from file results', () => {
     const { report, stats } = buildStructuredReport({
       'a.js': { mutants: [{ status: 'killed', name: 'x', original: 'a', mutated: 'b' }] }

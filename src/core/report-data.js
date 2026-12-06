@@ -20,18 +20,30 @@ export function tryLoadJson(path, out) {
   }
 }
 
+/** The status a mutant filed in each list of a run's outcomes has. */
+const STATUS_OF_OUTCOME = {
+  killed: STATUS.KILLED,
+  survived: STATUS.SURVIVED,
+  timedOut: STATUS.TIMEOUT,
+  inconclusive: STATUS.INCONCLUSIVE,
+  errored: STATUS.ERROR
+}
+
+/**
+ * The outcomes a --survivors-only report keeps: the mutants the tests were
+ * not shown to kill. --incremental reads the inconclusive and errored ones
+ * back, to run their sources again.
+ */
+const NOT_SHOWN_KILLED = ['survived', 'inconclusive', 'errored']
+
 export function toJsonMutants(sourceFile, results, { survivorsOnly } = {}) {
   const relPath = relative(process.cwd(), sourceFile)
+  const toMutants = outcome => (results[outcome] ?? [])
+    .map(mutation => toMutant(relPath, mutation, STATUS_OF_OUTCOME[outcome]))
+  const outcomesKept =
+    survivorsOnly ? NOT_SHOWN_KILLED : Object.keys(STATUS_OF_OUTCOME)
 
-  const mutants = survivorsOnly
-    ? results.survived.map(mutation => toMutant(relPath, mutation, STATUS.SURVIVED))
-    : [
-      ...results.killed.map(mutation => toMutant(relPath, mutation, STATUS.KILLED)),
-      ...results.survived.map(mutation => toMutant(relPath, mutation, STATUS.SURVIVED)),
-      ...(results.timedOut || []).map(mutation => toMutant(relPath, mutation, STATUS.TIMEOUT))
-    ]
-
-  return { path: relPath, mutants }
+  return { path: relPath, mutants: outcomesKept.flatMap(toMutants) }
 }
 
 /**
@@ -44,16 +56,20 @@ export function toJsonMutants(sourceFile, results, { survivorsOnly } = {}) {
  */
 export function buildStructuredReport(fileResults, deltas) {
   const {
-    files, survivors, totalKilled, totalSurvived, totalTimedOut
+    files, survivors, totalKilled, totalSurvived, totalTimedOut,
+    totalInconclusive, totalErrored
   } = collectStats(fileResults)
-  const total = totalKilled + totalSurvived
+  const total =
+    totalKilled + totalSurvived + totalInconclusive + totalErrored
   const score = calculateScore(totalKilled, total)
   const stats = {
     score: roundToOneDecimal(score),
     total,
     killed: totalKilled,
     survived: totalSurvived,
-    timedOut: totalTimedOut
+    timedOut: totalTimedOut,
+    inconclusive: totalInconclusive,
+    errored: totalErrored
   }
 
   return {
@@ -92,6 +108,8 @@ function collectStats(fileResults) {
     totalKilled: 0,
     totalSurvived: 0,
     totalTimedOut: 0,
+    totalInconclusive: 0,
+    totalErrored: 0,
     files: {},
     survivors: []
   }
@@ -116,6 +134,8 @@ function collectStat(stats, [path, fileData]) {
   stats.totalKilled += tally.killed
   stats.totalSurvived += tally.survived
   stats.totalTimedOut += tally.timedOut
+  stats.totalInconclusive += tally.inconclusive
+  stats.totalErrored += tally.errored
   stats.survivors.push(...tally.survivors)
   stats.files[path] = {
     score: tally.score,
@@ -130,6 +150,8 @@ function tallyFileMutants(path, mutants) {
     killed: 0,
     timedOut: 0,
     survived: 0,
+    inconclusive: 0,
+    errored: 0,
     survivors: []
   }
 
@@ -153,6 +175,10 @@ function tallyMutant(tallies, path, mutant) {
   } else if (isAlive(mutant)) {
     tallies.survived++
     tallies.survivors.push(toSurvivor(path, mutant))
+  } else if (mutant.status === STATUS.INCONCLUSIVE) {
+    tallies.inconclusive++
+  } else if (mutant.status === STATUS.ERROR) {
+    tallies.errored++
   }
 }
 
@@ -175,6 +201,7 @@ function roundToOneDecimal(n) {
 
 function toMutant(relPath, mutation, status) {
   const { line, name, original, mutated, killedBy, coveredBy } = mutation
+  const { failures, unfinished, errors, error } = mutation
   return {
     id: mutationId(relPath, line, name),
     name,
@@ -183,6 +210,12 @@ function toMutant(relPath, mutation, status) {
     original,
     mutated,
     ...(killedBy?.length && { killedBy }),
-    ...(coveredBy?.length && { coveredBy })
+    ...(coveredBy?.length && { coveredBy }),
+    ...(failures?.length && {
+      failures: failures.map(({ file, test }) => ({ file, test }))
+    }),
+    ...(unfinished?.length && { unfinished }),
+    ...(errors?.length && { errors }),
+    ...(error && { error })
   }
 }

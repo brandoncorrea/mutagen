@@ -31,4 +31,18 @@ describe('scoreExitCode', () => {
     // With subtraction: 5 - 3 = 2 effective, total 4 → 50% < 75 → fail
     expect(scoreExitCode({ killed: 5, survived: 2, timedOut: 3 }, 75)).toBe(0)
   })
+
+  it('fails a run with an errored mutant, whatever its score', () => {
+    expect(scoreExitCode({ killed: 9, survived: 0, timedOut: 0, errored: 1 }, 0)).toBe(1)
+  })
+
+  it('lets the score alone decide a run with inconclusive mutants', () => {
+    // 9 killed of 10 → 90% ≥ 80%
+    expect(scoreExitCode({ killed: 9, survived: 0, timedOut: 0, inconclusive: 1 }, 80)).toBe(0)
+  })
+
+  it('counts inconclusive mutants in the total, not among the killed', () => {
+    // 6 killed of 10 → 60% < 70%; 6 of 8 would be 75%
+    expect(scoreExitCode({ killed: 6, survived: 2, timedOut: 0, inconclusive: 2 }, 70)).toBe(1)
+  })
 })

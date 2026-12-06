@@ -26,9 +26,10 @@ process.on('message', async ({ id, command, ...args }) => {
   }
 })
 
-async function carryOut(command, { options, timeout }) {
+async function carryOut(command, { options, timeout, sourceFile }) {
   if (command === 'create') return createRunner(options)
   if (command === 'run') return withTimeout(runner.run, timeout)
+  if (command === 'switchFile') return runner.switchFile(sourceFile)
   if (command === 'close') return runner.close()
   throw new Error(`unknown command: ${command}`)
 }
@@ -38,8 +39,15 @@ function reply(message) {
   if (process.connected) process.send(message)
 }
 
-async function createRunner({ sourceFile, ...options }) {
-  runner = await createVitestRunner(sourceFile, options)
+/**
+ * Options come as JSON, so a relatedTests hook comes as the list of test
+ * files it gives for every source.
+ */
+async function createRunner({ sourceFile, relatedTests, ...options }) {
+  runner = await createVitestRunner(sourceFile, {
+    ...options,
+    ...(relatedTests && { relatedTests: () => relatedTests })
+  })
   return {
     preflight: runner.preflight,
     vitestVersion: vitestVersionOfRunner()

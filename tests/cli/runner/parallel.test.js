@@ -20,7 +20,7 @@ import { prepareMutationConfig } from '../../../src/core/generate.js'
 import { createPool } from '../../../src/core/pool.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync } from 'node:fs'
-import { testMutators, sourceCode, genericArrowSource, noop, fakePoolRunner, mockFs as _mockFs } from '../helpers.js'
+import { testMutators, sourceCode, genericArrowSource, noop, fakePoolRunner, mockFs as _mockFs, outcomes } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -46,7 +46,7 @@ beforeEach(() => {
 describe('runParallel', () => {
   it('runs the mutants of a TypeScript file with a generic arrow function', async () => {
     mockFs({ [resolve('src/a.ts')]: genericArrowSource })
-    const poolRun = vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] })
+    const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     await runParallel({
@@ -66,11 +66,11 @@ describe('runParallel', () => {
   it('creates a pool with specified workerCount and dispatches mutations', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({
+    const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
-    })
+    }))
     const poolClose = vi.fn().mockResolvedValue()
     createPool.mockReturnValue({ run: poolRun, close: poolClose })
 
@@ -97,11 +97,11 @@ describe('runParallel', () => {
   it('returns same shape as runSingle: survived, killed, timedOut, jsonData', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({
+    const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
-    })
+    }))
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const result = await runParallel({
@@ -139,7 +139,7 @@ describe('runParallel', () => {
   it('passes timeout to pool.run', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] })
+    const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     await runParallel({
@@ -161,7 +161,7 @@ describe('runParallel', () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolClose = vi.fn().mockResolvedValue()
-    const poolRun = vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] })
+    const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
     createPool.mockReturnValue({ run: poolRun, close: poolClose })
 
     await runParallel({
@@ -181,7 +181,7 @@ describe('runParallel', () => {
     const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockImplementation((mutations, opts) => {
       opts.onResult?.({ mutation: mutations[0], status: 'killed' })
-      return { killed: [mutations[0]], survived: [], timedOut: [] }
+      return outcomes({ killed: [mutations[0]], survived: [], timedOut: [] })
     })
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
@@ -204,7 +204,7 @@ describe('runParallel', () => {
     const poolRun = vi.fn().mockImplementation((mutations, opts) => {
       opts.onResult?.({ mutation: mutations[0], status: 'survived' })
       opts.onResult?.({ mutation: mutations[0], status: 'timeout' })
-      return Promise.resolve({ killed: [], survived: [mutations[0]], timedOut: [mutations[0]] })
+      return Promise.resolve(outcomes({ killed: [], survived: [mutations[0]], timedOut: [mutations[0]] }))
     })
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
@@ -224,11 +224,11 @@ describe('runParallel', () => {
   it('prints run report after pool completes', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({
+    const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
-    })
+    }))
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const lines = []
@@ -248,7 +248,7 @@ describe('runParallel', () => {
     const multiLineSource = 'if (a === b) {}\nif (c === d) {}'
     mockFs({ [resolve('src/a.js')]: multiLineSource })
     const preflightRunner = fakePoolRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] })
+    const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     await runParallel({
@@ -288,7 +288,7 @@ describe('runParallel', () => {
   it('defaults workerCount to 2 when not specified', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] })
+    const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     await runParallel({
@@ -308,7 +308,7 @@ describe('runParallel', () => {
     const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockImplementation((mutations, opts) => {
       opts.onResult?.({ mutation: mutations[0], status: 'killed' })
-      return { killed: [mutations[0]], survived: [], timedOut: [] }
+      return outcomes({ killed: [mutations[0]], survived: [], timedOut: [] })
     })
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
@@ -331,7 +331,7 @@ describe('runParallel', () => {
     const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockImplementation((mutations, opts) => {
       opts.onResult?.({ mutation: mutations[0], status: 'survived' })
-      return { killed: [], survived: [mutations[0]], timedOut: [] }
+      return outcomes({ killed: [], survived: [mutations[0]], timedOut: [] })
     })
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
@@ -354,11 +354,11 @@ describe('runParallel', () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])
     const mutation = { line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}' }
-    const poolRun = vi.fn().mockResolvedValue({
+    const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ ...mutation, killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
-    })
+    }))
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const result = await runParallel({
@@ -376,11 +376,11 @@ describe('runParallel', () => {
   it('reuses external pool when provided instead of creating a new one', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({
+    const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
-    })
+    }))
     const poolClose = vi.fn().mockResolvedValue()
     const externalPool = { run: poolRun, close: poolClose, switchFile: vi.fn() }
 
@@ -409,7 +409,7 @@ describe('runParallel', () => {
         expect(mutation).not.toHaveProperty('_progressIndex')
         opts.onResult?.({ mutation, status: 'killed' })
       }
-      return { killed: mutations, survived: [], timedOut: [] }
+      return outcomes({ killed: mutations, survived: [], timedOut: [] })
     })
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
@@ -428,7 +428,7 @@ describe('runParallel', () => {
   it('does not close external pool on completion', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] })
+    const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
     const poolClose = vi.fn().mockResolvedValue()
     const externalPool = { run: poolRun, close: poolClose, switchFile: vi.fn() }
 
@@ -452,7 +452,7 @@ describe('runParallel', () => {
     createPool.mockImplementation(({ createRunner }) => {
       poolCreateRunner = createRunner
       return {
-        run: vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] }),
+        run: vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] })),
         close: vi.fn().mockResolvedValue()
       }
     })
@@ -489,7 +489,7 @@ describe('runParallel', () => {
     createPool.mockImplementation(({ createRunner }) => {
       poolCreateRunner = createRunner
       return {
-        run: vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] }),
+        run: vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] })),
         close: vi.fn().mockResolvedValue()
       }
     })
@@ -527,7 +527,7 @@ describe('runParallel', () => {
     createPool.mockImplementation(({ createRunner }) => {
       poolCreateRunner = createRunner
       return {
-        run: vi.fn().mockResolvedValue({ killed: [], survived: [], timedOut: [] }),
+        run: vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] })),
         close: vi.fn().mockResolvedValue()
       }
     })

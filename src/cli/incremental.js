@@ -88,43 +88,61 @@ function classifyAllSources(sources, testSources, previous) {
   const testInvalidated = findTestInvalidatedSources(
     changedTestFiles, previous.previousReport
   )
+  const undecided = findUndecidedSources(previous.previousReport)
   const classification = classifySources(
-    sources, previous.previousHashes, testInvalidated
+    sources, previous.previousHashes, rerunReasons(testInvalidated, undecided)
   )
   return {
     ...classification,
     currentTestHashes,
-    changedTestFiles,
-    testInvalidated
+    changedTestFiles
   }
 }
 
-function classifySources(
-  sources, previousHashes, testInvalidated
-) {
+/**
+ * Why each source in the last report would run again if it did not change:
+ * its mutants got no verdict, or a test changed. One with both counts
+ * under the first, which would run it again whatever the tests did.
+ */
+function rerunReasons(testInvalidated, undecided) {
+  const reasons = new Map()
+  for (const source of testInvalidated) reasons.set(source, 'testChanges')
+  for (const source of undecided) reasons.set(source, 'noVerdict')
+  return reasons
+}
+
+/**
+ * The sources that changed or run again, and those that don't. rerun
+ * counts, by reason, the sources that run again though they did not
+ * change.
+ */
+function classifySources(sources, previousHashes, reasons) {
   const classification = {
     currentHashes: {},
     changedSources: [],
-    unchangedSources: []
+    unchangedSources: [],
+    rerun: { testChanges: 0, noVerdict: 0 }
   }
 
   for (const source of sources)
-    classifySource(classification, source, previousHashes, testInvalidated)
+    classifySource(classification, source, previousHashes, reasons)
 
   return classification
 }
 
-function classifySource(classification, source, previousHashes, testInvalidated) {
+function classifySource(classification, source, previousHashes, reasons) {
   const absPath = resolve(source)
   const relPath = relative(process.cwd(), absPath)
   const hash = hashFile(absPath)
   classification.currentHashes[relPath] = hash
 
-  const changed = previousHashes[relPath] !== hash
-    || testInvalidated.has(relPath)
-  if (changed)
+  const reason = reasons.get(relPath)
+  if (previousHashes[relPath] !== hash)
     classification.changedSources.push(source)
-  else
+  else if (reason) {
+    classification.changedSources.push(source)
+    classification.rerun[reason]++
+  } else
     classification.unchangedSources.push(relPath)
 }
 
@@ -185,10 +203,31 @@ function findTestInvalidatedSources(changedTestFiles, previousReport) {
   return testInvalidated
 }
 
+/**
+ * A mutant whose result a change in the tests can change: one killed by a
+ * changed test file, or one that survived. Those with no verdict are run
+ * again whatever changed (findUndecidedSources).
+ */
 function isInvalidatedMutant({ killedBy, status }, changedTestAbs) {
   return killedBy?.some(testPath => changedTestAbs.has(testPath))
     || status === STATUS.SURVIVED
 }
+
+/**
+ * The sources with a mutant that got no verdict, inconclusive or errored.
+ * Neither says anything of the tests: a run that broke down, or a test
+ * file that didn't finish, may well go otherwise the next time, so they
+ * are run again on every incremental run, changed or not.
+ */
+function findUndecidedSources(previousReport) {
+  const files = Object.entries(previousReport?.files ?? {})
+  return new Set(files
+    .filter(([, { mutants }]) => mutants?.some(isUndecided))
+    .map(([sourcePath]) => sourcePath))
+}
+
+const isUndecided = ({ status }) =>
+  status === STATUS.INCONCLUSIVE || status === STATUS.ERROR
 
 function writeStructuredIncrementalReport(
   out, outputPath, fileCount,

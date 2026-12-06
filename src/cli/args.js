@@ -25,13 +25,16 @@ Options:
   --parallel [N]     Run mutations in parallel (default: 2 workers, max 32)
   --quiet            Suppress per-mutation output; print summary to stderr
   --progress         Show compact per-file dot notation progress on stderr
-  --survivors-only   Only display surviving mutations in output
-  --min-score N      Exit 1 if mutation score is below N percent
+  --survivors-only   Only display surviving mutations in output; the JSON
+                     report keeps inconclusive and errored ones too
+  --min-score N      Exit 1 if mutation score is below N percent, or a
+                     mutant errored
   --changed          Only test files changed in git (--all and --incremental)
 
 Exit codes:
   0    All mutants were killed (or dry-run/diff succeeded)
-  1    Surviving mutants detected, errors occurred, or score below --min-score`
+  1    Surviving, inconclusive or errored mutants, or errors; with
+       --min-score, a score below it or an errored mutant`
 
 const diffMessage =
   'Usage: npx mutagen --diff <before.json> <after.json> [--json]'

@@ -48,6 +48,19 @@ describe('createProgressReporter', () => {
     expect(output()).toContain('T')
   })
 
+  it.each([
+    ['inconclusive', '?'],
+    ['error', 'E']
+  ])('writes a mark of its own for an %s mutation', (status, mark) => {
+    const { write, output } = capture()
+    const reporter = createProgressReporter(['a.js'], { write })
+
+    reporter.startFile('a.js')
+    reporter.dot(status)
+
+    expect(output()).toBe(`a.js ${mark}`)
+  })
+
   it('writes . for killed (error) mutation', () => {
     const { write, output } = capture()
     const reporter = createProgressReporter(['a.js'], { write })
@@ -123,6 +136,13 @@ describe('formatProgressSummary', () => {
       killed: 50, survived: 0, timedOut: 0, fileCount: 3
     })
     expect(result).toBe('\n  3 files | 50 mutations | 50 killed | 0 survived | 100.0%')
+  })
+
+  it('counts inconclusive and errored mutations in the total, naming them', () => {
+    const result = formatProgressSummary({
+      killed: 6, survived: 2, timedOut: 0, inconclusive: 1, errored: 1, fileCount: 1
+    })
+    expect(result).toBe('\n  1 files | 10 mutations | 6 killed | 2 survived | 1 inconclusive | 1 errored | 60.0%')
   })
 
   it('shows 100.0% when no mutations exist', () => {

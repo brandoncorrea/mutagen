@@ -12,8 +12,8 @@
  *   await pool.close()
  */
 
-import { withTimeout } from './timeout.js'
-import { STATUS } from './mutation-status.js'
+import { judgeMutant } from './judge-mutant.js'
+import { emptyOutcomes, recordOutcome } from './outcomes.js'
 
 // Module-level tracking of active pools for process signal cleanup
 const activePools = new Set()
@@ -106,11 +106,7 @@ export function createPool(poolOptions) {
 }
 
 async function runPool(pool, mutations, poolOptions, runOptions) {
-  const outcomes = {
-    killed: [],
-    survived: [],
-    timedOut: []
-  }
+  const outcomes = emptyOutcomes()
 
   if (mutations.length) {
     await ensureRunners(pool, poolOptions)
@@ -158,25 +154,8 @@ async function processQueue(runner, queue, outcomes, options) {
 
 async function runOne(runner, mutation, outcomes, options = {}) {
   const { timeout, onResult } = options
-  try {
-    runner.applyMutation(mutation.source)
-    const { passed, killedBy, coveredBy } =
-      await withTimeout(runner.run, timeout)
-
-    if (passed) {
-      outcomes.survived.push({ ...mutation, coveredBy })
-      onResult?.({ mutation, status: STATUS.SURVIVED })
-    } else {
-      outcomes.killed.push({ ...mutation, killedBy })
-      onResult?.({ mutation, status: STATUS.KILLED })
-    }
-  } catch (err) {
-    if (err.message?.includes('timed out')) {
-      outcomes.timedOut.push(mutation)
-      onResult?.({ mutation, status: STATUS.TIMEOUT })
-    } else {
-      outcomes.killed.push(mutation)
-      onResult?.({ mutation, status: STATUS.KILLED })
-    }
-  }
+  runner.applyMutation(mutation.source)
+  const verdict = await judgeMutant(runner.run, timeout)
+  recordOutcome(outcomes, mutation, verdict)
+  onResult?.({ mutation, status: verdict.status })
 }

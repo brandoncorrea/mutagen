@@ -17,7 +17,7 @@ vi.mock('../../../src/core/temp-copy.js')
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, existsSync } from 'node:fs'
 import { createManualRunner as _createManualRunner } from '../../../src/cli/manual.js'
-import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
+import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, runnerAfterPreflight } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -61,6 +61,95 @@ describe('createManualRunner', () => {
       const code = await manual.run(['src/a.js'])
 
       expect(code).toBe(1)
+    })
+
+    describe.each([
+      ['a single file', ['src/a.js']],
+      ['--all', ['--all']],
+      ['--incremental', ['--incremental']]
+    ])('with %s', (_, args) => {
+      it('returns 1 when a mutant is inconclusive', async () => {
+        mockFs({ [resolve('src/a.js')]: sourceCode })
+        const runner = runnerAfterPreflight(vi.fn()
+          .mockResolvedValue({ passed: false, inconclusive: true, killedBy: [] }))
+
+        const manual = createTestRunner({
+          mutators: testMutators, sources: ['src/a.js'],
+          createRunner: vi.fn().mockResolvedValue(runner)
+        })
+
+        expect(await manual.run(args)).toBe(1)
+      })
+
+      it('returns 1 when a run errors', async () => {
+        mockFs({ [resolve('src/a.js')]: sourceCode })
+        const runner = runnerAfterPreflight(vi.fn()
+          .mockRejectedValue(new Error('worker crashed')))
+
+        const manual = createTestRunner({
+          mutators: testMutators, sources: ['src/a.js'],
+          createRunner: vi.fn().mockResolvedValue(runner)
+        })
+
+        expect(await manual.run(args)).toBe(1)
+      })
+
+      it('returns 1 when a run errors, whatever --min-score says', async () => {
+        mockFs({ [resolve('src/a.js')]: sourceCode })
+        const runner = runnerAfterPreflight(vi.fn()
+          .mockRejectedValue(new Error('worker crashed')))
+
+        const manual = createTestRunner({
+          mutators: testMutators, sources: ['src/a.js'],
+          createRunner: vi.fn().mockResolvedValue(runner)
+        })
+
+        expect(await manual.run([...args, '--min-score', '0'])).toBe(1)
+      })
+
+      it('lets --min-score decide when a mutant is inconclusive', async () => {
+        mockFs({ [resolve('src/a.js')]: sourceCode })
+        const runner = runnerAfterPreflight(vi.fn()
+          .mockResolvedValue({ passed: false, inconclusive: true, killedBy: [] }))
+
+        const manual = createTestRunner({
+          mutators: testMutators, sources: ['src/a.js'],
+          createRunner: vi.fn().mockResolvedValue(runner)
+        })
+
+        expect(await manual.run([...args, '--min-score', '0'])).toBe(0)
+      })
+
+      it('returns 1 when the tests fail before any mutant', async () => {
+        mockFs({ [resolve('src/a.js')]: sourceCode })
+        const runner = {
+          run: vi.fn().mockResolvedValue({ passed: false, killedBy: ['t.test.js'] }),
+          close: vi.fn().mockResolvedValue(undefined)
+        }
+
+        const manual = createTestRunner({
+          mutators: testMutators, sources: ['src/a.js'],
+          createRunner: vi.fn().mockResolvedValue(runner)
+        })
+
+        expect(await manual.run(args)).toBe(1)
+      })
+
+      it('names inconclusive mutants in the --quiet summary', async () => {
+        mockFs({ [resolve('src/a.js')]: sourceCode })
+        const runner = runnerAfterPreflight(vi.fn()
+          .mockResolvedValue({ passed: false, inconclusive: true, killedBy: [] }))
+        const errors = []
+
+        const manual = createTestRunner({
+          mutators: testMutators, sources: ['src/a.js'],
+          createRunner: vi.fn().mockResolvedValue(runner),
+          out: { log: () => {}, error: msg => errors.push(msg) }
+        })
+        await manual.run([...args, '--quiet'])
+
+        expect(errors.join('')).toMatch(/\| \d+ inconclusive \|/)
+      })
     })
 
     it('returns 0 for --help', async () => {

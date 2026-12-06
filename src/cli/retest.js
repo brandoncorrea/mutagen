@@ -89,22 +89,26 @@ export async function runRetest(runContext, parsed) {
   )
   printRetestSummary(out, result)
 
+  const { totalSurvived, totalInconclusive, totalErrored, failures } = result
   return {
-    exitCode: result.totalSurvived || result.failures ? 1 : 0,
+    exitCode:
+      totalSurvived || totalInconclusive || totalErrored || failures ? 1 : 0,
     stats: {
       killed: result.totalKilled,
-      survived: result.totalSurvived,
+      survived: totalSurvived,
       timedOut: result.totalTimedOut,
+      inconclusive: totalInconclusive,
+      errored: totalErrored,
       skipped: result.totalSkipped,
       fileCount: files.length
     }
   }
 }
 
+const COUNTED = ['killed', 'survived', 'timedOut', 'inconclusive', 'errored']
+
 async function retestFiles(files, options) {
-  let totalKilled = 0
-  let totalSurvived = 0
-  let totalTimedOut = 0
+  const totals = Object.fromEntries(COUNTED.map(count => [count, 0]))
   let totalSkipped = 0
   let failures = 0
   const fileResults = {}
@@ -115,17 +119,22 @@ async function retestFiles(files, options) {
     if (result.error) {
       failures++
     } else if (result.fileResult) {
-      totalKilled += result.killed
-      totalSurvived += result.survived
-      totalTimedOut += result.timedOut
+      for (const count of COUNTED)
+        totals[count] += result[count]
       const { path, mutants } = result.fileResult
       fileResults[path] = { mutants }
     }
   }
 
   return {
-    totalKilled, totalSurvived, totalTimedOut,
-    totalSkipped, failures, fileResults
+    totalKilled: totals.killed,
+    totalSurvived: totals.survived,
+    totalTimedOut: totals.timedOut,
+    totalInconclusive: totals.inconclusive,
+    totalErrored: totals.errored,
+    totalSkipped,
+    failures,
+    fileResults
   }
 }
 
@@ -204,12 +213,16 @@ function toErrorResult(skipped) {
   }
 }
 
-function toRetestResult({ killed, survived, timedOut, jsonData }, skipped) {
+function toRetestResult(result, skipped) {
+  const { killed, survived, timedOut, inconclusive, errored, jsonData } =
+    result
   return {
     skipped,
     killed,
     survived,
     timedOut: timedOut || 0,
+    inconclusive: inconclusive || 0,
+    errored: errored || 0,
     error: false,
     fileResult: {
       path: jsonData.path,
@@ -237,16 +250,15 @@ function writeRetestReport(out, parsed, fileCount, fileResults) {
   printScoreLine(out, stats, fileCount, outputPath)
 }
 
-function printRetestSummary(
-  out,
-  { totalKilled, totalSurvived, totalTimedOut,
-    totalSkipped, failures }
-) {
+function printRetestSummary(out, result) {
+  const { totalKilled, totalSurvived, totalTimedOut } = result
+  const { totalInconclusive, totalErrored, totalSkipped, failures } = result
+  const undecided = totalInconclusive + totalErrored
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`RETEST SUMMARY`)
   out.log(HEADER_SEPARATOR)
   out.log(
-    `Retested: ${totalKilled + totalSurvived}`
+    `Retested: ${totalKilled + totalSurvived + undecided}`
     + `  |  Killed: ${totalKilled}`
     + `  |  Still surviving: ${totalSurvived}`
     + `  |  Skipped: ${totalSkipped}`
@@ -254,9 +266,13 @@ function printRetestSummary(
   )
   if (totalTimedOut)
     out.log(`Timed out: ${totalTimedOut} (counted as killed)`)
+  if (totalInconclusive)
+    out.log(`Inconclusive: ${totalInconclusive} (not shown killed)`)
+  if (totalErrored)
+    out.log(`Errored: ${totalErrored} (runs that broke down)`)
   out.log(HEADER_SEPARATOR)
 
-  const allKilled = !totalSurvived && !failures
+  const allKilled = !totalSurvived && !undecided && !failures
   if (allKilled && !totalSkipped)
     out.log(`\nAll previous survivors are now killed!`)
   else if (allKilled)

@@ -1,73 +1,165 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('vitest/node', () => ({
-  startVitest: vi.fn()
-}))
+vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
-import { startVitest } from 'vitest/node'
-import { createMockVitest } from './vitest-helpers.js'
+import { createVitest } from 'vitest/node'
+import { createMockVitest, useMockVitest } from './vitest-helpers.js'
 
 beforeEach(() => vi.clearAllMocks())
 
+const specA = { moduleId: 'test/a.test.js' }
+const specB = { moduleId: 'test/b.test.js' }
+
 describe('createVitestRunner', () => {
   describe('cold mode', () => {
-    it('returns passed when all tests pass', async () => {
+    it('starts no Vitest until it runs', async () => {
+      useMockVitest(createMockVitest())
+
+      await createVitestRunner('src/a.js', { warm: false })
+
+      expect(createVitest).not.toHaveBeenCalled()
+    })
+
+    it('runs every test file and passes when all pass', async () => {
       const mock = createMockVitest()
-      mock.state.getFiles.mockReturnValue([
-        { result: { state: 'pass' }, filepath: 'a.test.js' }
-      ])
-      startVitest.mockResolvedValue(mock)
+      mock.globTestSpecifications.mockResolvedValue([specA, specB])
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js', { warm: false })
       const result = await runner.run()
 
-      expect(result).toEqual({ passed: true, killedBy: [], coveredBy: ['a.test.js'] })
+      expect(mock.runTestSpecifications).toHaveBeenCalledWith([specA, specB])
+      expect(result).toMatchObject({
+        passed: true,
+        killedBy: [],
+        coveredBy: ['test/a.test.js', 'test/b.test.js']
+      })
     })
 
-    it('returns failed with file paths that killed the mutant', async () => {
+    it('kills the mutant, crediting the test file that failed', async () => {
       const mock = createMockVitest()
-      mock.state.getFiles.mockReturnValue([
-        { result: { state: 'fail' }, filepath: 'test/x.test.js' },
-        { result: { state: 'pass' }, filepath: 'test/y.test.js' }
-      ])
-      startVitest.mockResolvedValue(mock)
+      mock.globTestSpecifications.mockResolvedValue([specA, specB])
+      mock.testFileStates['test/a.test.js'] = 'failed'
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js', { warm: false })
       const result = await runner.run()
 
-      expect(result).toEqual({ passed: false, killedBy: ['test/x.test.js'], coveredBy: ['test/x.test.js', 'test/y.test.js'] })
+      expect(result).toMatchObject({
+        passed: false,
+        killedBy: ['test/a.test.js']
+      })
     })
 
-    it('creates a fresh vitest per run and closes it after', async () => {
+    it('reads a run with an unhandled error as inconclusive', async () => {
       const mock = createMockVitest()
-      startVitest.mockResolvedValue(mock)
+      mock.globTestSpecifications.mockResolvedValue([specA])
+      mock.unhandledErrors = [{ name: 'Error', message: 'boom' }]
+      useMockVitest(mock)
+
+      const runner = await createVitestRunner('src/a.js', { warm: false })
+      const result = await runner.run()
+
+      expect(result).toMatchObject({ inconclusive: true, errors: ['Error: boom'] })
+    })
+
+    it('cancels a run once, on its first failure', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([specA, specB])
+      mock.testFileStates['test/a.test.js'] = 'failed'
+      mock.testFileStates['test/b.test.js'] = 'failed'
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js', { warm: false })
       await runner.run()
 
-      expect(startVitest).toHaveBeenCalledWith(
-        'test', [], expect.objectContaining({ watch: false }), {}, expect.objectContaining({ stdin: expect.anything() })
+      expect(mock.cancelCurrentRun).toHaveBeenCalledTimes(1)
+    })
+
+    it('starts a fresh Vitest for each run, with its file watcher off', async () => {
+      const mock = createMockVitest()
+      useMockVitest(mock)
+
+      const runner = await createVitestRunner('src/a.js', { warm: false })
+      await runner.run()
+      await runner.run()
+
+      expect(createVitest).toHaveBeenCalledTimes(2)
+      expect(createVitest).toHaveBeenCalledWith(
+        expect.objectContaining({ watch: false })
       )
+    })
+
+    it('closes the Vitest of each run after it', async () => {
+      const mock = createMockVitest()
+      useMockVitest(mock)
+
+      const runner = await createVitestRunner('src/a.js', { warm: false })
+      await runner.run()
+
+      expect(mock.close).toHaveBeenCalledTimes(1)
+    })
+
+    it('closes the Vitest of a run that throws', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([specA])
+      mock.runTestSpecifications.mockRejectedValue(new Error('boom'))
+      useMockVitest(mock)
+
+      const runner = await createVitestRunner('src/a.js', { warm: false })
+
+      await expect(runner.run()).rejects.toThrow('boom')
       expect(mock.close).toHaveBeenCalled()
     })
 
-    it('passes a no-op onFinished reporter that vitest can call safely', async () => {
+    it('runs every test file, not only those Vitest finds related to the source', async () => {
       const mock = createMockVitest()
-      startVitest.mockResolvedValue(mock)
+      mock.globTestSpecifications.mockResolvedValue([specA, specB])
+      mock.relatedTestFiles['src/a.js'] = ['test/a.test.js']
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js', { warm: false })
       await runner.run()
 
-      const opts = startVitest.mock.calls[0][2]
-      const onFinished = opts.reporters[0].onFinished
-      expect(onFinished).toBeTypeOf('function')
-      expect(() => onFinished()).not.toThrow()
+      expect(mock.runTestSpecifications).toHaveBeenCalledWith([specA, specB])
+    })
+
+    it('closes the Vitest of a run only once the run is over', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([specA])
+      const endModules = mock.runTestSpecifications.getMockImplementation()
+      let finishRun
+      mock.runTestSpecifications.mockImplementation(specs =>
+        new Promise(resolve => { finishRun = () => resolve(endModules(specs)) }))
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js', { warm: false })
+
+      const run = runner.run()
+      await vi.waitFor(() => expect(finishRun).toBeDefined())
+      expect(mock.close).not.toHaveBeenCalled()
+
+      finishRun()
+      await run
+      expect(mock.close).toHaveBeenCalled()
+    })
+
+    it('runs only the test files the testFile filter matches', async () => {
+      const mock = createMockVitest()
+      useMockVitest(mock)
+
+      const runner = await createVitestRunner('src/a.js', {
+        warm: false,
+        testFile: 'test/a.test.js'
+      })
+      await runner.run()
+
+      expect(mock.globTestSpecifications).toHaveBeenCalledWith(['test/a.test.js'])
     })
 
     it('close is a safe no-op (runner contract)', async () => {
       const mock = createMockVitest()
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js', { warm: false })
       await runner.close()
@@ -75,44 +167,24 @@ describe('createVitestRunner', () => {
       expect(mock.close).not.toHaveBeenCalled()
     })
 
-    it('closes vitest even when getFiles throws', async () => {
-      const mock = createMockVitest()
-      mock.state.getFiles.mockImplementation(() => { throw new Error('boom') })
-      startVitest.mockResolvedValue(mock)
+    it('has no preflight of its own: mutagen runs the tests once instead', async () => {
+      useMockVitest(createMockVitest())
 
       const runner = await createVitestRunner('src/a.js', { warm: false })
-      await expect(runner.run()).rejects.toThrow('boom')
 
-      expect(mock.close).toHaveBeenCalled()
+      expect(runner.preflight).toBeUndefined()
     })
   })
 
   describe('no in-memory mutant switching (forces file-I/O fallback)', () => {
     it('cold runner does not expose setMutant or clearMutant', async () => {
       const mock = createMockVitest()
-      startVitest.mockResolvedValue(mock)
+      useMockVitest(mock)
 
       const runner = await createVitestRunner('src/a.js', { warm: false })
 
       expect(runner.setMutant).toBeUndefined()
       expect(runner.clearMutant).toBeUndefined()
-    })
-  })
-
-  describe('result optional chaining', () => {
-    it('treats files with undefined result as not passing', async () => {
-      const mock = createMockVitest()
-      mock.state.getFiles.mockReturnValue([
-        { filepath: 'a.test.js' },
-        { result: { state: 'pass' }, filepath: 'b.test.js' }
-      ])
-      startVitest.mockResolvedValue(mock)
-
-      const runner = await createVitestRunner('src/a.js', { warm: false })
-      const result = await runner.run()
-
-      expect(result.passed).toBe(false)
-      expect(result.killedBy).toEqual([])
     })
   })
 })

@@ -140,7 +140,7 @@ describe('createManualRunner', () => {
       expect(runner.close).toHaveBeenCalled()
     })
 
-    it('counts runner errors as killed', async () => {
+    it('counts runner errors as errors, not kills', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
       const runner = fakeRunner([{ passed: true }])
       runner.run.mockResolvedValueOnce({ passed: true }) // preflight
@@ -152,8 +152,9 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runBatch(false, null)
 
-      expect(result.totalKilled).toBe(1)
-      expect(result.totalSurvived).toBe(0)
+      expect(result).toMatchObject({
+        totalKilled: 0, totalSurvived: 0, totalErrored: 1
+      })
     })
 
     it('counts timeouts as killed', async () => {

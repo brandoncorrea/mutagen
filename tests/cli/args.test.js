@@ -56,6 +56,16 @@ describe('parseArgs', () => {
       expect(result.help).toContain('0')
       expect(result.help).toContain('1')
     })
+
+    it('says inconclusive and errored mutants fail a run', () => {
+      const result = parseArgs(['--help'])
+      expect(result.help).toMatch(/1 .*inconclusive or errored mutants/)
+    })
+
+    it('says that with --min-score the score decides, but an errored mutant still fails a run', () => {
+      const result = parseArgs(['--help'])
+      expect(result.help).toMatch(/with\s+--min-score, a score below it or an errored mutant/)
+    })
   })
 
   describe('unknown flags', () => {

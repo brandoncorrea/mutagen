@@ -23,6 +23,7 @@ export function printIncrementalSummary(
   )
   const grandKilled = totalKilled + cachedCounts.killed
   const grandSurvived = totalSurvived + cachedCounts.survived
+  const { totalInconclusive, totalErrored } = batchResult
 
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`INCREMENTAL SUMMARY`)
@@ -41,17 +42,30 @@ export function printIncrementalSummary(
   out.log(
     `Total: ${sources.length} files` +
     `  |  Killed: ${grandKilled}` +
-    `  |  Survived: ${grandSurvived}`
+    `  |  Survived: ${grandSurvived}` +
+    undecidedColumns(totalInconclusive, totalErrored)
   )
   out.log(`${HEADER_SEPARATOR}\n`)
 
   return {
     totalSurvived: grandSurvived,
     totalKilled: grandKilled,
+    totalInconclusive,
+    totalErrored,
     failures
   }
 }
 
+function undecidedColumns(inconclusive, errored) {
+  return (inconclusive ? `  |  Inconclusive: ${inconclusive}` : '')
+    + (errored ? `  |  Errored: ${errored}` : '')
+}
+
+/**
+ * The killed and survived mutants of the sources not run again. They have
+ * no others: a source with a mutant that got no verdict, inconclusive or
+ * errored, is run again every time (findUndecidedSources).
+ */
 function countCachedResults(report, relPaths) {
   const results = { killed: 0, survived: 0 }
   if (report)
@@ -78,20 +92,25 @@ export function printIncrementalHeader(
   out, sources, classification
 ) {
   const {
-    changedSources, unchangedSources,
-    changedTestFiles, testInvalidated
+    changedSources, unchangedSources, changedTestFiles, rerun
   } = classification
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`MUTAGEN — INCREMENTAL MODE`)
   out.log(HEADER_SEPARATOR)
   out.log(`Total sources: ${sources.length}`)
-  const testNote = testInvalidated.size
-    ? ` (${testInvalidated.size} from test changes)`
-    : ''
-  out.log(`Changed/new:   ${changedSources.length}${testNote}`)
+  out.log(`Changed/new:   ${changedSources.length}${rerunNotes(rerun)}`)
   out.log(`Cached:        ${unchangedSources.length}`)
   if (changedTestFiles.length)
     out.log(`Changed tests: ${changedTestFiles.length}`)
+}
+
+/** Why sources that did not change are run again, if any are. */
+function rerunNotes({ testChanges, noVerdict }) {
+  const notes = [
+    [testChanges, 'from test changes'],
+    [noVerdict, 'with no verdict last run']
+  ].filter(([count]) => count).map(([count, why]) => `${count} ${why}`)
+  return notes.length ? ` (${notes.join(', ')})` : ''
 }
 
 export function updateCachedReportHashes(

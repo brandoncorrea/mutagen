@@ -3,24 +3,27 @@
  * Data utilities live in core/report-data.js.
  */
 
-import { calculateScore } from '../core/mutation-status.js'
+import { calculateScore, undecidedCounts } from '../core/mutation-status.js'
 import { HEADER_SEPARATOR, SECTION_SEPARATOR } from './shared.js'
 
 export function printRunReport(mutations, results, out) {
   const { killed, survived, timedOut = [] } = results
+  const { inconclusive = [], errored = [] } = results
   const allKilled = [...killed, ...timedOut]
 
-  writeSummary(out, mutations, allKilled, survived)
+  writeSummary(out, mutations, allKilled, results)
   writeScore(out, mutations.length, allKilled.length)
   if (survived.length)
     writeSurvivors(out, survived)
-  else
+  writeUndecided(out, inconclusive, errored)
+  if (allKilled.length === mutations.length)
     out.log(`\nALL mutations killed. Tests are strong.`)
 
   out.log(`\n${SECTION_SEPARATOR}\n`)
 }
 
-function writeSummary(out, mutations, killed, survived) {
+function writeSummary(out, mutations, killed, results) {
+  const { survived, inconclusive = [], errored = [] } = results
   out.log(`\n${SECTION_SEPARATOR}`)
   out.log(`MUTATION REPORT`)
   out.log(SECTION_SEPARATOR)
@@ -28,7 +31,35 @@ function writeSummary(out, mutations, killed, survived) {
     `Total: ${mutations.length}`
     + `  |  Killed: ${killed.length}`
     + `  |  Survived: ${survived.length}`
+    + (inconclusive.length ? `  |  Inconclusive: ${inconclusive.length}` : '')
+    + (errored.length ? `  |  Errored: ${errored.length}` : '')
   )
+}
+
+/**
+ * Mutations whose runs showed neither a kill nor a survival, with what
+ * left them so: the test files that did not finish, and the errors.
+ */
+function writeUndecided(out, inconclusive, errored) {
+  if (inconclusive.length) {
+    out.log(`\nINCONCLUSIVE MUTATIONS:`)
+    for (const mutation of inconclusive) {
+      writeMutation(out, mutation)
+      writeList(out, 'Unfinished:', mutation.unfinished)
+      writeList(out, 'Errors:    ', mutation.errors)
+    }
+  }
+  if (errored.length) {
+    out.log(`\nERRORED MUTATIONS:`)
+    for (const mutation of errored) {
+      writeMutation(out, mutation)
+      out.log(`  Error:      ${mutation.error}`)
+    }
+  }
+}
+
+function writeList(out, label, items) {
+  if (items?.length) out.log(`  ${label} ${items.join(', ')}`)
 }
 
 function writeScore(out, total, killed) {
@@ -41,24 +72,23 @@ function writeSurvivors(out, mutations) {
     writeMutation(out, mutation)
 }
 
-export function formatQuietSummary({
-  killed, survived, timedOut, fileCount
-}) {
+export function formatQuietSummary(stats) {
+  const { killed, survived, timedOut, fileCount } = stats
+  const { inconclusive = 0, errored = 0 } = stats
   const effectiveKilled = killed + timedOut
-  const total = effectiveKilled + survived
+  const total = effectiveKilled + survived + inconclusive + errored
   const score = calculateScore(effectiveKilled, total).toFixed(1)
   return `Score: ${score}% (${effectiveKilled}/${total})`
-    + ` | ${survived} survivors | ${fileCount} files`
+    + ` | ${survived} survivors${undecidedCounts(stats)}`
+    + ` | ${fileCount} files`
 }
 
-export function printScoreLine(
-  out, { score, killed, total, survived },
-  fileCount, outputPath
-) {
+export function printScoreLine(out, stats, fileCount, outputPath) {
+  const { score, killed, total, survived } = stats
   const dest = outputPath === '-' ? 'stdout' : outputPath
   out.error(
     `Score: ${score}% (${killed}/${total})`
-    + ` | ${survived} survivors`
+    + ` | ${survived} survivors${undecidedCounts(stats)}`
     + ` | ${fileCount} files → ${dest}\n`
   )
 }

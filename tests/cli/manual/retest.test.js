@@ -19,7 +19,7 @@ import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { createPool } from '../../../src/core/pool.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
-import { testMutators, sourceCode, genericArrowSource, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
+import { testMutators, sourceCode, genericArrowSource, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, outcomes } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -123,6 +123,28 @@ describe('createManualRunner --retest', () => {
     const exitCode = await manual.run(['--retest', 'reports/latest.json'])
 
     expect(exitCode).toBe(1)
+  })
+
+  it('exits 1 when a survivor is now inconclusive', async () => {
+    const reportPath = resolve('reports/latest.json')
+    mockFs({
+      [reportPath]: survivorReport,
+      [resolve('src/a.js')]: sourceCode
+    })
+    const inconclusive = { passed: false, inconclusive: true, killedBy: [] }
+    const runner = fakeRunner([{ passed: true }, inconclusive, inconclusive])
+    const lines = []
+
+    const manual = createTestRunner({
+      mutators: testMutators, sources: ['src/a.js'],
+      createRunner: vi.fn().mockResolvedValue(runner),
+      out: { log: msg => lines.push(msg), error: () => {} }
+    })
+    const exitCode = await manual.run(['--retest', 'reports/latest.json'])
+
+    expect(exitCode).toBe(1)
+    expect(lines.join('\n')).not.toContain('now killed')
+    expect(lines.join('\n')).toContain('Inconclusive: 1')
   })
 
   it('exits 0 when report has no survivors', async () => {
@@ -265,11 +287,11 @@ describe('createManualRunner --retest', () => {
     })
 
     const preflightRunner = fakeRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({
+    const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
-    })
+    }))
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const manual = createTestRunner({
@@ -290,11 +312,11 @@ describe('createManualRunner --retest', () => {
     })
 
     const preflightRunner = fakeRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue({
+    const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
-    })
+    }))
     createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const manual = createTestRunner({

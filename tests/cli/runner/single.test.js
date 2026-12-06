@@ -383,7 +383,7 @@ describe('runSingle', () => {
     expect(lines[0]).toBe('[1/3] Line 5: === → !== ... killed')
   })
 
-  it('classifies non-timeout errors as killed, not timed out', async () => {
+  it('classifies non-timeout errors as errors, not kills or timeouts', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = {
       run: vi.fn()
@@ -399,8 +399,76 @@ describe('runSingle', () => {
       out: noop
     })
 
-    expect(result.killed).toBe(1)
-    expect(result.timedOut).toBe(0)
+    expect(result).toMatchObject({ killed: 0, timedOut: 0, errored: 1 })
+  })
+
+  it('counts a mutant inconclusive twice as inconclusive', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const runner = {
+      run: vi.fn()
+        .mockResolvedValueOnce({ passed: true })
+        .mockResolvedValue({ passed: false, inconclusive: true, killedBy: [] }),
+      close: vi.fn().mockResolvedValue(undefined)
+    }
+
+    const result = await runSingle({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(runner),
+      out: noop
+    })
+
+    expect(runner.run).toHaveBeenCalledTimes(3)
+    expect(result).toMatchObject({ killed: 0, survived: 0, inconclusive: 1 })
+  })
+
+  it('reads the test files a run names back from the temp copy', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const inCopy = path => `/tmp/mutagen-test/${path}`
+    const runner = {
+      run: vi.fn()
+        .mockResolvedValueOnce({ passed: true })
+        .mockResolvedValue({
+          passed: false,
+          killedBy: [inCopy('test/a.test.js')],
+          failures: [{ file: inCopy('test/a.test.js'), test: 'adds', errors: [] }]
+        }),
+      close: vi.fn().mockResolvedValue(undefined)
+    }
+
+    const result = await runSingle({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(runner),
+      out: noop
+    })
+
+    expect(result.jsonData.mutants[0]).toMatchObject({
+      killedBy: [resolve('test/a.test.js')],
+      failures: [{ file: resolve('test/a.test.js'), test: 'adds' }]
+    })
+  })
+
+  it('names the failing tests of a failed preflight, by their paths in the project', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const runner = {
+      run: vi.fn(),
+      close: vi.fn().mockResolvedValue(undefined),
+      preflight: {
+        passed: false,
+        failures: [{ file: '/tmp/mutagen-test/test/a.test.js', test: 'adds', errors: ['Error: no'] }]
+      }
+    }
+    const errors = []
+
+    await runSingle({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(runner),
+      out: { log: () => {}, error: msg => errors.push(msg) }
+    })
+
+    expect(errors.join('')).toContain('  test/a.test.js › adds\n    Error: no\n')
   })
 
   it('skips live preflight when runner has preflight.passed = true', async () => {
