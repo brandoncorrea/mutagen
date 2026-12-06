@@ -49,6 +49,17 @@ Breaking changes:
   original can't be mutation tested
 
 Other changes:
+- The Jest runner reads each test file from `name`, where Jest's `--json`
+  report has it. It read `testFilePath`, which the report doesn't have, so
+  in 0.1 every Jest mutant read as killed, an equivalent one included
+- A Jest run whose report the runner can't read (Jest found no tests for
+  the source and wrote none, say, or crashed) is `inconclusive`, with why
+  and the end of Jest's stderr (of the first 10 MB the runner keeps) in its
+  `errors`, which a failed preflight shows. It counted as a kill
+- A Jest run in which no test ran (a report with no test file, as Jest
+  writes with `passWithNoTests` when it finds none, or with only files
+  whose tests were all skipped or todo) is `inconclusive` too, where it
+  survived. A test file that ran no test is no longer in `coveredBy`
 - A killed mutant in the JSON report lists the tests that failed
   (`failures`, by file and name); an inconclusive one the test files that
   did not finish and the errors; an errored one the error

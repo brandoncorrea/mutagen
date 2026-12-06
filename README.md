@@ -128,7 +128,7 @@ whatever the score: its run broke down and showed nothing of the tests.
 | `killed` | A test failed against the mutant |
 | `timeout` | The run outlasted `--timeout`; counted as killed |
 | `survived` | Every test passed against the mutant |
-| `inconclusive` | Two runs showed neither: a test file did not finish, or an error came from outside any test, and no test failed |
+| `inconclusive` | Two runs showed neither: no test failed, and a test file did not finish, an error came from outside any test, or (with the Jest runner) Jest's report could not be read or showed no test run |
 | `error` | The run threw (the runner broke down), so it showed nothing of the mutant |
 
 A runner says a run is inconclusive with `inconclusive: true` (see
@@ -396,6 +396,15 @@ createJestRunner(sourceFile, {
   root: 'frontend'
 })
 ```
+
+It runs `jest --json --findRelatedTests` on the source and reads Jest's
+report. A run whose report it can't read (Jest found no tests for the
+source and wrote none, say, or crashed) is `inconclusive`, never a kill.
+So is a run in which no test ran: a report that lists no test file (Jest
+found none, with `passWithNoTests`) or only files whose tests were all
+skipped or todo. Its `errors` say why, with the end of Jest's stderr as
+the runner keeps it (the first 10 MB), and a failed preflight shows
+them. A test file that ran no test is not in `coveredBy`.
 
 ### Next.js projects (next/jest)
 

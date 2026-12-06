@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { spawn } from 'node:child_process'
 import { createJestRunner } from '../../src/runners/jest.js'
+import { PREFLIGHT_ABORT_MSG, runPreflightTests } from '../../src/cli/runner/shared.js'
 
 vi.mock('node:child_process', () => ({
   spawn: vi.fn()
 }))
 
-function fakeProcess(stdout, exitCode = 0) {
+function fakeProcess(stdout, exitCode = 0, stderr = '') {
   const proc = {
     stdout: { on: vi.fn(), setEncoding: vi.fn() },
     stderr: { on: vi.fn(), setEncoding: vi.fn() },
@@ -18,7 +19,7 @@ function fakeProcess(stdout, exitCode = 0) {
     if (event === 'data') cb(stdout)
   })
   proc.stderr.on.mockImplementation((event, cb) => {
-    if (event === 'data') cb('')
+    if (event === 'data') cb(stderr)
   })
   proc.on.mockImplementation((event, cb) => {
     if (event === 'close') cb(exitCode)
@@ -45,7 +46,7 @@ describe('createJestRunner', () => {
     const json = JSON.stringify({
       success: true,
       testResults: [
-        { testFilePath: '/app/test/a.test.js', status: 'passed' }
+        { name: '/app/test/a.test.js', status: 'passed', assertionResults: [{ status: 'passed' }] }
       ]
     })
     fakeProcess(json)
@@ -64,8 +65,8 @@ describe('createJestRunner', () => {
     const json = JSON.stringify({
       success: true,
       testResults: [
-        { testFilePath: '/app/test/a.test.js', status: 'passed' },
-        { testFilePath: '/app/test/b.test.js', status: 'passed' }
+        { name: '/app/test/a.test.js', status: 'passed', assertionResults: [{ status: 'passed' }] },
+        { name: '/app/test/b.test.js', status: 'passed', assertionResults: [{ status: 'passed' }] }
       ]
     })
     fakeProcess(json)
@@ -84,8 +85,8 @@ describe('createJestRunner', () => {
     const json = JSON.stringify({
       success: false,
       testResults: [
-        { testFilePath: '/app/test/a.test.js', status: 'failed' },
-        { testFilePath: '/app/test/b.test.js', status: 'passed' }
+        { name: '/app/test/a.test.js', status: 'failed', assertionResults: [{ status: 'failed' }] },
+        { name: '/app/test/b.test.js', status: 'passed', assertionResults: [{ status: 'passed' }] }
       ]
     })
     fakeProcess(json, 1)
@@ -311,20 +312,20 @@ describe('createJestRunner', () => {
       await expect(runner.run()).rejects.toThrow('stream read error')
     })
 
-    it('returns failed result when stdout is invalid JSON', async () => {
+    it('returns an inconclusive result when stdout is invalid JSON', async () => {
       fakeProcess('not valid json at all')
 
       const runner = await createJestRunner('src/foo.js')
       const result = await runner.run()
-      expect(result.passed).toBe(false)
+      expect(result).toMatchObject({ passed: false, inconclusive: true })
     })
 
-    it('returns failed result when stdout is empty', async () => {
+    it('returns an inconclusive result when stdout is empty', async () => {
       fakeProcess('')
 
       const runner = await createJestRunner('src/foo.js')
       const result = await runner.run()
-      expect(result.passed).toBe(false)
+      expect(result).toMatchObject({ passed: false, inconclusive: true })
     })
   })
 
@@ -366,5 +367,27 @@ describe('createJestRunner', () => {
 
       expect(spawn).toHaveBeenCalledTimes(2)
     })
+  })
+})
+
+describe('a preflight of the Jest runner', () => {
+  it('names what Jest said when its output could not be read', async () => {
+    // What Jest 30.5.2 wrote when it found no tests for the source
+    fakeProcess('', 1, 'No tests found, exiting with code 1\n'
+      + 'Run with `--passWithNoTests` to exit with code 0\n')
+    const errors = []
+    const out = { log: () => {}, error: text => errors.push(text) }
+
+    const runner = await createJestRunner('src/foo.js')
+    const result = await runPreflightTests(out, runner)
+
+    expect(result).toEqual({ error: true })
+    expect(errors.join('')).toBe(
+      PREFLIGHT_ABORT_MSG
+      + '\nErrors outside any test:\n'
+      + '  Could not read Jest\'s --json report: Unexpected end of JSON input\n'
+      + '  No tests found, exiting with code 1\n'
+      + 'Run with `--passWithNoTests` to exit with code 0\n'
+    )
   })
 })
