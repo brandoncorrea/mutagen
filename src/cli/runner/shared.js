@@ -15,19 +15,42 @@ import { describePreflightFailure } from './preflight-report.js'
 export const PREFLIGHT_ABORT_MSG =
   '\nABORT: Tests already FAILING on original source. Fix the suite first.\n'
 
-export const PREFLIGHT_TIMEOUT_MSG =
-  '\nABORT: Tests did not FINISH on original source within '
-  + `${PREFLIGHT_LIMIT_MS / 60_000} minutes. Fix the suite first.\n`
+const MS_PER_MINUTE = 60_000
+const MS_PER_SECOND = 1_000
+
+/** What a preflight that outlasted the limit comes to, and what to do. */
+export function preflightTimeoutMessage(limit) {
+  return '\nABORT: Tests did not FINISH on original source within '
+    + `${describeDuration(limit)}. Fix the suite first, or give it longer `
+    + 'with --preflight-timeout (or preflightTimeout in the config).\n'
+}
+
+/** A time in ms as the largest whole unit it comes to: 120000 is 2 minutes. */
+function describeDuration(ms) {
+  if (ms % MS_PER_MINUTE === 0) return count(ms / MS_PER_MINUTE, 'minute')
+  if (ms % MS_PER_SECOND === 0) return count(ms / MS_PER_SECOND, 'second')
+  return `${ms} ms`
+}
+
+function count(number, unit) {
+  return `${number} ${unit}${number === 1 ? '' : 's'}`
+}
 
 /**
  * Runs the tests against the original source, unless the runner already
  * has, and says why they fail when they do. copy is the temp copy the
- * runner runs in, if it runs in one.
+ * runner runs in, if it runs in one, and limit is how long the tests have,
+ * in ms: the options, which may be left out.
  */
-export async function runPreflightTests(out, runner, copy) {
-  const preflight = runner.preflight ?? await runLivePreflight(out, runner)
+export async function runPreflightTests(
+  out, runner, { copy, limit = PREFLIGHT_LIMIT_MS } = {}
+) {
+  const preflight = runner.preflight
+    ?? await runLivePreflight(out, runner, limit)
   if (preflight.passed) return {}
-  out.error(preflight.timedOut ? PREFLIGHT_TIMEOUT_MSG : PREFLIGHT_ABORT_MSG)
+  out.error(
+    preflight.timedOut ? preflightTimeoutMessage(limit) : PREFLIGHT_ABORT_MSG
+  )
   const details = describePreflightFailure(preflight, copy)
   if (details) out.error(details)
   return { error: true }
@@ -37,10 +60,10 @@ export async function runPreflightTests(out, runner, copy) {
  * A run still going when the limit passes is left to the runner's close()
  * to stop.
  */
-async function runLivePreflight(out, runner) {
+async function runLivePreflight(out, runner, limit) {
   out.log(`\nPre-flight: running tests against original source...`)
   const run = runner.run()
-  if (await resolvesWithin(run, PREFLIGHT_LIMIT_MS)) return run
+  if (await resolvesWithin(run, limit)) return run
   return PREFLIGHT_TIMED_OUT
 }
 

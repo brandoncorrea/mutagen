@@ -73,7 +73,9 @@ export async function runRetest(runContext, parsed) {
   printRetestHeader(out, reportPath, survivorIdsByFile)
 
   const result = await retestFiles(survivorIdsByFile, {
-    mutationConfig, createRunner, timeout, parallel: parsed.parallel, out
+    mutationConfig, createRunner, timeout,
+    preflightTimeout: runContext.preflightTimeout,
+    parallel: parsed.parallel, out
   })
 
   writeRetestReport(out, parsed, fileCount, result)
@@ -162,6 +164,7 @@ async function retestOneFile(file, survivorIds, options) {
     mutationConfig: options.mutationConfig,
     createRunner: options.createRunner,
     timeout: options.timeout,
+    preflightTimeout: options.preflightTimeout,
     survivorsOnly: false,
     out,
     retestMutations: matched

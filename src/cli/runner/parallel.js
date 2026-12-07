@@ -78,7 +78,9 @@ async function runAfterPreflight(preflightRunner, options) {
     retestMutations, original, out
   } = options
 
-  const preflight = await runPreflightTests(out, preflightRunner)
+  const preflight = await runPreflightTests(out, preflightRunner, {
+    limit: options.preflightTimeout
+  })
   if (preflight.error) return preflight
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 

@@ -54,6 +54,10 @@ Breaking changes:
 - The Vitest runner no longer collects coverage, watches no files, and
   runs only the test files related to the source (and, with `testFile`,
   only those the filter matches) in every run.
+- The tests have 5 minutes to finish on the original source (the
+  preflight), and mutagen aborts, saying so, if they don't. A suite that
+  takes longer sets `preflightTimeout` in the config, or
+  `--preflight-timeout N` on the command line, in milliseconds.
 
 ## Quick start
 
@@ -215,7 +219,8 @@ export default {
   reportDir: 'reports/mutation',               // Directory for JSON reports
   reportFile: 'manual-report.json',            // Report filename
   skipNodes: [],                 // AST node patterns to exclude from mutation (optional)
-  timeout: null                  // Default per-mutation timeout in ms
+  timeout: null,                 // Default per-mutation timeout in ms
+  preflightTimeout: null         // How long the tests have to finish on the original source, in ms (default: 5 minutes)
 }
 ```
 
@@ -235,6 +240,7 @@ skipNodes: [{ type: 'CallExpression', callee: { object: { name: 'console' } } }]
 <source> --dry-run              List mutations without running
 <source> --json [path]          Structured JSON report (file path, or - for stdout)
 <source> --timeout 10000        10s timeout per mutation
+--preflight-timeout 600000      Give the tests 10 minutes to finish on the original source (default: 5 minutes)
 --all                           Batch all configured sources
 --all --dry-run                 Preview across all sources
 --incremental                   Hash-based caching, skip unchanged
@@ -252,7 +258,7 @@ skipNodes: [{ type: 'CallExpression', callee: { object: { name: 'console' } } }]
 --help, -h                      Show usage information
 ```
 
-`--json`, `--timeout`, `--parallel`, `--quiet`, `--progress`, and `--survivors-only` work across single-file, `--all`, and `--incremental` modes. `--changed` works with `--all` and `--incremental` only.
+`--json`, `--timeout`, `--preflight-timeout`, `--parallel`, `--quiet`, `--progress`, and `--survivors-only` work across single-file, `--all`, and `--incremental` modes. `--changed` works with `--all` and `--incremental` only. `--retest` also takes `--timeout`, `--preflight-timeout`, `--parallel`, `--json`, `--quiet` and `--progress`.
 
 ## Programmatic API
 
@@ -317,7 +323,9 @@ A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is sto
 
 `close()` should stop a run still going too. Mutagen gives it 5 seconds and then goes on without it.
 
-The tests have 5 minutes to finish on the original source. If they haven't, mutagen aborts, saying so. A runner's own `preflight` that ran past that should be `{ passed: false, timedOut: true }`.
+The tests have 5 minutes to finish on the original source (the preflight). If they haven't, mutagen aborts, saying so and how to give them longer. A suite that takes longer on the original source sets `preflightTimeout` in the config, or `--preflight-timeout N` on the command line, in milliseconds. The flag wins over the config, as `--timeout` does. Either must be a positive number of milliseconds, a fraction included, of at most 2147483647 (about 25 days: a timer can't wait longer). A config that sets anything else, and a flag with such a value, is refused before any test runs, with a message. `preflightTimeout: null` is the same as not setting it.
+
+Mutagen passes the limit, when one is set, to `createRunner` in its options as `preflightTimeout`, in milliseconds. A runner that runs its own preflight (see `preflight` above) holds the tests to it. A runner's own `preflight` that ran past the limit should be `{ passed: false, timedOut: true }`. The Vitest runner reads the option too, when it is created on its own: `createVitestRunner(sourceFile, { preflightTimeout })`.
 
 ## Vitest runner
 
@@ -352,7 +360,8 @@ A run that outlasts `--timeout` is stopped with Vitest's cancel, twice,
 which stops its workers mid-test. If the run hasn't ended 5 seconds later,
 the runner kills its worker processes. A warm runner then runs the next
 mutant in the same Vitest; a cold one starts a fresh Vitest, as it does for
-every run. A preflight that outlasts 5 minutes is stopped the same way.
+every run. A preflight that outlasts its limit (`preflightTimeout`, 5
+minutes by default) is stopped the same way.
 
 Against each mutant it runs the test files related to the source, as
 Vitest's `--related` finds them (all of them when it finds none), those

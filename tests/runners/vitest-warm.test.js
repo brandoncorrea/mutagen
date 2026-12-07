@@ -10,7 +10,7 @@ vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
 import { createVitestRunner } from '../../src/runners/vitest.js'
 import { createVitest } from 'vitest/node'
 import { PREFLIGHT_LIMIT_MS } from '../../src/core/preflight-limit.js'
-import { createMockVitest, runResult, runStuckInALoop, runStuckUntilItsWorkerIsKilled, runThatNeverEnds, useMockVitest, vitestOptionsPassed } from './vitest-helpers.js'
+import { createMockVitest, mockWithPreflightEndingAfter, runResult, runStuckInALoop, runStuckUntilItsWorkerIsKilled, runThatNeverEnds, useMockVitest, vitestOptionsPassed } from './vitest-helpers.js'
 
 /** How long a cancelled run has before its workers are killed, as the README gives it. */
 const DOCUMENTED_STOP_WAIT_MS = 5000
@@ -233,13 +233,7 @@ describe('createVitestRunner', () => {
     afterEach(() => vi.useRealTimers())
 
     async function createAfterPreflightOf(ms) {
-      const mock = createMockVitest()
-      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
-      useMockVitest(mock)
-      if (ms === Infinity) runStuckInALoop(mock)
-      else mock.runTestSpecifications.mockImplementationOnce(specs =>
-        new Promise(resolve => setTimeout(resolve, ms))
-          .then(() => mock.runTestSpecifications(specs)))
+      const mock = mockWithPreflightEndingAfter(ms)
       const creating = createVitestRunner('src/a.js')
       await vi.advanceTimersByTimeAsync(PREFLIGHT_LIMIT_MS)
       return { mock, runner: await creating }

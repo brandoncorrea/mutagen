@@ -29,7 +29,10 @@ import {
 } from './vitest-specs.js'
 
 export async function createVitestRunner(sourceFile, options = {}) {
-  const { testFile, testFiles, relatedTests, root, warm = true } = options
+  const {
+    testFile, testFiles, relatedTests, root, warm = true,
+    preflightTimeout = PREFLIGHT_LIMIT_MS
+  } = options
   const { createVitest } = await import('vitest/node')
   const vitestOpts = createVitestOptions(options)
   const startSession = () => startVitestSession(createVitest, vitestOpts)
@@ -39,31 +42,32 @@ export async function createVitestRunner(sourceFile, options = {}) {
   if (!warm)
     return coldRunner(startSession, selection, sourceFile)
 
-  return warmRunner(startSession, selection, sourceFile)
+  return warmRunner(startSession, selection, sourceFile, preflightTimeout)
 }
 
 /**
  * Warm runner: one Vitest for every run, with no file watcher, so it runs
  * only what the runner asks it to, starting with the preflight, which is
- * stopped if it outlasts mutagen's preflight limit. A Vitest that the
+ * stopped if it outlasts the preflight limit (the preflightTimeout option,
+ * 5 minutes by default). A Vitest that the
  * runner can't be built on is closed. abort() stops the run going, so
  * that the same Vitest can run the next mutant, and closing the runner
  * stops it first too.
  */
-async function warmRunner(startSession, selection, sourceFile) {
+async function warmRunner(startSession, selection, sourceFile, limit) {
   const session = await startSession()
   try {
-    return await buildWarmRunner(session, selection, sourceFile)
+    return await buildWarmRunner(session, selection, sourceFile, limit)
   } catch (error) {
     await session.vitest.close()
     throw error
   }
 }
 
-async function buildWarmRunner(session, selection, sourceFile) {
+async function buildWarmRunner(session, selection, sourceFile, limit) {
   const { vitest } = session
   const allSpecs = await testSpecsOf(vitest, selection)
-  const preflight = await preflightWithinLimit(session, allSpecs)
+  const preflight = await preflightWithinLimit(session, allSpecs, limit)
   const specsFor = source =>
     relatedSpecsOf(vitest, source, allSpecs, selection)
 
@@ -99,9 +103,9 @@ async function buildWarmRunner(session, selection, sourceFile) {
  * The preflight, unless it outlasts the limit: it is then stopped and comes
  * to PREFLIGHT_TIMED_OUT.
  */
-async function preflightWithinLimit(session, specs) {
+async function preflightWithinLimit(session, specs, limit) {
   const run = session.run(specs)
-  if (await resolvesWithin(run, PREFLIGHT_LIMIT_MS))
+  if (await resolvesWithin(run, limit))
     return preflightOf(await run)
   await session.abort()
   return PREFLIGHT_TIMED_OUT

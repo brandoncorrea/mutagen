@@ -151,6 +151,21 @@ export function useMockVitest(mock) {
   })
 }
 
+/**
+ * A mock Vitest whose preflight (its first run) ends after ms, or, for
+ * Infinity, is stuck in a loop. Run it under fake timers.
+ */
+export function mockWithPreflightEndingAfter(ms) {
+  const mock = createMockVitest()
+  mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+  useMockVitest(mock)
+  if (ms === Infinity) runStuckInALoop(mock)
+  else mock.runTestSpecifications.mockImplementationOnce(specs =>
+    new Promise(resolve => setTimeout(resolve, ms))
+      .then(() => mock.runTestSpecifications(specs)))
+  return mock
+}
+
 /** The options the runner passed to Vitest when it created it. */
 export function vitestOptionsPassed() {
   return createVitest.mock.calls[0][0]

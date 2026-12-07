@@ -26,6 +26,8 @@ import { run } from './dispatch.js'
  * @param {string} [config.reportDir='reports/mutation'] - directory for reports
  * @param {string} [config.reportFile] - JSON report filename
  * @param {number} [config.timeout=null] - default per-mutation timeout in ms
+ * @param {number} [config.preflightTimeout=null] - how long the tests have
+ *   to finish on the original source, in ms (5 minutes when not set)
  */
 export function createManualRunner(config) {
   const {
@@ -35,6 +37,7 @@ export function createManualRunner(config) {
     reportDir = 'reports/mutation',
     reportFile = 'manual-report.json',
     timeout: configTimeout,
+    preflightTimeout: configPreflightTimeout,
     out = defaultOut()
   } = config
 
@@ -51,6 +54,7 @@ export function createManualRunner(config) {
     reportDir,
     reportPath,
     configTimeout,
+    configPreflightTimeout,
     out
   }
 

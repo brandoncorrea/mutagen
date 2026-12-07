@@ -32,6 +32,7 @@ export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
 
   const result = await accumulateResults(filesToRun, {
     mutationConfig, createRunner, timeout,
+    preflightTimeout: runContext.preflightTimeout,
     parallel: runContext.parallel, survivorsOnly, progress, out,
     onFileComplete
   })
@@ -93,7 +94,10 @@ async function accumulateResults(filesToRun, options) {
 
 async function processOneFile(
   sourceFile,
-  { mutationConfig, createRunner, timeout, parallel, survivorsOnly, out },
+  {
+    mutationConfig, createRunner, timeout, preflightTimeout, parallel,
+    survivorsOnly, out
+  },
   { reporter, workerCount, pool },
   { totals, fileResults }
 ) {
@@ -103,6 +107,7 @@ async function processOneFile(
     mutationConfig,
     createRunner,
     timeout,
+    preflightTimeout,
     survivorsOnly,
     out,
     onProgress: reporter.dot

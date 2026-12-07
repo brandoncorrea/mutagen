@@ -80,7 +80,9 @@ async function runMutations(runOptions) {
     survivorsOnly,
     retestMutations
   } = runOptions
-  const preflight = await runPreflightTests(out, runner, runOptions.tempCopy)
+  const preflight = await runPreflightTests(out, runner, {
+    copy: runOptions.tempCopy, limit: runOptions.preflightTimeout
+  })
   if (preflight.error) return preflight
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 

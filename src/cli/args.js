@@ -4,6 +4,8 @@
 
 import { resolve } from 'node:path'
 
+import { MAX_PREFLIGHT_TIMEOUT_MS } from '../core/preflight-limit.js'
+
 const usageMessage = `\
 Usage: mutagen <source-file> [options]
        mutagen --all [options]
@@ -22,6 +24,9 @@ Options:
   --json [path]      Output JSON report (file path, or - for stdout)
   --dry-run          List mutations without running tests
   --timeout N        Per-mutation timeout in ms
+  --preflight-timeout N
+                     How long the tests have to finish on the original
+                     source, in ms (default: 5 minutes)
   --parallel [N]     Run mutations in parallel (default: 2 workers, max 32)
   --quiet            Suppress per-mutation output; print summary to stderr
   --progress         Show compact per-file dot notation progress on stderr
@@ -40,7 +45,8 @@ const diffMessage =
   'Usage: npx mutagen --diff <before.json> <after.json> [--json]'
 const retestMessage =
   'Usage: npx mutagen --retest <report.json>' +
-  ' [--json [path]] [--timeout N] [--parallel [N]] [--quiet]'
+  ' [--json [path]] [--timeout N] [--preflight-timeout N]' +
+  ' [--parallel [N]] [--quiet]'
 
 export function parseArgs(argv) {
   if (argv.includes('--help') || argv.includes('-h'))
@@ -71,12 +77,15 @@ function allOptions(argv) {
 function commonOptions(argv) {
   const timeout = parseNumericFlag(argv, '--timeout', { positive: true })
   if (timeout?.error) return timeout
+  const preflightTimeout = parsePreflightTimeout(argv)
+  if (preflightTimeout?.error) return preflightTimeout
   const parallel = parseParallel(argv)
   if (parallel?.error) return parallel
   const minScore = parseNumericFlag(argv, '--min-score')
   if (minScore?.error) return minScore
   return {
     timeout,
+    preflightTimeout,
     parallel,
     jsonOutput: parseJsonOutput(argv),
     quiet: hasFlag(argv, '--quiet'),
@@ -106,12 +115,15 @@ function retestOptions(argv) {
     return { error: retestMessage }
   const timeout = parseNumericFlag(argv, '--timeout', { positive: true })
   if (timeout?.error) return timeout
+  const preflightTimeout = parsePreflightTimeout(argv)
+  if (preflightTimeout?.error) return preflightTimeout
   const parallel = parseParallel(argv)
   if (parallel?.error) return parallel
   return {
     retestMode: true,
     retestReport: resolve(next),
     timeout,
+    preflightTimeout,
     parallel,
     jsonOutput: parseJsonOutput(argv),
     quiet: hasFlag(argv, '--quiet'),
@@ -122,7 +134,9 @@ function retestOptions(argv) {
 function sourceFileOptions(argv) {
   const opts = argsToOptions(argv)
   if (opts.error) return opts
-  const { targetLine, timeout, parallel, minScore, filtered } = opts
+  const {
+    targetLine, timeout, preflightTimeout, parallel, minScore, filtered
+  } = opts
 
   if (!filtered.length)
     return { error: usageMessage }
@@ -136,6 +150,7 @@ function sourceFileOptions(argv) {
     progress: hasFlag(argv, '--progress'),
     survivorsOnly: hasFlag(argv, '--survivors-only'),
     timeout,
+    preflightTimeout,
     parallel,
     minScore
   }
@@ -143,7 +158,7 @@ function sourceFileOptions(argv) {
 
 function argsToOptions(args) {
   const filtered = []
-  let targetLine, timeout, parallel, minScore
+  let targetLine, timeout, preflightTimeout, parallel, minScore
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (arg === '--line') {
@@ -153,6 +168,10 @@ function argsToOptions(args) {
     } else if (arg === '--timeout') {
       timeout = parseNumericFlag(args, '--timeout', { positive: true })
       if (timeout?.error) return timeout
+      i++
+    } else if (arg === '--preflight-timeout') {
+      preflightTimeout = parsePreflightTimeout(args)
+      if (preflightTimeout?.error) return preflightTimeout
       i++
     } else if (arg === '--min-score') {
       minScore = parseNumericFlag(args, '--min-score')
@@ -169,7 +188,9 @@ function argsToOptions(args) {
       filtered.push(arg)
     }
   }
-  return { targetLine, timeout, parallel, minScore, filtered }
+  return {
+    targetLine, timeout, preflightTimeout, parallel, minScore, filtered
+  }
 }
 
 function parseParallel(args) {
@@ -200,6 +221,14 @@ function parseNumericFlag(args, flag, { positive } = {}) {
     const adj = positive ? 'positive ' : ''
     return { error: `${flag} requires a ${adj}numeric value` }
   }
+  return value
+}
+
+function parsePreflightTimeout(args) {
+  const flag = '--preflight-timeout'
+  const value = parseNumericFlag(args, flag, { positive: true })
+  if (value > MAX_PREFLIGHT_TIMEOUT_MS)
+    return { error: `${flag} maximum is ${MAX_PREFLIGHT_TIMEOUT_MS} milliseconds` }
   return value
 }
 

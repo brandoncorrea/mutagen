@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PREFLIGHT_LIMIT_MS } from '../../../src/core/preflight-limit.js'
 import {
-  PREFLIGHT_ABORT_MSG, PREFLIGHT_TIMEOUT_MSG, generateMutationsOrWarn,
+  PREFLIGHT_ABORT_MSG, preflightTimeoutMessage, generateMutationsOrWarn,
   runPreflightTests
 } from '../../../src/cli/runner/shared.js'
 
@@ -10,12 +10,6 @@ describe('shared constants', () => {
   it('exports PREFLIGHT_ABORT_MSG constant', () => {
     expect(PREFLIGHT_ABORT_MSG).toBe(
       '\nABORT: Tests already FAILING on original source. Fix the suite first.\n'
-    )
-  })
-
-  it('says how long the tests had to finish on the original', () => {
-    expect(PREFLIGHT_TIMEOUT_MSG).toBe(
-      '\nABORT: Tests did not FINISH on original source within 5 minutes. Fix the suite first.\n'
     )
   })
 })
@@ -51,7 +45,7 @@ describe('runPreflightTests', () => {
       errors: ['Error: boom']
     }
 
-    const result = await runPreflightTests(out, { preflight }, copy)
+    const result = await runPreflightTests(out, { preflight }, { copy })
 
     expect(result).toEqual({ error: true })
     expect(text()).toBe(
@@ -95,21 +89,31 @@ describe('runPreflightTests', () => {
     const result = await runPreflightTests(out, { preflight: { passed: false, timedOut: true } })
 
     expect(result).toEqual({ error: true })
-    expect(text()).toBe(PREFLIGHT_TIMEOUT_MSG)
+    expect(text()).toBe(preflightTimeoutMessage(PREFLIGHT_LIMIT_MS))
+  })
+
+  it('says the limit in the message of a runner\'s own preflight that outlasted it', async () => {
+    const { out, text } = capture()
+
+    await runPreflightTests(
+      out, { preflight: { passed: false, timedOut: true } }, { limit: 90_000 }
+    )
+
+    expect(text()).toBe(preflightTimeoutMessage(90_000))
   })
 })
 
 describe('a live preflight', () => {
   afterEach(() => vi.useRealTimers())
 
-  async function preflightEndingAfter(ms) {
+  async function preflightEndingAfter(ms, limit = PREFLIGHT_LIMIT_MS) {
     vi.useFakeTimers()
     const { out, text } = capture()
     const runner = {
       run: () => new Promise(resolve => setTimeout(resolve, ms, { passed: true }))
     }
-    const preflight = runPreflightTests(out, runner)
-    await vi.advanceTimersByTimeAsync(PREFLIGHT_LIMIT_MS)
+    const preflight = runPreflightTests(out, runner, { limit })
+    await vi.advanceTimersByTimeAsync(limit)
     return { result: await preflight, text }
   }
 
@@ -117,13 +121,45 @@ describe('a live preflight', () => {
     const { result, text } = await preflightEndingAfter(PREFLIGHT_LIMIT_MS + 1)
 
     expect(result).toEqual({ error: true })
-    expect(text()).toBe(PREFLIGHT_TIMEOUT_MSG)
+    expect(text()).toBe(preflightTimeoutMessage(PREFLIGHT_LIMIT_MS))
   })
 
   it('is waited for up to the limit', async () => {
     const { result } = await preflightEndingAfter(PREFLIGHT_LIMIT_MS - 1)
 
     expect(result).toEqual({})
+  })
+
+  it('is given up on when the tests outlast a limit it is given, not the default', async () => {
+    const { result, text } = await preflightEndingAfter(90_001, 90_000)
+
+    expect(result).toEqual({ error: true })
+    expect(text()).toBe(preflightTimeoutMessage(90_000))
+  })
+
+  it('is waited for up to a limit it is given, longer than the default', async () => {
+    const limit = PREFLIGHT_LIMIT_MS * 2
+    const { result } = await preflightEndingAfter(limit - 1, limit)
+
+    expect(result).toEqual({})
+  })
+})
+
+describe('preflightTimeoutMessage', () => {
+  it.each([
+    [5 * 60_000, '5 minutes'],
+    [60_000, '1 minute'],
+    [120_000, '2 minutes'],
+    [90_000, '90 seconds'],
+    [1_000, '1 second'],
+    [1_500, '1500 ms'],
+    [1, '1 ms']
+  ])('says a limit of %d ms as %s', (limit, words) => {
+    expect(preflightTimeoutMessage(limit)).toBe(
+      `\nABORT: Tests did not FINISH on original source within ${words}.`
+      + ' Fix the suite first, or give it longer with --preflight-timeout'
+      + ' (or preflightTimeout in the config).\n'
+    )
   })
 })
 

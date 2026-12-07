@@ -59,8 +59,14 @@ Breaking changes:
   (as `--related` does); under Vitest 5 it had run every test file. The
   `testFile` filter now holds for every run, not only the preflight
 - The tests have 5 minutes to finish on the original source (the
-  preflight), after which mutagen aborts. A suite that takes longer on the
-  original can't be mutation tested
+  preflight), after which mutagen aborts, saying so. A suite that takes
+  longer on the original sets `preflightTimeout` in the config, or
+  `--preflight-timeout N` on the command line, in milliseconds. The flag
+  wins over the config. Either must be positive and at most 2147483647
+  (about 25 days: a timer can't wait longer); anything else is refused
+  before any test runs. `createRunner` gets it in its options as
+  `preflightTimeout` when one is set, and `createVitestRunner` reads it.
+  `--retest` takes the flag too
 
 Other changes:
 - The Jest runner reads each test file from `name`, where Jest's `--json`

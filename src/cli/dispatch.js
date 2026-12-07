@@ -7,6 +7,7 @@ import { resolve, relative } from 'node:path'
 
 import { calculateScore } from '../core/mutation-status.js'
 import { gitChangedFiles } from '../core/git-changed.js'
+import { configPreflightTimeoutError } from '../core/preflight-limit.js'
 import { diffReports } from './diff.js'
 import { parseArgs } from './args.js'
 import { runSingle, runParallel, runBatch, dryRun } from './runner/index.js'
@@ -27,11 +28,20 @@ export async function run(runContext, argv) {
     return 1
   }
 
+  if (parsed.diffMode)
+    return runDiffMode(runContext, parsed)
+
+  const configError = configPreflightTimeoutError(
+    runContext.configPreflightTimeout
+  )
+  if (configError) {
+    runContext.out.log(configError)
+    return 1
+  }
+
   const effectiveContext = applyRunFlags(runContext, parsed)
   const timeout = parsed.timeout || runContext.configTimeout
 
-  if (parsed.diffMode)
-    return runDiffMode(effectiveContext, parsed)
   if (parsed.dryRunMode)
     return runDryRunMode(effectiveContext, parsed)
 
@@ -69,7 +79,29 @@ function applyRunFlags(runContext, parsed) {
   if (parsed.survivorsOnly)
     overrides.survivorsOnly = true
 
-  return { ...runContext, ...overrides }
+  return {
+    ...runContext,
+    ...overrides,
+    ...preflightOverrides(runContext, parsed)
+  }
+}
+
+/** The flag's preflight limit, or else the config's, when either is set. */
+function preflightOverrides(runContext, parsed) {
+  const preflightTimeout =
+    parsed.preflightTimeout ?? runContext.configPreflightTimeout ?? undefined
+  if (preflightTimeout === undefined) return {}
+  return {
+    preflightTimeout,
+    createRunner:
+      withPreflightTimeout(runContext.createRunner, preflightTimeout)
+  }
+}
+
+/** A createRunner that tells every runner how long its preflight has. */
+function withPreflightTimeout(createRunner, preflightTimeout) {
+  return (sourceFile, options) =>
+    createRunner(sourceFile, { ...options, preflightTimeout })
 }
 
 function runDryRunMode(runContext, parsed) {
@@ -185,6 +217,7 @@ async function runSingleMode(runContext, parsed, timeout) {
     createRunner: runContext.createRunner,
     targetLine: parsed.targetLine,
     timeout,
+    preflightTimeout: runContext.preflightTimeout,
     survivorsOnly: runContext.survivorsOnly,
     out: runContext.out,
     onProgress: progress?.dot
