@@ -55,18 +55,7 @@ const sampleReport = {
 describe('loadRetestTargets', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('extracts unique files from survivors', () => {
-    const targets = loadRetestTargets(sampleReport)
-    expect(targets.files).toEqual(['src/a.js'])
-  })
-
-  it('builds survivor IDs from the report', () => {
-    const targets = loadRetestTargets(sampleReport)
-    expect(targets.survivorIds.size).toBe(1)
-    expect(targets.survivorIds.has(id1)).toBe(true)
-  })
-
-  it('handles report with multiple survivors across files', () => {
+  it('gives each file only its own survivors\' IDs', () => {
     const report = {
       ...sampleReport,
       survivors: [
@@ -76,34 +65,37 @@ describe('loadRetestTargets', () => {
       ]
     }
     const targets = loadRetestTargets(report)
-    expect(targets.files).toEqual(['src/a.js', 'src/b.js'])
-    expect(targets.survivorIds.size).toBe(3)
+    expect(targets).toEqual(new Map([
+      ['src/a.js', new Set(['id1', 'id3'])],
+      ['src/b.js', new Set(['id2'])]
+    ]))
   })
 
   it('handles report with no survivors', () => {
     const report = { ...sampleReport, survivors: [] }
     const targets = loadRetestTargets(report)
-    expect(targets.files).toEqual([])
-    expect(targets.survivorIds.size).toBe(0)
+    expect(targets.size).toBe(0)
   })
 
   it('handles report with missing survivors key', () => {
     const report = { score: 100, total: 0, killed: 0, survived: 0, files: {} }
     const targets = loadRetestTargets(report)
-    expect(targets.files).toEqual([])
-    expect(targets.survivorIds.size).toBe(0)
+    expect(targets.size).toBe(0)
   })
 
-  it('skips survivors without id', () => {
+  it('leaves out survivors without id, keeping their file as a target', () => {
     const report = {
       ...sampleReport,
       survivors: [
         { id: 'id1', file: 'src/a.js', line: 1, name: 'x' },
-        { file: 'src/a.js', line: 2, name: 'y' }
+        { file: 'src/b.js', line: 2, name: 'y' }
       ]
     }
     const targets = loadRetestTargets(report)
-    expect(targets.survivorIds.size).toBe(1)
+    expect(targets).toEqual(new Map([
+      ['src/a.js', new Set(['id1'])],
+      ['src/b.js', new Set()]
+    ]))
   })
 })
 

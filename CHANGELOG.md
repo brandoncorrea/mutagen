@@ -97,6 +97,14 @@ Other changes:
   had them written over the first source in the temp copy and judged by
   the first source's tests, which could kill them falsely. Each source's
   mutants are now written to it and judged by its own tests
+- `--retest` matched each file's mutants against the survivors of every
+  file in the report, so a retest of more than one file said of each file
+  that the other files' survivors no longer existed in it, counted them as
+  skipped, and said they could not be retested because the code changed.
+  Each file is now matched against its own survivors only
+- `--retest` counts the survivors of a file that no longer exists as
+  skipped (code changed). It counted none, so a retest of that file alone
+  said every previous survivor was now killed
 - Fixed some documentation and examples
 - Upgraded `picomatch` to 4.0.7
 - Mutagen's own tests now run on Vitest 5

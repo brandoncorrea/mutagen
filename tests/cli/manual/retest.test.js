@@ -279,7 +279,7 @@ describe('createManualRunner --retest', () => {
     expect(defaultCalls).toHaveLength(1)
   })
 
-  it('uses --parallel flag during retest', async () => {
+  it('runs as many workers as --parallel gives', async () => {
     const reportPath = resolve('reports/latest.json')
     mockFs({
       [reportPath]: survivorReport,
@@ -298,13 +298,13 @@ describe('createManualRunner --retest', () => {
       mutators: testMutators, sources: ['src/a.js'],
       createRunner: vi.fn().mockResolvedValue(preflightRunner)
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json', '--parallel', '2'])
+    const exitCode = await manual.run(['--retest', 'reports/latest.json', '--parallel', '3'])
 
     expect(exitCode).toBe(0)
-    expect(createPool).toHaveBeenCalled()
+    expect(createPool).toHaveBeenCalledWith(expect.objectContaining({ workerCount: 3 }))
   })
 
-  it('uses default worker count when --parallel has no number', async () => {
+  it('runs the default 2 workers when --parallel has no number', async () => {
     const reportPath = resolve('reports/latest.json')
     mockFs({
       [reportPath]: survivorReport,
@@ -326,26 +326,6 @@ describe('createManualRunner --retest', () => {
     const exitCode = await manual.run(['--retest', 'reports/latest.json', '--parallel'])
 
     expect(exitCode).toBe(0)
-  })
-
-  it('respects --timeout flag', async () => {
-    const reportPath = resolve('reports/latest.json')
-    mockFs({
-      [reportPath]: survivorReport,
-      [resolve('src/a.js')]: sourceCode
-    })
-
-    const runner = fakeRunner([{ passed: true }])
-    runner.run.mockResolvedValueOnce({ passed: true })  // preflight
-      .mockRejectedValue(new Error('Mutation timed out after 100ms'))
-
-    const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
-      createRunner: vi.fn().mockResolvedValue(runner)
-    })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json', '--timeout', '100'])
-
-    // Timeout counts as killed, so exit 0
-    expect(exitCode).toBe(0)
+    expect(createPool).toHaveBeenCalledWith(expect.objectContaining({ workerCount: 2 }))
   })
 })

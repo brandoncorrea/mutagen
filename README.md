@@ -460,6 +460,22 @@ Incremental mode tracks SHA-256 hashes of source and test files between runs. On
 npx mutagen --incremental --json reports/mutation.json
 ```
 
+## Retest mode
+
+Retest mode runs only the survivors of a JSON report again, to see whether
+the tests kill them now, without mutating everything again.
+
+```bash
+npx mutagen --retest reports/mutation.json
+```
+
+It finds each survivor again in its own file, by its line and its mutator.
+A survivor it can't find there, because its line moved or its code was
+deleted (the whole file, say), is not retested: the summary counts it as
+skipped, as it could not be retested because the code changed. A file
+mutagen can't parse is not tested, and the summary says so; its survivors
+are not counted as skipped.
+
 ## Diff mode
 
 Compare two JSON reports to find regressions, improvements, and new/removed mutants:

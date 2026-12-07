@@ -14,20 +14,17 @@ import { printScoreLine } from './report.js'
 import { isString, HEADER_SEPARATOR } from './shared.js'
 
 /**
- * Extract retest targets from a structured report.
- * Returns the unique files and a Set of survivor IDs for filtering.
+ * Extract retest targets from a structured report: each file with
+ * survivors, mapped to the Set of its own survivors' IDs.
  */
 export function loadRetestTargets(report) {
-  const survivors = report.survivors || []
-  const survivorIds = new Set()
-  const fileSet = new Set()
-
-  for (const { id, file } of survivors) {
+  const survivorIdsByFile = new Map()
+  for (const { id, file } of report.survivors || []) {
+    const survivorIds = survivorIdsByFile.get(file) ?? new Set()
     if (id) survivorIds.add(id)
-    fileSet.add(file)
+    survivorIdsByFile.set(file, survivorIds)
   }
-
-  return { files: [...fileSet], survivorIds }
+  return survivorIdsByFile
 }
 
 /**
@@ -45,12 +42,12 @@ export function filterMutationsToSurvivors(mutations, survivorIds) {
 
 /**
  * Run retest mode: load report, regenerate mutations for survivor files,
- * filter to only survivor mutations, and run them.
+ * filter to only survivor mutations, and run them. `parsed.timeout` is
+ * the timeout the run takes, the flag's or else the config's.
  */
 export async function runRetest(runContext, parsed) {
   const { mutationConfig, createRunner, out } = runContext
-  const timeout = parsed.timeout || runContext.configTimeout
-  const reportPath = parsed.retestReport
+  const { timeout, retestReport: reportPath } = parsed
 
   const report = tryLoadJson(reportPath, out)
   if (!report) {
@@ -66,25 +63,20 @@ export async function runRetest(runContext, parsed) {
         killed: 0,
         survived: 0,
         timedOut: 0,
-        skipped: 0,
         fileCount: 0
       }
     }
   }
 
-  const { files, survivorIds } = loadRetestTargets(report)
+  const survivorIdsByFile = loadRetestTargets(report)
+  const fileCount = survivorIdsByFile.size
+  printRetestHeader(out, reportPath, survivorIdsByFile)
 
-  out.log(`\n${HEADER_SEPARATOR}`)
-  out.log(`MUTAGEN — RETEST MODE`)
-  out.log(`   Report: ${reportPath}`)
-  out.log(`   Survivors to retest: ${survivorIds.size} across ${files.length} file(s)\n`)
-
-  const result = await retestFiles(files, {
-    mutationConfig, createRunner, timeout,
-    survivorIds, parallel: parsed.parallel, out
+  const result = await retestFiles(survivorIdsByFile, {
+    mutationConfig, createRunner, timeout, parallel: parsed.parallel, out
   })
 
-  writeRetestReport(out, parsed, files.length, result)
+  writeRetestReport(out, parsed, fileCount, result)
   printRetestSummary(out, result)
 
   const { totalSurvived, totalInconclusive, totalErrored, failures } = result
@@ -97,24 +89,41 @@ export async function runRetest(runContext, parsed) {
       timedOut: result.totalTimedOut,
       inconclusive: totalInconclusive,
       errored: totalErrored,
-      skipped: result.totalSkipped,
       unparsed: result.totalUnparsed,
-      fileCount: files.length
+      fileCount
     }
   }
 }
 
+function printRetestHeader(out, reportPath, survivorIdsByFile) {
+  const survivorCount = countSurvivors(survivorIdsByFile)
+  out.log(`\n${HEADER_SEPARATOR}`)
+  out.log(`MUTAGEN — RETEST MODE`)
+  out.log(`   Report: ${reportPath}`)
+  out.log(
+    `   Survivors to retest: ${survivorCount}`
+    + ` across ${survivorIdsByFile.size} file(s)\n`
+  )
+}
+
+function countSurvivors(survivorIdsByFile) {
+  let count = 0
+  for (const survivorIds of survivorIdsByFile.values())
+    count += survivorIds.size
+  return count
+}
+
 const COUNTED = ['killed', 'survived', 'timedOut', 'inconclusive', 'errored']
 
-async function retestFiles(files, options) {
+async function retestFiles(survivorIdsByFile, options) {
   const totals = Object.fromEntries(COUNTED.map(count => [count, 0]))
   let totalSkipped = 0
   let failures = 0
   let unparsed = 0
   const fileResults = {}
 
-  for (const file of files) {
-    const result = await retestOneFile(file, options)
+  for (const [file, survivorIds] of survivorIdsByFile) {
+    const result = await retestOneFile(file, survivorIds, options)
     totalSkipped += result.skipped
     if (result.unparsed) unparsed++
     if (result.error) {
@@ -140,9 +149,9 @@ async function retestFiles(files, options) {
   }
 }
 
-async function retestOneFile(file, options) {
-  const { survivorIds, out } = options
-  const loaded = loadRetestMutations(file, options)
+async function retestOneFile(file, survivorIds, options) {
+  const { out } = options
+  const loaded = loadRetestMutations(file, survivorIds, options)
   if (loaded.done) return loaded.result
 
   const { matched, skipped, absPath } = loaded
@@ -159,26 +168,25 @@ async function retestOneFile(file, options) {
   }
 
   const result = await runResult(options.parallel, opts)
-  if (result.error)
-    return toErrorResult(skipped)
+  if (result.error) return { skipped, error: true }
   return toRetestResult(result, skipped)
 }
 
-function loadRetestMutations(file, { mutationConfig, survivorIds, out }) {
+function loadRetestMutations(file, survivorIds, { mutationConfig, out }) {
   const absPath = resolve(file)
   let source
   try {
     source = readFileSync(absPath, 'utf-8')
   } catch {
     out.error(`  Skipping ${file} — file not found\n`)
-    return { done: true, result: toEmptyResult(0) }
+    return { done: true, result: { skipped: survivorIds.size } }
   }
 
   const { mutations: allMutations, parseError } = generateMutationsOrWarn(
     out, source, mutationConfig, { sourceFile: absPath }
   )
   if (parseError)
-    return { done: true, result: { ...toEmptyResult(0), unparsed: true } }
+    return { done: true, result: { skipped: 0, unparsed: true } }
 
   const relPath = relative(process.cwd(), absPath)
   assignMutationIds(allMutations, relPath)
@@ -196,28 +204,10 @@ function loadRetestMutations(file, { mutationConfig, survivorIds, out }) {
     out.log(
       `  ${file}: no matching mutations — all survivors gone`
     )
-    return { done: true, result: toEmptyResult(skipped) }
+    return { done: true, result: { skipped } }
   }
 
   return { done: false, matched, skipped, absPath }
-}
-
-function toEmptyResult(skipped) {
-  return {
-    skipped, killed: 0, survived: 0,
-    timedOut: 0, error: false, fileResult: null
-  }
-}
-
-function toErrorResult(skipped) {
-  return {
-    skipped,
-    killed: 0,
-    survived: 0,
-    timedOut: 0,
-    error: true,
-    fileResult: null
-  }
 }
 
 function toRetestResult(result, skipped) {
@@ -227,10 +217,9 @@ function toRetestResult(result, skipped) {
     skipped,
     killed,
     survived,
-    timedOut: timedOut || 0,
-    inconclusive: inconclusive || 0,
-    errored: errored || 0,
-    error: false,
+    timedOut,
+    inconclusive,
+    errored,
     fileResult: {
       path: jsonData.path,
       mutants: jsonData.mutants
@@ -238,12 +227,12 @@ function toRetestResult(result, skipped) {
   }
 }
 
-async function runResult(parallel, options) {
+function runResult(parallel, options) {
   const workerCount = typeof parallel === 'number'
     ? parallel : undefined
   return parallel
-    ? await runParallel({ ...options, workerCount })
-    : await runSingle(options)
+    ? runParallel({ ...options, workerCount })
+    : runSingle(options)
 }
 
 function writeRetestReport(out, parsed, fileCount, result) {
