@@ -7,7 +7,7 @@
  * without touching the original source files (crash-safe).
  */
 
-import { cpSync, symlinkSync, rmSync, existsSync, mkdtempSync } from 'node:fs'
+import { cpSync, symlinkSync, rmSync, existsSync, mkdtempSync, realpathSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -32,7 +32,10 @@ export function createTempCopy(projectRoot) {
 }
 
 function makeRoot(projectRoot) {
-  const root = mkdtempSync(join(tmpdir(), 'mutagen-'))
+  // The native real path, which Jest and Vite match files by. It resolves
+  // the case and short names that realpathSync leaves, as well as the
+  // symlink that is the temp folder on macOS.
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'mutagen-')))
   copyProject(projectRoot, root)
   linkNodeModules(projectRoot, root)
   return root

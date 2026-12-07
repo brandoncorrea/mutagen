@@ -91,9 +91,8 @@ function isSameSpec(spec) {
 
 /**
  * Vitest keys modules by their real paths, and the source can be reached
- * through a symlink (mutagen's temp copy is, on macOS), so paths are
- * compared and invalidated by their real paths. A path that isn't on disk
- * has none.
+ * through a symlinked folder, so paths are compared and invalidated by
+ * their real paths. A path that isn't on disk has none.
  */
 export function realPathOf(path) {
   try {

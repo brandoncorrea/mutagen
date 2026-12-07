@@ -2,8 +2,8 @@
  * Tests for core/temp-copy.js — temp project copy for mutation isolation.
  */
 
-import { describe, it, expect, afterEach } from 'vitest'
-import { existsSync, readFileSync, writeFileSync, mkdirSync, lstatSync, realpathSync } from 'node:fs'
+import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, lstatSync, realpathSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,6 +23,61 @@ function makeTempProject() {
   writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/main')
   return root
 }
+
+describe('createTempCopy under a temp folder Jest would name differently', () => {
+  let saved
+  let base
+  let copy
+
+  // os.tmpdir() reads TMPDIR on POSIX (TEMP and TMP on Windows)
+  function useTempFolder(folder) {
+    process.env.TMPDIR = folder
+    copy = createTempCopy(makeTempProject())
+  }
+
+  beforeEach(() => {
+    saved = process.env.TMPDIR
+    base = mkdtempSync(join(realpathSync(tmpdir()), 'mutagen-folder-'))
+  })
+
+  afterEach(() => {
+    if (saved === undefined) delete process.env.TMPDIR
+    else process.env.TMPDIR = saved
+    rmSync(base, { recursive: true, force: true })
+  })
+
+  describe('a symlink', () => {
+    beforeEach(() => {
+      mkdirSync(join(base, 'real'))
+      symlinkSync(join(base, 'real'), join(base, 'link'))
+      useTempFolder(join(base, 'link'))
+    })
+
+    it('roots the copy at the real path', () => {
+      expect(copy.root).toBe(realpathSync.native(copy.root))
+    })
+
+    it('maps a real path inside the copy back to the project-relative path', () => {
+      const source = join('src', 'a.js')
+      expect(copy.unresolve(join(copy.root, source))).toBe(source)
+    })
+  })
+
+  describe('a folder named in another case than on disk', () => {
+    let otherCase
+
+    beforeEach(() => {
+      mkdirSync(join(base, 'real-folder'))
+      otherCase = join(base, 'REAL-FOLDER')
+    })
+
+    it('roots the copy at the path the file system reports', ({ skip }) => {
+      if (!existsSync(otherCase)) skip() // case-sensitive file system
+      useTempFolder(otherCase)
+      expect(copy.root).toBe(realpathSync.native(copy.root))
+    })
+  })
+})
 
 describe('createTempCopy', () => {
   const cleanups = []
