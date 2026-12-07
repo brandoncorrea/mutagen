@@ -510,10 +510,26 @@ describe('createPool', () => {
       expect(results.killed[0].name).toBe('second')
     })
 
-    it('is a no-op before runners are created', async () => {
-      const pool = createPool({ workerCount: 1, createRunner: vi.fn() })
+    it('makes no runner when switched before it has any', async () => {
+      const createRunner = vi.fn()
+      const pool = createPool({ workerCount: 1, createRunner })
+
       await pool.switchFile('/src/b.js')
       await pool.close()
+
+      expect(createRunner).not.toHaveBeenCalled()
+    })
+
+    it('makes the runners it has yet to make for the source last switched to', async () => {
+      const createRunner = vi.fn().mockResolvedValue(fakeRunner())
+      const pool = createPool({ workerCount: 2, createRunner })
+
+      await pool.switchFile('/src/a.js')
+      await pool.switchFile('/src/b.js')
+      await pool.run([fakeMutation()])
+      await pool.close()
+
+      expect(createRunner.mock.calls).toEqual([['/src/b.js'], ['/src/b.js']])
     })
   })
 })

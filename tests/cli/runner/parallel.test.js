@@ -566,11 +566,7 @@ describe('createBatchPool', () => {
   it('creates a pool with the specified workerCount', () => {
     createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
 
-    createBatchPool({
-      workerCount: 4,
-      sourceFile: resolve('src/a.js'),
-      createRunner: vi.fn()
-    })
+    createBatchPool({ workerCount: 4, createRunner: vi.fn() })
 
     expect(createPool).toHaveBeenCalledWith({
       workerCount: 4,
@@ -581,10 +577,7 @@ describe('createBatchPool', () => {
   it('defaults workerCount to 2', () => {
     createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
 
-    createBatchPool({
-      sourceFile: resolve('src/a.js'),
-      createRunner: vi.fn()
-    })
+    createBatchPool({ createRunner: vi.fn() })
 
     expect(createPool).toHaveBeenCalledWith({
       workerCount: 2,
@@ -598,16 +591,27 @@ describe('createBatchPool', () => {
 
     createBatchPool({
       workerCount: 1,
-      sourceFile: resolve('src/a.js'),
       createRunner: vi.fn().mockResolvedValue(mockRunner)
     })
 
     const factory = createPool.mock.calls[0][0].createRunner
-    const worker = await factory()
+    const worker = await factory(resolve('src/a.js'))
     expect(worker).toHaveProperty('run')
     expect(worker).toHaveProperty('close')
     expect(worker).toHaveProperty('applyMutation')
     expect(createTempCopy).toHaveBeenCalled()
+  })
+
+  it('factory makes each runner for the source the pool gives it', async () => {
+    createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
+    const createRunner = vi.fn().mockResolvedValue(fakePoolRunner([]))
+    createBatchPool({ workerCount: 1, createRunner })
+
+    const factory = createPool.mock.calls[0][0].createRunner
+    await factory(resolve('src/b.js'))
+
+    expect(createRunner).toHaveBeenCalledWith(
+      '/tmp/mutagen-worker-0/src/b.js', { root: '/tmp/mutagen-worker-0' })
   })
 })
 
@@ -615,8 +619,8 @@ describe('createBatchPool', () => {
 async function workerOver(createRunner) {
   mockFs({ [resolve('src/a.js')]: sourceCode, [resolve('src/b.js')]: sourceCode })
   createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
-  createBatchPool({ workerCount: 1, sourceFile: resolve('src/a.js'), createRunner })
-  return createPool.mock.calls[0][0].createRunner()
+  createBatchPool({ workerCount: 1, createRunner })
+  return createPool.mock.calls[0][0].createRunner(resolve('src/a.js'))
 }
 
 /** A runner whose close() takes a moment, and that says when it has closed. */

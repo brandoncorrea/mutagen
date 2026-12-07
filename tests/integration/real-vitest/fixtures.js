@@ -202,3 +202,40 @@ it('doubles', () => expect(double(2)).toBe(4))
     }
   }
 }
+
+/**
+ * A project to run mutagen on with --all, whose first source,
+ * src/greeting.js, has no mutant. Its config gives the next source,
+ * src/math.js, two mutants: one that tests/math.test.js catches (+ → -)
+ * and one that no test does (> → >=).
+ */
+export function projectWhoseFirstSourceHasNoMutant() {
+  return {
+    sourceFile: 'src/math.js',
+    files: {
+      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+
+const NAMES = ['+ → -', '> → >=']
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
+  include: ['src/**/*.js'],
+  createRunner: createVitestRunner
+}
+`,
+      'vitest.config.js': DEFAULT_CONFIG,
+      'src/greeting.js': 'export const greet = name => `hello ${name}`\n',
+      'tests/greeting.test.js': testFile('greeting', `import { greet } from '../src/greeting.js'
+
+it('greets', () => expect(greet('you')).toBe('hello you'))
+`),
+      'src/math.js': `${ORIGINAL_MATH}export const isPositive = n => n > 0
+`,
+      'tests/math.test.js': testFile('math', `import { add, isPositive } from '../src/math.js'
+
+it('adds', () => expect(add(2, 3)).toBe(5))
+it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
+`)
+    }
+  }
+}

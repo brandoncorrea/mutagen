@@ -80,6 +80,7 @@ tests/
     vitest-real-timeout.test.js
     vitest-workers-real.test.js ← the worker tracker on real processes
     mutagen-timeout.test.js     ← mutagen's command line on a looping mutant
+    mutagen-batch.test.js       ← --all --parallel when the first source has no mutant
     real-vitest/                ← fixture projects and the runner process
 ```
 
@@ -211,9 +212,9 @@ directory, set up the way a user's is: mutagen in `node_modules` (a copy of
 `src/`) and `node_modules/vitest` linked to mutagen's own Vitest, as are
 mutagen's own dependencies. The runner then runs in a child process, as it does
 in a user's project, and the test talks to it over IPC. `mutagen-timeout.test.js`
-runs mutagen's command line in such a project instead. They take a few
-seconds each, so they run apart from the unit tests (`npm run
-test:integration`).
+and `mutagen-batch.test.js` run mutagen's command line in such a project
+instead. They take a few seconds each, so they run apart from the unit tests
+(`npm run test:integration`).
 
 | Export | Purpose |
 |--------|---------|
@@ -223,6 +224,7 @@ test:integration`).
 | `startRunnerProcess(project, options)` | Starts the runner; `preflight`, `run({ timeout })`, `switchFile(sourceFile)`, `abort()`, `closesWithin(ms)`, `exitsOnItsOwnWithin(ms)`. Options go over IPC as JSON, so `relatedTests` is given as the list of test files its hook returns |
 | `RUNNER_MODES` | The runner's warm and cold modes, for `describe.each` |
 | `projectWithALoopingMutant({ warm })` | A project whose `src/count.js` has a mutant that loops forever, then one the tests kill and one they don't, with a mutagen config that makes only those; its Vitest runner is warm unless `warm` is false |
+| `projectWhoseFirstSourceHasNoMutant()` | A project whose first source, `src/greeting.js`, has no mutant, and whose next, `src/math.js`, has one its tests kill and one they don't, with a mutagen config that makes only those |
 | `runMutagen(project, args)` | Runs mutagen's command line in the project, in a process group the project owns; resolves to `{ exitCode, stdout, stderr, leftRunning }` |
 | `looping-process.js` | A script stuck in a loop, for the worker tracker's test |
 | `ON_WINDOWS` | For `describe.skipIf`: the harness doesn't run on Windows |

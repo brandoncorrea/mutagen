@@ -82,6 +82,11 @@ Other changes:
 - `close()` has 5 seconds in single-file mode too, as it had with
   `--parallel`, so a runner that never finishes closing no longer keeps
   mutagen from ending
+- With `--all --parallel`, when the first source ran no mutant (its tests
+  failed on the original, or it had none), the next source to run mutants
+  had them written over the first source in the temp copy and judged by
+  the first source's tests, which could kill them falsely. Each source's
+  mutants are now written to it and judged by its own tests
 - Fixed some documentation and examples
 - Upgraded `picomatch` to 4.0.7
 - Mutagen's own tests now run on Vitest 5

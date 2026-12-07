@@ -87,10 +87,13 @@ export function _resetCleanupState() {
  * The queue is safe to share because JS is single-threaded —
  * workers only yield at await, never during queue.pop().
  *
+ * Runners are made on the first run with mutations, for the source last
+ * given to switchFile; switchFile moves the runners already made.
+ *
  * @param {Object} options
  * @param {number} options.workerCount - number of concurrent workers
- * @param {Function} options.createRunner - async () => runner
- * @returns {{ run: Function, close: Function }}
+ * @param {Function} options.createRunner - async (sourceFile) => runner
+ * @returns {{ run: Function, switchFile: Function, close: Function }}
  */
 export function createPool(poolOptions) {
   const pool = { runners: [] }
@@ -101,6 +104,7 @@ export function createPool(poolOptions) {
       return await runPool(pool, mutations, poolOptions, options)
     },
     async switchFile(sourceFile) {
+      pool.sourceFile = sourceFile
       await Promise.all(pool.runners.map(runner => runner.switchFile(sourceFile)))
     },
     async close() {
@@ -129,7 +133,8 @@ async function closePool(pool) {
 
 async function ensureRunners(pool, { createRunner, workerCount }) {
   if (pool.runners.length) return
-  const runners = Array.from({ length: workerCount }, createRunner)
+  const runners = Array.from(
+    { length: workerCount }, () => createRunner(pool.sourceFile))
   const created = await Promise.all(runners)
   pool.runners.push(...created)
 }

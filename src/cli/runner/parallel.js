@@ -22,11 +22,11 @@ import { STATUS } from '../../core/mutation-status.js'
 import { DEFAULT_WORKER_COUNT } from '../shared.js'
 
 export function createBatchPool({
-  workerCount = DEFAULT_WORKER_COUNT, sourceFile, createRunner
+  workerCount = DEFAULT_WORKER_COUNT, createRunner
 }) {
   return createPool({
     workerCount,
-    createRunner: async () =>
+    createRunner: async sourceFile =>
       await createRunnerWithOptions({ sourceFile, createRunner })
   })
 }

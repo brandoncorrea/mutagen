@@ -63,13 +63,7 @@ async function accumulateResults(filesToRun, options) {
 
   const reporter = createBatchReporter(filesToRun, progress, out)
   const workerCount = parallelWorkerCount(parallel)
-  const pool = parallel
-    ? createBatchPool({
-        workerCount,
-        sourceFile: resolve(filesToRun[0]),
-        createRunner
-      })
-    : null
+  const pool = parallel ? createBatchPool({ workerCount, createRunner }) : null
 
   const accumulator = { totals, fileResults }
 

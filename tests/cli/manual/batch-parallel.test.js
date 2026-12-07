@@ -1,0 +1,95 @@
+/**
+ * --all --parallel with the real pool: which source the pool's runners are
+ * made for, and where they write their mutants. Separate from
+ * parallel-dispatch.test.js, which mocks the pool.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { resolve } from 'node:path'
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    readFileSync: vi.fn(),
+    writeFileSync: vi.fn(),
+    mkdirSync: vi.fn(),
+    existsSync: vi.fn()
+  }
+})
+
+vi.mock('../../../src/core/temp-copy.js')
+
+import { createTempCopy } from '../../../src/core/temp-copy.js'
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, fakeWorktree, createTestRunner } from '../helpers.js'
+
+function mockFs(files) { _mockFs(readFileSync, files) }
+
+const FIRST = resolve('src/a.js')
+const NEXT = resolve('src/b.js')
+const TEMP_ROOT = '/tmp/mutagen-test'
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  existsSync.mockReturnValue(false)
+  createTempCopy.mockReturnValue(fakeWorktree(TEMP_ROOT))
+})
+
+const FIRST_SOURCES_RUNNING_NO_MUTANT = [
+  {
+    why: 'fails its tests on the original',
+    source: sourceCode,
+    preflight: { passed: false }
+  },
+  { why: 'has no mutant', source: 'const a = 1', preflight: { passed: true } }
+]
+
+describe.each(FIRST_SOURCES_RUNNING_NO_MUTANT)('--all --parallel, when the first source $why', ({ source, preflight }) => {
+  let createRunner
+
+  beforeEach(async () => {
+    mockFs({ [FIRST]: source, [NEXT]: 'if (x === y) {}' })
+    createRunner = vi.fn(async sourceFile =>
+      fakeRunner(sourceFile === FIRST ? [preflight] : []))
+    const manual = createTestRunner({
+      mutators: testMutators, sources: ['src/a.js', 'src/b.js'], createRunner
+    })
+
+    await manual.run(['--all', '--parallel', '1'])
+  })
+
+  it('writes the next source\'s mutant to that source in the temp copy', () => {
+    expect(writeFileSync).toHaveBeenCalledWith(
+      `${TEMP_ROOT}/src/b.js`, 'if (x !== y) {}')
+  })
+
+  it('runs it on a runner made for that source', () => {
+    expect(createRunner).toHaveBeenCalledWith(
+      `${TEMP_ROOT}/src/b.js`, { root: TEMP_ROOT })
+  })
+})
+
+describe('--all --parallel, when a source after the first fails its tests on the original', () => {
+  beforeEach(async () => {
+    mockFs({
+      [FIRST]: sourceCode,
+      [NEXT]: sourceCode,
+      [resolve('src/c.js')]: 'if (x === y) {}'
+    })
+    const createRunner = vi.fn(async sourceFile =>
+      fakeRunner(sourceFile === NEXT ? [{ passed: false }] : []))
+    const manual = createTestRunner({
+      mutators: testMutators,
+      sources: ['src/a.js', 'src/b.js', 'src/c.js'],
+      createRunner
+    })
+
+    await manual.run(['--all', '--parallel', '1'])
+  })
+
+  it('writes the next source\'s mutant to that source in the temp copy', () => {
+    expect(writeFileSync).toHaveBeenCalledWith(
+      `${TEMP_ROOT}/src/c.js`, 'if (x !== y) {}')
+  })
+})
