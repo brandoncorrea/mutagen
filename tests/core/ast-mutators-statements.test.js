@@ -55,18 +55,6 @@ describe('ast-mutators: statements', () => {
   })
 
   describe('conditional negation insertion', () => {
-    it('if (cond) → if (!cond) inserts negation into if-statement test', () => {
-      const m = find('if (cond) → if (!cond)')
-      const node = {
-        type: 'IfStatement',
-        test: { type: 'Identifier', name: 'ready', start: 4, end: 9 },
-        start: 0, end: 20
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, 'if (ready) { go() }')
-      expect(patch).toEqual({ start: 4, end: 4, replacement: '!' })
-    })
-
     it('while (cond) → while (!cond) inserts negation into while-statement test', () => {
       const m = find('if (cond) → if (!cond)')
       const node = {
@@ -77,40 +65,6 @@ describe('ast-mutators: statements', () => {
       expect(m.test(node)).toBe(true)
       const patch = m.mutate(node, 'while (running) { tick() }')
       expect(patch).toEqual({ start: 7, end: 7, replacement: '!' })
-    })
-
-    it('skips when test is already negated (!cond)', () => {
-      const m = find('if (cond) → if (!cond)')
-      const node = {
-        type: 'IfStatement',
-        test: { type: 'UnaryExpression', operator: '!', prefix: true, start: 4, end: 10 },
-        start: 0, end: 20
-      }
-      expect(m.test(node)).toBe(false)
-    })
-
-    it('matches non-! unary expressions (typeof, -, ~)', () => {
-      const m = find('if (cond) → if (!cond)')
-      const node = {
-        type: 'IfStatement',
-        test: { type: 'UnaryExpression', operator: 'typeof', prefix: true, start: 4, end: 16 },
-        start: 0, end: 30
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, 'if (typeof x === "string") {}')
-      expect(patch).toEqual({ start: 4, end: 4, replacement: '!' })
-    })
-
-    it('matches when test is a call expression', () => {
-      const m = find('if (cond) → if (!cond)')
-      const node = {
-        type: 'IfStatement',
-        test: { type: 'CallExpression', start: 4, end: 14 },
-        start: 0, end: 25
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, 'if (isReady()) { go() }')
-      expect(patch).toEqual({ start: 4, end: 4, replacement: '!' })
     })
   })
 

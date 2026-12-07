@@ -26,19 +26,43 @@ export const conditionalExpressions = [
   }
 ]
 
+/**
+ * Node types that bind at least as tightly as a prefix `!` (prefix
+ * operators nest, so `!typeof x` is `!(typeof x)`), so `!` goes straight in
+ * front of them. Any other condition (a binary, logical, conditional,
+ * assignment or sequence expression, a cast, an arrow function, a yield)
+ * is wrapped, as `!(...)`: without the parentheses `!a < b` is `(!a) < b`.
+ */
+const SINGLE_OPERAND_TYPES = new Set([
+  'Identifier', 'MemberExpression', 'OptionalMemberExpression',
+  'CallExpression', 'OptionalCallExpression', 'NewExpression',
+  'ThisExpression', 'BooleanLiteral', 'NumericLiteral', 'StringLiteral',
+  'NullLiteral', 'BigIntLiteral', 'RegExpLiteral', 'TemplateLiteral',
+  'UnaryExpression', 'UpdateExpression', 'AwaitExpression'
+])
+
+/**
+ * Operators of a condition that this mutator leaves alone: `!` (the
+ * condition is already `!cond`), and `instanceof` and `in`, which
+ * `x instanceof Y → !(x instanceof Y)` and `'k' in obj → !('k' in obj)`
+ * negate: both would make the same mutant under another name. No other
+ * node type has one of these as its `operator`.
+ */
+const LEFT_ALONE_OPERATORS = new Set(['!', 'instanceof', 'in'])
+
 export const conditionalNegation = [
   {
     name: 'if (cond) → if (!cond)',
     types: ['IfStatement', 'WhileStatement'],
-    test: ({ test }) =>
-      test.type !== 'UnaryExpression'
-      || test.operator !== '!'
-      || !test.prefix,
-    mutate: ({ test }) => ({
-      start: test.start,
-      end: test.start,
-      replacement: '!'
-    })
+    test: ({ test }) => !LEFT_ALONE_OPERATORS.has(test.operator),
+    mutate: ({ test }, source) =>
+      SINGLE_OPERAND_TYPES.has(test.type)
+        ? { start: test.start, end: test.start, replacement: '!' }
+        : {
+          start: test.start,
+          end: test.end,
+          replacement: `!(${source.slice(test.start, test.end)})`
+        }
   }
 ]
 

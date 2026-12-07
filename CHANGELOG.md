@@ -198,6 +198,23 @@ Other changes:
 - The Vitest runner is now tested against a real Vitest 5, not only against
   mocks, in integration tests apart from the unit tests
   (`npm run test:integration`)
+- The `if (cond) → if (!cond)` mutator, which covers `if` and `while`, now
+  negates the whole condition. It put `!` in front of the condition's first
+  operand only, so `if (a < b)` became `if (!a < b)`, which is `(!a) < b`:
+  a different mutant from the one its name gives, which tests that catch the
+  real negation could miss. A condition that is more than a single operand
+  (a comparison, `&&`, `||`, `??`, a ternary, an assignment, a sequence, an
+  arithmetic or bitwise expression) is now wrapped, and the mutant reads
+  `if (!(a < b))`. A single operand (a name, a member access, a call, a
+  literal, a template, a `typeof` or other prefix operator, an `await`,
+  `new`, `++`) still gets a plain `!`. The mutant's name and id are
+  unchanged, but its text is not, and a run can report different survivors
+  from before: more of them where the old mutant was not valid JavaScript
+  (an assignment, an arrow function or a `yield` as the condition), which
+  was killed whatever the tests said. A condition that is an `instanceof`
+  or an `in` gets only that operator's own negation, `!(x instanceof Y)`,
+  as before, and not a second one under this name: the old mutant under
+  this name (for `#x in obj`, one that didn't parse) is gone
 
 # 0.1.0
 - Initial Release
