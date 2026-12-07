@@ -36,6 +36,10 @@ describe('scoreExitCode', () => {
     expect(scoreExitCode({ killed: 9, survived: 0, timedOut: 0, errored: 1 }, 0)).toBe(1)
   })
 
+  it('fails a run with a file it could not parse, whatever its score', () => {
+    expect(scoreExitCode({ killed: 9, survived: 0, timedOut: 0, unparsed: 1 }, 0)).toBe(1)
+  })
+
   it('lets the score alone decide a run with inconclusive mutants', () => {
     // 9 killed of 10 → 90% ≥ 80%
     expect(scoreExitCode({ killed: 9, survived: 0, timedOut: 0, inconclusive: 1 }, 80)).toBe(0)

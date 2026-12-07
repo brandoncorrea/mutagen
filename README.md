@@ -27,7 +27,8 @@ Breaking changes:
   exercise. And Babel 8 rejects JSX that the JSX spec forbids (`>` or `}`
   in JSX text, a sequence expression directly inside a JSX attribute), so a
   file with it gets no mutants, as any file mutagen can't parse. Mutagen
-  now says so: it warns, on stderr, which file it couldn't parse and why.
+  now says so: it warns, on stderr, which file it couldn't parse and why,
+  and the run exits 1, as the file is not tested.
 - Each source is read by its file extension, as TypeScript reads it: `.ts`,
   `.mts` and `.cts` as TypeScript, `.tsx` as TypeScript with JSX, and
   `.js`, `.mjs`, `.cjs` and `.jsx` as JavaScript with JSX. 0.1 read every
@@ -129,12 +130,17 @@ npx mutagen --all --survivors-only
 | Code | Meaning |
 |------|---------|
 | 0 | All mutations killed |
-| 1 | Surviving, inconclusive or errored mutations, or errors |
+| 1 | Surviving, inconclusive or errored mutations, a source file mutagen couldn't parse, or errors |
 
 With `--min-score N`, the score decides instead: mutagen exits 1 when it
 is below N%. Survived and inconclusive mutants count only through the
 score, which they lower. An errored mutant still makes mutagen exit 1,
 whatever the score: its run broke down and showed nothing of the tests.
+So does a source file mutagen couldn't parse: it has no mutants, so it is
+not tested.
+
+A dry run (`--dry-run`) tests nothing, so it exits 0, though it warns of
+each file it couldn't parse.
 
 ### Mutant statuses
 
@@ -261,7 +267,7 @@ skipNodes: [{ type: 'CallExpression', callee: { object: { name: 'console' } } }]
 --changed                       Only mutate files changed in git (--all and --incremental)
 --progress                      Show compact per-file dot notation progress on stderr
                                 (. killed  ! survived  T timeout  ? inconclusive  E error)
---min-score N                   Exit 1 if mutation score is below N%, or a mutant errored
+--min-score N                   Exit 1 if mutation score is below N%, a mutant errored or a file couldn't be parsed
 --retest <report.json>          Re-run only previously-surviving mutations
 --diff <before> <after>         Compare two JSON report files
 --version, -v                   Print version number
@@ -515,7 +521,9 @@ A survivor it can't find there, because its line moved or its code was
 deleted (the whole file, say), is not retested: the summary counts it as
 skipped, as it could not be retested because the code changed. A file
 mutagen can't parse is not tested, and the summary says so; its survivors
-are not counted as skipped.
+are not counted as skipped, and the retest exits 1. A file the report
+itself says mutagen couldn't parse has no survivors, so a retest leaves it
+out: run it in full once it parses.
 
 ## Diff mode
 

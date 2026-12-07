@@ -15,7 +15,7 @@ import { runIncremental } from './incremental.js'
 import { runRetest } from './retest.js'
 import { formatQuietSummary } from './report.js'
 import { formatProgressSummary, createProgressReporter } from './progress.js'
-import { parallelWorkerCount, isString } from './shared.js'
+import { parallelWorkerCount, isString, totalsExitCode } from './shared.js'
 
 export async function run(runContext, argv) {
   const parsed = parseArgs(argv)
@@ -165,7 +165,7 @@ async function runIncrementalMode(runContext, jsonOutput, timeout) {
     incrementalConfig, jsonOutput, timeout, runContext.out
   )
   return {
-    exitCode: batchExitCode(result),
+    exitCode: totalsExitCode(result),
     stats: {
       killed: result.totalKilled,
       survived: result.totalSurvived,
@@ -181,7 +181,7 @@ async function runIncrementalMode(runContext, jsonOutput, timeout) {
 async function runBatchMode(runContext, jsonOutput, timeout) {
   const result = await runBatch(runContext, jsonOutput, timeout)
   return {
-    exitCode: batchExitCode(result),
+    exitCode: totalsExitCode(result),
     stats: {
       killed: result.totalKilled,
       survived: result.totalSurvived,
@@ -192,16 +192,6 @@ async function runBatchMode(runContext, jsonOutput, timeout) {
       fileCount: Object.keys(result.fileResults).length
     }
   }
-}
-
-/**
- * 1 when a file could not be run, or a mutant was not shown killed: it
- * survived, was inconclusive or errored.
- */
-function batchExitCode(result) {
-  const { totalSurvived, totalInconclusive, totalErrored, failures } = result
-  return totalSurvived || totalInconclusive || totalErrored || failures
-    ? 1 : 0
 }
 
 async function runSingleMode(runContext, parsed, timeout) {
@@ -224,16 +214,18 @@ async function runSingleMode(runContext, parsed, timeout) {
   }
   const result = await getSingleRunResult(runContext, runOptions)
   const { error, survived, killed, timedOut, inconclusive, errored } = result
+  const unparsed = result.jsonData?.parseError ? 1 : 0
   if (progress) progress.endFile()
   return {
-    exitCode: error || survived || inconclusive || errored ? 1 : 0,
+    exitCode:
+      error || survived || inconclusive || errored || unparsed ? 1 : 0,
     stats: {
       killed: killed || 0,
       survived: survived || 0,
       timedOut: timedOut || 0,
       inconclusive,
       errored,
-      unparsed: result.jsonData?.parseError ? 1 : 0,
+      unparsed,
       fileCount: 1
     }
   }
@@ -258,14 +250,16 @@ function getSingleRunResult(runContext, runOptions) {
 
 /**
  * The exit code under --min-score: 1 when a mutant errored, as a run that
- * broke down shows nothing of the tests, and else 1 when the score is
+ * broke down shows nothing of the tests, or when a file could not be
+ * parsed, as it has no mutants and is not tested. Else 1 when the score is
  * below minScore. Survived and inconclusive mutants lower the score.
  * Inconclusive and errored counts may be missing, as in a run whose tests
  * failed before any mutant: like the summaries, it reads them as none.
  */
 export function scoreExitCode(stats, minScore) {
-  const { killed, survived, timedOut, inconclusive = 0, errored } = stats
-  if (errored) return 1
+  const { errored, unparsed } = stats
+  if (errored || unparsed) return 1
+  const { killed, survived, timedOut, inconclusive = 0 } = stats
   const effectiveKilled = killed + timedOut
   const total = effectiveKilled + survived + inconclusive
   const score = calculateScore(effectiveKilled, total)

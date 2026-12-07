@@ -19,9 +19,13 @@ Breaking changes:
   `--incremental` runs it again every time, so the warning is not given
   once only. The run's summary says how many files were not parsed and
   are not tested, and no longer says "ALL mutations killed" of a file with
-  none. The exit code is unchanged: whether a file that can't be parsed
-  should fail a run is a separate decision. `generateMutations` takes an
-  `onParseError` option, called with the parser's error
+  none. A run in which a file can't be parsed exits 1, as one with an
+  inconclusive mutant does: a single run, `--all`, `--incremental` and a
+  retest of a file that no longer parses, and with `--min-score` whatever
+  the score. A dry run, which tests nothing, still exits 0, and a retest
+  leaves out a file its report says was not parsed, as it has no
+  survivors. `generateMutations` takes an `onParseError` option, called
+  with the parser's error
 - Each source is read by its file extension, as TypeScript reads it: `.ts`,
   `.mts` and `.cts` as TypeScript, `.tsx` as TypeScript with JSX, `.js`,
   `.mjs`, `.cjs` and `.jsx` as JavaScript with JSX. 0.1 read every file as

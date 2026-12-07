@@ -42,8 +42,8 @@ async function runOverUnparsedSource(argv, { files = {} } = {}) {
     createRunner: vi.fn().mockResolvedValue(fakeRunner([{ passed: true }])),
     out: { log: msg => logs.push(msg), error: msg => errors.push(msg) }
   })
-  const exitCode = await manual.run(argv)
-  return { exitCode, logs: logs.join('\n'), errors: errors.join('') }
+  await manual.run(argv)
+  return { logs: logs.join('\n'), errors: errors.join('') }
 }
 
 describe('the closing line of a run over a source that does not parse', () => {
@@ -121,12 +121,6 @@ describe('--retest over a source that no longer parses', () => {
       'Score: 100% (0/0) | 0 survivors | 1 not parsed (not tested)'
       + ' | 1 files → reports/retest.json\n'
     )
-  })
-
-  it('leaves the exit code as it was', async () => {
-    const { exitCode } = await retest()
-
-    expect(exitCode).toBe(0)
   })
 })
 

@@ -62,9 +62,19 @@ describe('parseArgs', () => {
       expect(result.help).toMatch(/1 .*inconclusive or errored mutants/)
     })
 
-    it('says that with --min-score the score decides, but an errored mutant still fails a run', () => {
+    it('says a file it could not parse fails a run', () => {
       const result = parseArgs(['--help'])
-      expect(result.help).toMatch(/with\s+--min-score, a score below it or an errored mutant/)
+      expect(result.help).toMatch(/1 .*errored mutants, a file that could not\s+be parsed/)
+    })
+
+    it('says that with --min-score the score decides, but an errored mutant or a file not parsed still fails a run', () => {
+      const result = parseArgs(['--help'])
+      expect(result.help).toMatch(/with --min-score, a score below it, an\s+errored mutant or a file that could not be parsed/)
+    })
+
+    it('says --min-score fails a run with a file it could not parse', () => {
+      const result = parseArgs(['--help'])
+      expect(result.help).toMatch(/--min-score N\s+Exit 1 if mutation score is below N percent, a\s+mutant errored or a file could not be parsed/)
     })
   })
 

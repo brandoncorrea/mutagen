@@ -11,7 +11,7 @@ import { tryLoadJson, writeStructuredReportFile } from '../core/report-data.js'
 import { runSingle, runParallel } from './runner/index.js'
 import { generateMutationsOrWarn } from './runner/shared.js'
 import { printScoreLine } from './report.js'
-import { isString, HEADER_SEPARATOR } from './shared.js'
+import { isString, totalsExitCode, HEADER_SEPARATOR } from './shared.js'
 
 /**
  * Extract retest targets from a structured report: each file with
@@ -81,10 +81,9 @@ export async function runRetest(runContext, parsed) {
   writeRetestReport(out, parsed, fileCount, result)
   printRetestSummary(out, result)
 
-  const { totalSurvived, totalInconclusive, totalErrored, failures } = result
+  const { totalSurvived, totalInconclusive, totalErrored } = result
   return {
-    exitCode:
-      totalSurvived || totalInconclusive || totalErrored || failures ? 1 : 0,
+    exitCode: totalsExitCode(result),
     stats: {
       killed: result.totalKilled,
       survived: totalSurvived,

@@ -32,14 +32,15 @@ Options:
   --progress         Show compact per-file dot notation progress on stderr
   --survivors-only   Only display surviving mutations in output; the JSON
                      report keeps inconclusive and errored ones too
-  --min-score N      Exit 1 if mutation score is below N percent, or a
-                     mutant errored
+  --min-score N      Exit 1 if mutation score is below N percent, a
+                     mutant errored or a file could not be parsed
   --changed          Only test files changed in git (--all and --incremental)
 
 Exit codes:
   0    All mutants were killed (or dry-run/diff succeeded)
-  1    Surviving, inconclusive or errored mutants, or errors; with
-       --min-score, a score below it or an errored mutant`
+  1    Surviving, inconclusive or errored mutants, a file that could not
+       be parsed, or errors; with --min-score, a score below it, an
+       errored mutant or a file that could not be parsed`
 
 const diffMessage =
   'Usage: npx mutagen --diff <before.json> <after.json> [--json]'
