@@ -233,7 +233,7 @@ describe('createVitestRunner, given relatedTests', () => {
     expect(runsAsked(mock)).toEqual([[specB]])
   })
 
-  it('runs no test for a source the hook says none reaches: its mutant survives, untested', async () => {
+  it('runs no test for a source the hook says none reaches: no test ran, so no verdict', async () => {
     const mock = mockVitestWith([specA, specB])
     const runner = await createVitestRunner('/app/src/z.js', {
       root: ROOT, relatedTests: () => []
@@ -243,7 +243,13 @@ describe('createVitestRunner, given relatedTests', () => {
     const result = await runner.run()
 
     expect(mock.runTestSpecifications).not.toHaveBeenCalled()
-    expect(result).toMatchObject({ passed: true, killedBy: [], coveredBy: [] })
+    expect(result).toMatchObject({
+      passed: false,
+      inconclusive: true,
+      killedBy: [],
+      coveredBy: [],
+      errors: [expect.stringContaining('ran no test')]
+    })
   })
 
   it.each([undefined, 'test/a.test.js'])('names the source when the hook answers %j, not a list', async answer => {

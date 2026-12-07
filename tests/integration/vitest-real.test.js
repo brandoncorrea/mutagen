@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createFixtureProject, ON_WINDOWS } from './real-vitest/fixture-project.js'
-import { MATH_MUTANTS, TOTAL_STARTING_AT_ONE, mathProject, mathProjectBailingOnFirstFailure, mathProjectCallingAndNotWaiting, mathProjectNotWatchingSources, mathProjectWithIndirectTests, mathProjectWithTwoMathTests } from './real-vitest/fixtures.js'
+import { MATH_MUTANTS, TOTAL_STARTING_AT_ONE, mathProject, mathProjectBailingOnFirstFailure, mathProjectCallingAndNotWaiting, mathProjectNotWatchingSources, mathProjectWithIndirectTests, mathProjectWithOnly, mathProjectWithTwoMathTests } from './real-vitest/fixtures.js'
 import { REAL_VITEST_TIMEOUT, RUNNER_MODES, startRunnerProcess } from './real-vitest/runner-process.js'
 
 const CLOSE_LIMIT_MS = 10_000
@@ -131,6 +131,31 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest', () => {
 
       expect(await runner.closesWithin(CLOSE_LIMIT_MS)).toBe(true)
       expect(await runner.exitsOnItsOwnWithin(EXIT_LIMIT_MS)).toBe(true)
+    })
+  })
+})
+
+describe.skipIf(ON_WINDOWS).each(['skip', 'todo'])('createVitestRunner on real Vitest, with a test file whose tests are only %s', mark => {
+  let project
+
+  beforeEach(async () => {
+    project = await createFixtureProject(mathProjectWithOnly(mark))
+  })
+
+  afterEach(() => project?.remove())
+
+  it.each(RUNNER_MODES)('reads a run as inconclusive in $mode mode: no test ran', async ({ options }) => {
+    const runner = await startRunnerProcess(project, options)
+    project.writeSource(MATH_MUTANTS.swappingOperands)
+
+    const result = await runner.run()
+
+    expect(result).toMatchObject({
+      passed: false,
+      inconclusive: true,
+      killedBy: [],
+      coveredBy: [],
+      errors: [expect.stringContaining('ran no test')]
     })
   })
 })

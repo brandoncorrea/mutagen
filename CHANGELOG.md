@@ -41,6 +41,10 @@ Breaking changes:
   first failure with one cancel, not Vitest's `bail`, which could leave a
   kill credited to no test file. Cold mode works the same way, a fresh
   Vitest per run. Neither mode collects coverage
+- The Vitest runner reads a run in which no test ran as inconclusive, with
+  an error saying so, not as a survivor: it had no test file to run, or its
+  test files held only skipped or todo tests. A direct or indirect tier
+  that ran none leaves the verdict to the other
 - The Vitest runner finds a source's tests with Vitest's own related lookup
   (as `--related` does); under Vitest 5 it had run every test file. The
   `testFile` filter now holds for every run, not only the preflight

@@ -158,6 +158,51 @@ describe('judgeRun', () => {
     expect(verdict).toMatchObject({ passed: true, inconclusive: false })
   })
 
+  it('reads a run in which every requested test file was skipped as inconclusive: no test ran', () => {
+    const verdict = judgeRun(
+      [spec('a.test.js'), spec('b.test.js')],
+      [testModule('a.test.js', 'skipped'), testModule('b.test.js', 'skipped')]
+    )
+
+    expect(verdict).toMatchObject({
+      passed: false,
+      inconclusive: true,
+      killedBy: [],
+      coveredBy: [],
+      unfinished: [],
+      errors: ['Vitest ran no test: each test file it asked for held only skipped or todo tests']
+    })
+  })
+
+  it('reads a run that asked for no test file as inconclusive: no test ran', () => {
+    const verdict = judgeRun([], [])
+
+    expect(verdict).toMatchObject({
+      passed: false,
+      inconclusive: true,
+      ranNoTest: true,
+      killedBy: [],
+      coveredBy: [],
+      unfinished: [],
+      errors: ['Vitest ran no test: it was asked for no test file']
+    })
+  })
+
+  it('does not say no test ran of a run that went wrong some other way', () => {
+    const verdict = judgeRun(
+      [spec('a.test.js')],
+      [],
+      [{ name: 'Error', message: 'boom' }]
+    )
+
+    expect(verdict).toMatchObject({
+      inconclusive: true,
+      ranNoTest: false,
+      unfinished: ['a.test.js'],
+      errors: ['Error: boom']
+    })
+  })
+
   it('leaves a skipped test file out of coveredBy: it tested nothing', () => {
     const verdict = judgeRun(
       [spec('a.test.js'), spec('b.test.js')],

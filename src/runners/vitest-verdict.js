@@ -6,9 +6,11 @@ import { describeError, failuresIn } from './vitest-failures.js'
  * run never reached would still carry an earlier run's result there.
  *
  * A run with a failure is killed. A run in which every module ended,
- * passed or skipped, with no unhandled error, passed. Anything else is
- * inconclusive: it shows neither that the tests catch the mutant nor that
- * they miss it.
+ * passed or skipped, with no unhandled error, and a test ran, passed.
+ * Anything else is inconclusive: it shows neither that the tests catch the
+ * mutant nor that they miss it. A run in which no test ran, whether it
+ * asked for no test file or each one held only skipped or todo tests, says
+ * so in its errors and in ranNoTest.
  *
  *   requested       - the test specifications the run asked for
  *   ended           - the test modules that ended in this run
@@ -21,18 +23,28 @@ export function judgeRun(requested, ended, unhandledErrors = []) {
     .filter((spec, index) => !hasFinished(modules[index]))
     .map(spec => spec.moduleId)
   const errors = unhandledErrors.map(describeError)
+  const coveredBy = modules.filter(hasRunTests)
+    .map(testModule => testModule.moduleId)
   const isKilled = failed.length > 0
-  const passed = !isKilled && !unfinished.length && !errors.length
+  const isComplete = !isKilled && !unfinished.length && !errors.length
+  const ranNoTest = isComplete && !coveredBy.length
+  const passed = isComplete && !ranNoTest
   return {
     passed,
     inconclusive: !isKilled && !passed,
+    ranNoTest,
     killedBy: failed.map(testModule => testModule.moduleId),
-    coveredBy: modules.filter(hasRunTests)
-      .map(testModule => testModule.moduleId),
+    coveredBy,
     failures: failed.flatMap(failuresIn),
     unfinished,
-    errors
+    errors: ranNoTest ? [noTestRanOf(requested)] : errors
   }
+}
+
+function noTestRanOf(requested) {
+  return requested.length
+    ? 'Vitest ran no test: each test file it asked for held only skipped or todo tests'
+    : 'Vitest ran no test: it was asked for no test file'
 }
 
 function endedModuleOf(spec, ended) {

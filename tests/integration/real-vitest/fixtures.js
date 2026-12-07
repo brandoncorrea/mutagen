@@ -62,6 +62,24 @@ export function mathProjectNotWatchingSources() {
   }
 }
 
+/**
+ * mathProject, with its one test file importing the source but holding
+ * only tests that don't run: it marks them skipped or todo, as mark says.
+ */
+export function mathProjectWithOnly(mark) {
+  const { sourceFile, files } = mathProject()
+  return {
+    sourceFile,
+    files: {
+      ...files,
+      'tests/math.test.js': testFile('math', `import '../src/math.js'
+
+it.${mark}('adds')
+`)
+    }
+  }
+}
+
 /** Two test files, both named after the source, that test it the same way. */
 export function mathProjectWithTwoMathTests() {
   const { sourceFile, files } = mathProject()

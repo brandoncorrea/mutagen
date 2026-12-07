@@ -128,6 +128,18 @@ describe('createVitestRunner', () => {
       })
     })
 
+    it('fails the preflight of a project with no test file: no test ran', async () => {
+      const mock = createMockVitest()
+      useMockVitest(mock)
+
+      const runner = await createVitestRunner('src/a.js')
+
+      expect(runner.preflight).toMatchObject({
+        passed: false,
+        errors: ['Vitest ran no test: it was asked for no test file']
+      })
+    })
+
     it('exposes a failed preflight with its failing tests when the initial run has failures', async () => {
       const mock = createMockVitest()
       mock.globTestSpecifications.mockResolvedValue([

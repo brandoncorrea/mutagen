@@ -128,7 +128,7 @@ whatever the score: its run broke down and showed nothing of the tests.
 | `killed` | A test failed against the mutant |
 | `timeout` | The run outlasted `--timeout`; counted as killed |
 | `survived` | Every test passed against the mutant |
-| `inconclusive` | Two runs showed neither: no test failed, and a test file did not finish, an error came from outside any test, or (with the Jest runner) Jest's report could not be read or showed no test run |
+| `inconclusive` | Two runs showed neither: no test failed, and a test file did not finish, an error came from outside any test, or no test ran (with the Vitest runner, no test file to run, or test files with only skipped or todo tests; with the Jest runner, a report that could not be read or showed no test run) |
 | `error` | The run threw (the runner broke down), so it showed nothing of the mutant |
 
 A runner says a run is inconclusive with `inconclusive: true` (see
@@ -342,7 +342,9 @@ The runner starts Vitest with no file watcher and runs only the test files
 it asks for. It judges each run only by those: a run in which one fails
 kills the mutant, crediting the test files and tests that failed; one in
 which every one ends passed (or skipped) with no error outside a test
-lets it survive; anything else is inconclusive. It stops a run on its
+lets it survive, if a test ran; anything else is inconclusive, a run in
+which no test ran (no test file asked for, or only skipped or todo
+tests) included. It stops a run on its
 first failure. It collects no coverage.
 
 A run that outlasts `--timeout` is stopped with Vitest's cancel, twice,
@@ -361,7 +363,7 @@ by its path from `root` (or the working directory), such as `src/math.js`,
 with forward slashes on every platform, wherever mutagen has copied the
 project. It returns the test files that reach the source, in the same
 form, or a promise of them, and the runner runs exactly those, none when
-there are none (the mutant then survives with nothing covering it):
+there are none (no test ran, so the mutant is inconclusive):
 
 ```js
 const testsOf = {

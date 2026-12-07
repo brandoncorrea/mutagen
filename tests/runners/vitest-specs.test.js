@@ -195,6 +195,72 @@ describe('createVitestRunner', () => {
       })
     })
 
+    describe('when a tier runs no test', () => {
+      const DIRECT = 'test/engine.test.js'
+      const INDIRECT = 'test/integration.test.js'
+
+      async function runTiers(states, files = [DIRECT, INDIRECT]) {
+        const mock = createMockVitest()
+        mock.globTestSpecifications.mockResolvedValue(
+          files.map(moduleId => ({ moduleId })))
+        mock.relatedTestFiles['src/engine.js'] = files
+        Object.assign(mock.testFileStates, states)
+        useMockVitest(mock)
+
+        const runner = await createVitestRunner('src/engine.js')
+        return runner.run()
+      }
+
+      it('judges the run by the indirect tier when the direct one only skipped', async () => {
+        const result = await runTiers({ [DIRECT]: 'skipped' })
+
+        expect(result).toMatchObject({
+          passed: true, inconclusive: false, coveredBy: [INDIRECT]
+        })
+      })
+
+      it('judges the run by the direct tier when the indirect one only skipped', async () => {
+        const result = await runTiers({ [INDIRECT]: 'skipped' })
+
+        expect(result).toMatchObject({
+          passed: true, inconclusive: false, coveredBy: [DIRECT]
+        })
+      })
+
+      it('kills a mutant that the indirect tier fails when the direct one only skipped', async () => {
+        const result = await runTiers(
+          { [DIRECT]: 'skipped', [INDIRECT]: 'failed' })
+
+        expect(result).toMatchObject({ passed: false, killedBy: [INDIRECT] })
+      })
+
+      it('reads a run as inconclusive when neither tier ran a test', async () => {
+        const result = await runTiers(
+          { [DIRECT]: 'skipped', [INDIRECT]: 'skipped' })
+
+        expect(result).toMatchObject({
+          passed: false,
+          inconclusive: true,
+          coveredBy: [],
+          errors: [expect.stringContaining('ran no test')]
+        })
+      })
+
+      it('passes a run whose only tier passed', async () => {
+        const result = await runTiers({}, [DIRECT])
+
+        expect(result).toMatchObject({
+          passed: true, inconclusive: false, coveredBy: [DIRECT]
+        })
+      })
+
+      it('reads a run as inconclusive when the only tier only skipped', async () => {
+        const result = await runTiers({ [DIRECT]: 'skipped' }, [DIRECT])
+
+        expect(result).toMatchObject({ passed: false, inconclusive: true })
+      })
+    })
+
     it('runs all specs as one tier when no direct test matches', async () => {
       const specs = [
         { moduleId: 'test/integration.test.js' },
@@ -324,6 +390,7 @@ describe('createVitestRunner', () => {
     it('cold run awaits vitest.close in finally block', async () => {
       const mock = createMockVitest()
       const d = deferred()
+      mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
       mock.close.mockReturnValue(d.promise)
       useMockVitest(mock)
 
@@ -335,7 +402,7 @@ describe('createVitestRunner', () => {
         return r
       })
 
-      await flushMicrotasks()
+      await new Promise(resolve => setTimeout(resolve))
       expect(runDone).toBe(false)
 
       d.resolve()

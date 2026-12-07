@@ -110,18 +110,25 @@ function preflightOf({ passed, failures, unfinished, errors }) {
 /**
  * Run specs in two tiers: direct (test name matches source) first,
  * then indirect. Short-circuits if tier 1 finds a failure, ran every
- * spec, or was aborted. An empty tier 2 runs nothing and passes.
+ * spec, or was aborted. A tier that ran no test (only skipped or todo
+ * ones) leaves the verdict to the other; if neither ran one, the run is
+ * inconclusive. With no indirect specs, tier 1's verdict stands: an empty
+ * tier ran no test.
  */
 async function runTieredSpecs(session, sourceFile, specs) {
   if (sourceFile) session.vitest.invalidateFile(sourceFile)
   const { direct, indirect } = splitSpecs(specs, sourceFile)
 
   const tier1 = await session.run(direct.length ? direct : specs)
+  // A failure, or anything else gone wrong, but not a run of no test
+  const tier1Settles = !tier1.passed && !tier1.ranNoTest
 
-  if (tier1.aborted || !tier1.passed || !direct.length) return tier1
+  if (tier1.aborted || !direct.length) return tier1
+  if (tier1Settles) return tier1
 
   const tier2 = await session.run(indirect)
 
+  if (tier2.ranNoTest) return tier1
   return { ...tier2, coveredBy: [...tier1.coveredBy, ...tier2.coveredBy] }
 }
 
