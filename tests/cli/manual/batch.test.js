@@ -241,6 +241,34 @@ describe('createManualRunner', () => {
       expect(report.survivors).toHaveLength(1)
     })
 
+    it.each([412, 0])('puts in each file\'s report entry its baseline, %d ms: how long its tests took on the original', async duration => {
+      mockFs({ [resolve('src/a.js')]: sourceCode })
+      const runner = { ...fakeRunner([]), preflight: { passed: true, duration } }
+
+      const manual = createTestRunner({
+        mutators: testMutators, sources: ['src/a.js'],
+        createRunner: vi.fn().mockResolvedValue(runner)
+      })
+      await manual.runBatch('reports/out.json', null)
+
+      expect(reportWrittenTo('reports/out.json').files['src/a.js'].baseline)
+        .toBe(duration)
+    })
+
+    it('gives a file no baseline when the runner says nothing of how long its preflight took', async () => {
+      mockFs({ [resolve('src/a.js')]: sourceCode })
+      const runner = { ...fakeRunner([]), preflight: { passed: true } }
+
+      const manual = createTestRunner({
+        mutators: testMutators, sources: ['src/a.js'],
+        createRunner: vi.fn().mockResolvedValue(runner)
+      })
+      await manual.runBatch('reports/out.json', null)
+
+      expect(reportWrittenTo('reports/out.json').files['src/a.js'])
+        .not.toHaveProperty('baseline')
+    })
+
     it('prints score summary to out.error when jsonOutput is a path', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
       const runner = fakeRunner([
@@ -422,3 +450,10 @@ describe('createManualRunner with a file that does not parse', () => {
     expect(errors).toContain('1 not parsed (not tested)')
   })
 })
+
+/** The last report written to the path. */
+function reportWrittenTo(path) {
+  const writes = writeFileSync.mock.calls
+    .filter(([written]) => written === resolve(path))
+  return JSON.parse(writes.at(-1)[1])
+}

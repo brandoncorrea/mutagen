@@ -284,6 +284,37 @@ describe('createVitestRunner, finding related test files', () => {
   })
 })
 
+describe('createVitestRunner, the test files its preflight runs', () => {
+  it('runs those related to the source, not every test file', async () => {
+    const mock = mockVitestWith([specA, specB, specC])
+    mock.relatedTestFiles['/app/src/z.js'] = [specA.moduleId, specC.moduleId]
+
+    await createVitestRunner('/app/src/z.js', { root: ROOT })
+
+    expect(runsAsked(mock)).toEqual([[specA, specC]])
+  })
+
+  it('runs those the relatedTests hook names for the source', async () => {
+    const mock = mockVitestWith([specA, specB, specC])
+
+    await createVitestRunner('/app/src/z.js', {
+      root: ROOT, relatedTests: () => ['test/b.test.js']
+    })
+
+    expect(runsAsked(mock)).toEqual([[specB]])
+  })
+
+  it('runs every test file when the relatedTests hook names none for the source', async () => {
+    const mock = mockVitestWith([specA, specB])
+
+    await createVitestRunner('/app/src/z.js', {
+      root: ROOT, relatedTests: () => []
+    })
+
+    expect(runsAsked(mock)).toEqual([[specA, specB]])
+  })
+})
+
 describe('createVitestRunner, given relatedTests', () => {
   it('runs the test files the hook names for the source, not those Vitest finds', async () => {
     const mock = mockVitestWith([specA, specB, specC])

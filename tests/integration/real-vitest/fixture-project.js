@@ -40,6 +40,7 @@ export const ON_WINDOWS = process.platform === 'win32'
 
 const MUTAGEN_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const RUNS_LOG = 'runs.log'
+const VITEST_STARTS_LOG = 'vitest-starts.log'
 const PROCESS_GROUPS = 'process-groups'
 
 export async function createFixtureProject({ sourceFile, files }) {
@@ -55,12 +56,24 @@ export async function createFixtureProject({ sourceFile, files }) {
     resolve: path => join(root, path),
     writeSource: text => writeFiles(root, { [sourceFile]: text }),
     writeFile: (path, text) => writeFiles(root, { [path]: text }),
-    testFilesRun: () => readRunsLog(caseDir),
+    testFilesRun: () => readLog(caseDir, RUNS_LOG),
+    vitestStarts: () => readLog(caseDir, VITEST_STARTS_LOG).length,
     forgetRuns: () => rmSync(join(caseDir, RUNS_LOG), { force: true }),
     throughSymlink: () => linkToProject(caseDir, root),
     ownProcessGroup: processGroups.own,
     remove: () => removeCase(caseDir, processGroups)
   }
+}
+
+/**
+ * Source lines that make a fixture's Vitest config, at the project's root,
+ * log each start of a Vitest on it: Vitest reads its config once as it
+ * starts.
+ */
+export function recordStartOfVitest() {
+  return `import { appendFileSync } from 'node:fs'
+appendFileSync(new URL('../${VITEST_STARTS_LOG}', import.meta.url), 'start\\n')
+`
 }
 
 /** Source lines that make a fixture test file in tests/ log its runs. */
@@ -164,8 +177,8 @@ function removeCase(caseDir, processGroups) {
   }
 }
 
-function readRunsLog(caseDir) {
-  const log = join(caseDir, RUNS_LOG)
+function readLog(caseDir, name) {
+  const log = join(caseDir, name)
   if (!existsSync(log)) return []
   return readFileSync(log, 'utf-8').split('\n').filter(Boolean)
 }

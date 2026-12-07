@@ -38,32 +38,35 @@ function count(number, unit) {
 
 /**
  * Runs the tests against the original source, unless the runner already
- * has, and says why they fail when they do. copy is the temp copy the
- * runner runs in, if it runs in one, and limit is how long the tests have,
- * in ms: the options, which may be left out.
+ * has, and says why they fail when they do, naming test files by the paths
+ * the runner gives. When they pass, it gives how long they took in ms, if
+ * known, as the baseline. limit is how long the tests have, in ms: the
+ * option, which may be left out.
  */
 export async function runPreflightTests(
-  out, runner, { copy, limit = PREFLIGHT_LIMIT_MS } = {}
+  out, runner, { limit = PREFLIGHT_LIMIT_MS } = {}
 ) {
   const preflight = runner.preflight
     ?? await runLivePreflight(out, runner, limit)
-  if (preflight.passed) return {}
+  if (preflight.passed) return { baseline: preflight.duration }
   out.error(
     preflight.timedOut ? preflightTimeoutMessage(limit) : PREFLIGHT_ABORT_MSG
   )
-  const details = describePreflightFailure(preflight, copy)
+  const details = describePreflightFailure(preflight)
   if (details) out.error(details)
   return { error: true }
 }
 
 /**
- * A run still going when the limit passes is left to the runner's close()
- * to stop.
+ * The run, with how long it took in ms. A run still going when the limit
+ * passes is left to the runner's close() to stop.
  */
 async function runLivePreflight(out, runner, limit) {
   out.log(`\nPre-flight: running tests against original source...`)
+  const started = performance.now()
   const run = runner.run()
-  if (await resolvesWithin(run, limit)) return run
+  if (await resolvesWithin(run, limit))
+    return { ...await run, duration: Math.round(performance.now() - started) }
   return PREFLIGHT_TIMED_OUT
 }
 

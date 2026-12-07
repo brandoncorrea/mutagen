@@ -73,6 +73,28 @@ Breaking changes:
   The warm Vitest runner has no `switchFile` any more. A custom runner
   with one is created again for each source, unless its `createRunner`
   moves the runner it is given on and gives it back
+- `--all` without `--parallel` runs every source in one copy of the
+  project, and moves one runner on from source to source, as `--parallel`
+  does each worker's: it made a copy and a runner for each source. For
+  each source after the first, it calls `createRunner` again, with the
+  runner it has as `previousRunner`, and closes that runner if
+  `createRunner` gives back another. What a source's tests leave in the
+  copy, such as a file a test writes and doesn't remove, is there for the
+  next source's tests. After a source in which mutagen stopped a run that
+  timed out, by the runner's `abort()` or by closing the runner, or whose
+  tests failed or didn't finish on the original, the runner is closed
+  with its copy, and the next source gets a copy of its own and a runner
+  created with no `previousRunner`: a run stopped part-way may leave
+  something behind, such as a lock file, that the next source's tests
+  would fail on. The warm Vitest runner moves its Vitest on while the
+  sources' `config` and `root` stay the same, so sources run one after
+  another on them start one Vitest, not one each
+- The warm Vitest runner's preflight runs the test files the source's
+  mutants are run against, or every test file it may run when there are
+  none: it ran every test file it may run, for every source. A test file
+  that fails on the original source no longer aborts a source it isn't
+  related to. A warm Vitest runner moved on to another source runs that
+  source's preflight as it moves, within `preflightTimeout`: it ran none
 - The tests have 5 minutes to finish on the original source (the
   preflight), after which mutagen aborts, saying so. A suite that takes
   longer on the original sets `preflightTimeout` in the config, or
@@ -156,8 +178,7 @@ Other changes:
   given for it, as without `--parallel`. A warm Vitest runner given one of
   its own as `previousRunner`, whose Vitest runs the same `config` and
   `root`, moves that Vitest on to the source, with the test files, filter
-  and `relatedTests` given for it, and no preflight; any other gets a
-  Vitest of its own
+  and `relatedTests` given for it; any other gets a Vitest of its own
 - `--retest` matched each file's mutants against the survivors of every
   file in the report, so a retest of more than one file said of each file
   that the other files' survivors no longer existed in it, counted them as
@@ -166,6 +187,11 @@ Other changes:
 - `--retest` counts the survivors of a file that no longer exists as
   skipped (code changed). It counted none, so a retest of that file alone
   said every previous survivor was now killed
+- Each file's entry in the JSON report has a `baseline`: how long its
+  tests took on the original source (the preflight), in ms. It is the
+  `duration` of the runner's own `preflight`, which the warm Vitest
+  runner's now has, or the time mutagen measured when it ran the tests
+  itself. A runner whose `preflight` has no `duration` gives none
 - Fixed some documentation and examples
 - Upgraded `picomatch` to 4.0.7
 - Mutagen's own tests now run on Vitest 5

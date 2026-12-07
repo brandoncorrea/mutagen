@@ -4,7 +4,7 @@
  * (see recordRunOf).
  */
 
-import { recordRunOf } from './fixture-project.js'
+import { recordRunOf, recordStartOfVitest } from './fixture-project.js'
 
 export const MATH_MUTANTS = {
   subtracting: 'export const add = (a, b) => a - b\n',
@@ -251,15 +251,25 @@ it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
   }
 }
 
+// A createRunner, in a fixture's config, that makes a runner of its own for
+// every source: mutagen then closes the one it gave as previousRunner.
+const RUNNER_PER_SOURCE = `(sourceFile, { previousRunner, ...options } = {}) =>
+    createVitestRunner(sourceFile, options)`
+
 /**
  * A project to run mutagen on with --all, whose second source's test file
  * imports the first source too: tests/math.test.js checks src/double.js
  * as well as src/math.js. Its config gives src/double.js one mutant
  * (* → /), which tests/double.test.js catches, and src/math.js two: one
  * that tests/math.test.js catches (+ → -) and one that no test does
- * (> → >=).
+ * (> → >=). Its Vitest config logs each start of a Vitest on it
+ * (vitestStarts). With runnerPerSource, its createRunner never moves on
+ * the runner it is given (previousRunner), so each source's mutants run in
+ * a Vitest of their own, --parallel or not.
  */
-export function projectWhoseTestImportsAnEarlierSource() {
+export function projectWhoseTestImportsAnEarlierSource(
+  { runnerPerSource = false } = {}
+) {
   return {
     sourceFile: 'src/math.js',
     files: {
@@ -270,10 +280,10 @@ const NAMES = ['* → /', '+ → -', '> → >=']
 export default {
   mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
   include: ['src/**/*.js'],
-  createRunner: createVitestRunner
+  createRunner: ${runnerPerSource ? RUNNER_PER_SOURCE : 'createVitestRunner'}
 }
 `,
-      'vitest.config.js': DEFAULT_CONFIG,
+      'vitest.config.js': `${recordStartOfVitest()}${DEFAULT_CONFIG}`,
       'src/double.js': 'export const double = n => n * 2\n',
       'tests/double.test.js': testFile('double', `import { double } from '../src/double.js'
 
@@ -341,6 +351,13 @@ it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
   }
 }
 
+// A createRunner, in a fixture's config, whose runners have no abort():
+// mutagen closes one whose run timed out, and starts another.
+const RUNNER_WITHOUT_ABORT = `async (sourceFile, options) => {
+    const { abort, ...runner } = await createVitestRunner(sourceFile, options)
+    return runner
+  }`
+
 /**
  * A project to run mutagen on, whose config gives src/count.js the three
  * mutants of projectWithALoopingMutant, in the same order: one that loops
@@ -354,9 +371,13 @@ it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
  * does (+ → -), and its test fails while the lock is there. Its Vitest
  * runs one test file at a time, so the two tests never see each other's
  * lock, and its runner has no abort(): mutagen closes it after the
- * timed-out run and starts another, whose preflight then fails.
+ * timed-out run and starts another, whose preflight then fails. With
+ * runnerAborts, its runner keeps the warm Vitest runner's abort(), which
+ * stops the timed-out run mid-test and goes on with the same runner.
  */
-export function projectWhoseLoopingMutantLeavesALockBehind() {
+export function projectWhoseLoopingMutantLeavesALockBehind(
+  { runnerAborts = false } = {}
+) {
   return {
     sourceFile: 'src/count.js',
     files: {
@@ -367,10 +388,7 @@ const NAMES = ['-- → ++', '* → /', '+ → -']
 export default {
   mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
   include: ['src/**/*.js'],
-  createRunner: async (sourceFile, options) => {
-    const { abort, ...runner } = await createVitestRunner(sourceFile, options)
-    return runner
-  },
+  createRunner: ${runnerAborts ? 'createVitestRunner' : RUNNER_WITHOUT_ABORT},
   timeout: ${LOOPING_MUTANT_TIMEOUT_MS}
 }
 `,

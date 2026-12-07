@@ -53,7 +53,8 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest', () => {
         passed: true,
         failures: [],
         unfinished: [],
-        errors: []
+        errors: [],
+        duration: expect.any(Number)
       })
     })
 
@@ -70,7 +71,8 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest', () => {
           errors: [expect.stringContaining('AssertionError: expected -1 to be 5')]
         }],
         unfinished: [],
-        errors: []
+        errors: [],
+        duration: expect.any(Number)
       })
     })
   })

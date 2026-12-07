@@ -20,10 +20,6 @@ function capture() {
 }
 
 describe('runPreflightTests', () => {
-  const copy = {
-    mapPaths: paths => paths?.map(path => path.replace('/copy/', `${process.cwd()}/`))
-  }
-
   it('passes when the runner says its preflight passed', async () => {
     const { out, text } = capture()
 
@@ -33,19 +29,28 @@ describe('runPreflightTests', () => {
     expect(text()).toBe('')
   })
 
+  it('gives how long the runner says its preflight took as the baseline', async () => {
+    const { out } = capture()
+
+    const result = await runPreflightTests(
+      out, { preflight: { passed: true, duration: 412 } })
+
+    expect(result).toEqual({ baseline: 412 })
+  })
+
   it('names the failing tests, the files that did not finish and the errors of a failed preflight', async () => {
     const { out, text } = capture()
     const preflight = {
       passed: false,
       failures: [
-        { file: '/copy/tests/a.test.js', test: 'adds', errors: ['AssertionError: no'] },
-        { file: '/copy/tests/b.test.js', errors: ['SyntaxError: bad'] }
+        { file: `${process.cwd()}/tests/a.test.js`, test: 'adds', errors: ['AssertionError: no'] },
+        { file: `${process.cwd()}/tests/b.test.js`, errors: ['SyntaxError: bad'] }
       ],
-      unfinished: ['/copy/tests/c.test.js'],
+      unfinished: [`${process.cwd()}/tests/c.test.js`],
       errors: ['Error: boom']
     }
 
-    const result = await runPreflightTests(out, { preflight }, { copy })
+    const result = await runPreflightTests(out, { preflight })
 
     expect(result).toEqual({ error: true })
     expect(text()).toBe(
@@ -117,6 +122,34 @@ describe('a live preflight', () => {
     return { result: await preflight, text }
   }
 
+  it('gives the baseline in whole ms, from the clock as the run starts and as it ends', async () => {
+    const { out } = capture()
+    const now = vi.spyOn(performance, 'now')
+      .mockReturnValueOnce(1000.2).mockReturnValueOnce(1100.7)
+
+    const result = await runPreflightTests(
+      out, { run: async () => ({ passed: true }) })
+    now.mockRestore()
+
+    expect(result).toEqual({ baseline: 101 })
+  })
+
+  it('counts in the baseline what the run does before it gives its promise', async () => {
+    vi.useFakeTimers()
+    const { out } = capture()
+    const runner = {
+      run() {
+        vi.advanceTimersByTime(30)
+        return new Promise(resolve => setTimeout(resolve, 70, { passed: true }))
+      }
+    }
+
+    const preflight = runPreflightTests(out, runner)
+    await vi.advanceTimersByTimeAsync(70)
+
+    expect(await preflight).toEqual({ baseline: 100 })
+  })
+
   it('is given up on when the tests outlast the limit', async () => {
     const { result, text } = await preflightEndingAfter(PREFLIGHT_LIMIT_MS + 1)
 
@@ -124,10 +157,10 @@ describe('a live preflight', () => {
     expect(text()).toBe(preflightTimeoutMessage(PREFLIGHT_LIMIT_MS))
   })
 
-  it('is waited for up to the limit', async () => {
+  it('is waited for up to the limit, and gives how long it took as the baseline', async () => {
     const { result } = await preflightEndingAfter(PREFLIGHT_LIMIT_MS - 1)
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ baseline: PREFLIGHT_LIMIT_MS - 1 })
   })
 
   it('is given up on when the tests outlast a limit it is given, not the default', async () => {
@@ -141,7 +174,7 @@ describe('a live preflight', () => {
     const limit = PREFLIGHT_LIMIT_MS * 2
     const { result } = await preflightEndingAfter(limit - 1, limit)
 
-    expect(result).toEqual({})
+    expect(result).toEqual({ baseline: limit - 1 })
   })
 })
 

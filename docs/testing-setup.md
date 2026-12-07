@@ -36,6 +36,8 @@ src/
     runner/
       single.js
       parallel.js
+      worker.js                 ← a temp copy, and a runner in it
+      batch-worker.js           ← --all's one worker, moved on from source to source
   runners/
     vitest.js                   ← the runner: warm and cold modes
     vitest-specs.js             ← which test files a run asks for
@@ -80,7 +82,7 @@ tests/
     vitest-real-timeout.test.js
     vitest-workers-real.test.js ← the worker tracker on real processes
     mutagen-timeout.test.js     ← mutagen's command line on a looping mutant
-    mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests
+    mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests, one Vitest moved on or not, a new copy after a stopped run
     mutagen-failed-restart.test.js ← a runner started again failing on the original
     real-vitest/                ← fixture projects and the runner process
 ```
@@ -223,7 +225,7 @@ instead. They take a few seconds each, so they run apart from the unit tests
 
 | Export | Purpose |
 |--------|---------|
-| `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `writeFile(path, text)`, `resolve`, `throughSymlink()` (a path to the project through a symlink), `testFilesRun`, `forgetRuns`, `remove` (the teardown) |
+| `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `writeFile(path, text)`, `resolve`, `throughSymlink()` (a path to the project through a symlink), `testFilesRun`, `forgetRuns`, `vitestStarts()` (how many Vitests started on a config that `recordStartOfVitest()` begins), `remove` (the teardown) |
 | `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
 | `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
 | `ORIGINAL_MATH`, `ORIGINAL_TOTAL` | The originals of `src/math.js` and `src/total.js`, to write back after a mutant |
@@ -231,9 +233,9 @@ instead. They take a few seconds each, so they run apart from the unit tests
 | `RUNNER_MODES` | The runner's warm and cold modes, for `describe.each` |
 | `projectWithALoopingMutant({ warm })` | A project whose `src/count.js` has a mutant that loops forever, then one the tests kill and one they don't, with a mutagen config that makes only those; its Vitest runner is warm unless `warm` is false |
 | `projectWhoseFirstSourceHasNoMutant()` | A project whose first source, `src/greeting.js`, has no mutant, and whose next, `src/math.js`, has one its tests kill and one they don't, with a mutagen config that makes only those |
-| `projectWhoseTestImportsAnEarlierSource()` | A project whose second source's test file, `tests/math.test.js`, imports the first source, `src/double.js`, too; its config gives `src/double.js` one mutant (`* → /`), and `src/math.js` one its tests kill (`+ → -`) and one they don't (`> → >=`) |
+| `projectWhoseTestImportsAnEarlierSource({ runnerPerSource })` | A project whose second source's test file, `tests/math.test.js`, imports the first source, `src/double.js`, too; its config gives `src/double.js` one mutant (`* → /`), and `src/math.js` one its tests kill (`+ → -`) and one they don't (`> → >=`). Its Vitest config logs each start of a Vitest. With `runnerPerSource`, its `createRunner` never moves on the runner it is given, so each source gets a Vitest of its own |
 | `projectWhoseSourcesHaveTheirOwnTestFiles()` | A project of three sources, `src/double.js`, `src/half.js` and `src/math.js`, each with a test file of its own, whose config's `createRunner` gives each source only that test file (`testFiles`, built from the source's name); it gives `src/double.js` one mutant its tests kill (`* → /`), `src/half.js` one (`/ → *`), and `src/math.js` one they kill (`+ → -`) and one they don't (`> → >=`) |
-| `projectWhoseLoopingMutantLeavesALockBehind()` | A project whose `src/count.js` has the looping mutant of `projectWithALoopingMutant` and its two others, whose test holds a lock file while it runs and fails while the lock is held, so the looping mutant's run leaves the tests failing on the original source; its next source, `src/square.js`, has a mutant its test kills (`* → /`) and one it doesn't (`+ → -`), and a test that fails while the lock is held; its runner has no `abort()`, so mutagen starts another after the timeout |
+| `projectWhoseLoopingMutantLeavesALockBehind({ runnerAborts })` | A project whose `src/count.js` has the looping mutant of `projectWithALoopingMutant` and its two others, whose test holds a lock file while it runs and fails while the lock is held, so the looping mutant's run leaves the tests failing on the original source; its next source, `src/square.js`, has a mutant its test kills (`* → /`) and one it doesn't (`+ → -`), and a test that fails while the lock is held; its runner has no `abort()`, so mutagen starts another after the timeout, unless `runnerAborts` keeps the warm Vitest runner's `abort()` |
 | `runMutagen(project, args)` | Runs mutagen's command line in the project, in a process group the project owns; resolves to `{ exitCode, stdout, stderr, leftRunning }` |
 | `looping-process.js` | A script stuck in a loop, for the worker tracker's test |
 | `ON_WINDOWS` | For `describe.skipIf`: the harness doesn't run on Windows |

@@ -4,22 +4,20 @@
  * Each worker writes mutations to its own copy — no file conflicts.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
 import { closeRunner } from '../../core/close-runner.js'
 import { createPool } from '../../core/pool.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
-import { countOutcomes, inOriginalPaths } from '../../core/outcomes.js'
+import { countOutcomes } from '../../core/outcomes.js'
 import { toJsonMutants } from '../../core/report-data.js'
-import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
-import { createTempCopy } from '../../core/temp-copy.js'
 import { printRunReport } from '../report.js'
 import { createOrderedBuffer } from '../progress.js'
-import { giveUpOnRestartedRunner } from './failed-restart.js'
 import {
   generateMutationsOrWarn, runPreflightTests, reportMutation, printBanner
 } from './shared.js'
+import { createWorker } from './worker.js'
 import { STATUS } from '../../core/mutation-status.js'
 import { DEFAULT_WORKER_COUNT } from '../shared.js'
 
@@ -29,7 +27,7 @@ export function createBatchPool({
   return createPool({
     workerCount,
     createRunner: async sourceFile =>
-      await createRunnerWithOptions({ sourceFile, createRunner })
+      await createWorker({ sourceFile, createRunner })
   })
 }
 
@@ -94,7 +92,9 @@ async function runAfterPreflight(preflightRunner, options) {
   assignMutationIds(mutations, relPath)
   out.log(`Found ${mutations.length} mutation(s) to run.\n`)
 
-  return await executeWithPool(mutations, { ...options, parseError })
+  return await executeWithPool(mutations, {
+    ...options, parseError, baseline: preflight.baseline
+  })
 }
 
 async function executeWithPool(mutations, options) {
@@ -110,7 +110,7 @@ async function runWithExternalPool(pool, mutations, options) {
 
 async function runWithNewPool(mutations, options) {
   const { workerCount } = options
-  const createRunner = async () => await createRunnerWithOptions(options)
+  const createRunner = async () => await createWorker(options)
   const pool = createPool({ workerCount, createRunner })
 
   try {
@@ -120,64 +120,12 @@ async function runWithNewPool(mutations, options) {
   }
 }
 
-async function createRunnerWithOptions(options) {
-  const { sourceFile, createRunner } = options
-  const tempCopy = createTempCopy(process.cwd())
-  const state = { sourceFile, tempSource: tempCopy.resolve(sourceFile) }
-  const startRunner = moreOptions =>
-    createRunner(state.tempSource, { root: tempCopy.root, ...moreOptions })
-  state.runner = await startRunner()
-
-  return {
-    applyMutation(source) { writeFileSync(state.tempSource, source) },
-    async run() {
-      return inOriginalPaths(await state.runner.run(), tempCopy)
-    },
-    // The original goes back first, so a runner started again, if it runs
-    // the tests as it starts, runs them on the original
-    async stopTimedOutRun() {
-      restoreOriginal(state)
-      const { runner, failedPreflight } =
-        await stopTimedOutRun(state.runner, startRunner)
-      state.runner = runner
-      if (failedPreflight) {
-        const { sourceFile } = state
-        return giveUpOnRestartedRunner(
-          failedPreflight, { sourceFile, copy: tempCopy })
-      }
-    },
-    async switchFile(newSourceFile) {
-      await switchRunnerToFile(state, tempCopy, startRunner, newSourceFile)
-    },
-    async close() {
-      await closeRunner(state.runner)
-      tempCopy.cleanup()
-    }
-  }
-}
-
-function restoreOriginal(state) {
-  writeFileSync(state.tempSource, readFileSync(state.sourceFile, 'utf-8'))
-}
-
-/**
- * Only createRunner knows what a runner for the new source takes, so the
- * runner is made again for it, given the one the worker has, which
- * createRunner may move on to the new source and give back. Any other it
- * gives back replaces that one, which is then closed.
- */
-async function switchRunnerToFile(state, tempCopy, startRunner, newSourceFile) {
-  restoreOriginal(state)
-  state.sourceFile = newSourceFile
-  state.tempSource = tempCopy.resolve(newSourceFile)
-  const previousRunner = state.runner
-  state.runner = await startRunner({ previousRunner })
-  if (state.runner !== previousRunner) await closeRunner(previousRunner)
-}
-
 async function runPool(
   pool, mutations,
-  { sourceFile, timeout, survivorsOnly, out, onProgress, parseError }
+  {
+    sourceFile, timeout, survivorsOnly, out, onProgress, parseError,
+    baseline
+  }
 ) {
   let completed = 0
   const total = mutations.length
@@ -203,7 +151,7 @@ async function runPool(
   return {
     ...countOutcomes(outcomes),
     jsonData: toJsonMutants(sourceFile, outcomes, {
-      survivorsOnly, parseError
+      survivorsOnly, parseError, baseline
     })
   }
 }

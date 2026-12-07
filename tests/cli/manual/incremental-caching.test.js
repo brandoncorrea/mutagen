@@ -65,6 +65,30 @@ describe('createManualRunner', () => {
       expect(createRunner).not.toHaveBeenCalled()
     })
 
+    it('keeps the baseline of a file it does not run again in the report it writes', async () => {
+      const src = resolve('src/a.js')
+      existsSync.mockReturnValue(true)
+      mockFs({
+        [src]: sourceCode,
+        [reportPath]: JSON.stringify({
+          files: {
+            'src/a.js': { baseline: 412, mutants: [{ status: 'killed' }] }
+          },
+          sourceHashes: { 'src/a.js': hashOf(sourceCode) },
+          testHashes: {}
+        })
+      })
+
+      const manual = createTestRunner({
+        mutators: testMutators, sources: ['src/a.js'], createRunner: vi.fn()
+      })
+      await manual.runIncremental(reportPath, null)
+
+      const written = writeFileSync.mock.calls
+        .filter(([path]) => path === resolve(reportPath)).at(-1)
+      expect(JSON.parse(written[1]).files['src/a.js'].baseline).toBe(412)
+    })
+
     it('reruns changed files', async () => {
       const src = resolve('src/a.js')
 

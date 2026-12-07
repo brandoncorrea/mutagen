@@ -1,27 +1,24 @@
 /**
- * Sequential single-file mutation execution.
- * Creates a temp project copy and writes mutations there.
- * Original source files are never modified (crash-safe).
+ * Sequential single-file mutation execution, on a worker: a temp project
+ * copy, which mutations are written to, and a runner in it. Original
+ * source files are never modified (crash-safe).
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
-import { closeRunner } from '../../core/close-runner.js'
 import { judgeMutant } from '../../core/judge-mutant.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
 import { STATUS } from '../../core/mutation-status.js'
 import {
-  countOutcomes, emptyOutcomes, inOriginalPaths, recordOutcome
+  countOutcomes, emptyOutcomes, recordOutcome
 } from '../../core/outcomes.js'
 import { toJsonMutants } from '../../core/report-data.js'
-import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
-import { createTempCopy } from '../../core/temp-copy.js'
 import { printRunReport } from '../report.js'
-import { giveUpOnRestartedRunner } from './failed-restart.js'
 import {
   generateMutationsOrWarn, runPreflightTests, reportMutation, printBanner
 } from './shared.js'
+import { createWorker } from './worker.js'
 
 /**
  * @returns {{
@@ -36,57 +33,40 @@ import {
  * }}
  */
 export async function runSingle(options) {
-  const {
-    sourceFile,
-    createRunner,
-    targetLine,
-    timeout,
-    out
-  } = options
-  const original = readFileSync(sourceFile, 'utf-8')
-  const tempCopy = createTempCopy(process.cwd())
-
-  printBanner(out, 'MUTAGEN', sourceFile, targetLine, timeout)
-
-  const tempSourceFile = tempCopy.resolve(sourceFile)
-  const startRunner = () =>
-    createRunner(tempSourceFile, { root: tempCopy.root })
-
-  // The runner is replaced when a timed-out run can't be stopped otherwise
-  const runOptions = {
-    original,
-    tempCopy,
-    tempSourceFile,
-    startRunner,
-    runner: await startRunner(),
-    ...options
-  }
-
+  const { sourceFile, createRunner } = options
+  printSingleBanner(options)
+  const worker = await createWorker({ sourceFile, createRunner })
   try {
-    return await runMutations(runOptions)
+    return await runOnWorker(worker, options)
   } finally {
-    await closeRunner(runOptions.runner)
-    tempCopy.cleanup()
+    await worker.close()
   }
 }
 
-async function runMutations(runOptions) {
+export function printSingleBanner({ out, sourceFile, targetLine, timeout }) {
+  printBanner(out, 'MUTAGEN', sourceFile, targetLine, timeout)
+}
+
+/**
+ * Runs the source's mutants, as runSingle does, on a worker set to it,
+ * which it leaves open.
+ */
+export async function runOnWorker(worker, options) {
   const {
     out,
-    runner,
     sourceFile,
     targetLine,
-    original,
     mutationConfig,
     survivorsOnly,
     retestMutations
-  } = runOptions
-  const preflight = await runPreflightTests(out, runner, {
-    copy: runOptions.tempCopy, limit: runOptions.preflightTimeout
+  } = options
+  const preflight = await runPreflightTests(out, worker, {
+    limit: options.preflightTimeout
   })
   if (preflight.error) return preflight
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 
+  const original = readFileSync(sourceFile, 'utf-8')
   const { mutations, parseError } = retestMutations
     ? { mutations: retestMutations }
     : generateMutationsOrWarn(
@@ -97,9 +77,12 @@ async function runMutations(runOptions) {
   out.log(`Found ${mutations.length} mutation(s) to run.\n`)
 
   const outcomes = emptyOutcomes()
+  // Gets mutantsLeftError, why the mutants left are not run, once the
+  // worker can run no more
+  const run = { worker, options }
 
   for (let i = 0; i < mutations.length; i++)
-    await runMutation(runOptions, mutations.length, outcomes, {
+    await runMutation(run, mutations.length, outcomes, {
       number: i + 1,
       ...mutations[i]
     })
@@ -109,7 +92,7 @@ async function runMutations(runOptions) {
   return {
     ...countOutcomes(outcomes),
     jsonData: toJsonMutants(sourceFile, outcomes, {
-      survivorsOnly, parseError
+      survivorsOnly, parseError, baseline: preflight.baseline
     })
   }
 }
@@ -118,44 +101,26 @@ async function runMutations(runOptions) {
  * Once a runner started again has failed its tests on the original, no
  * mutant is run: each is an error, saying why.
  */
-async function runMutation(runOptions, total, outcomes, mutation) {
-  const { mutantsLeftError } = runOptions
+async function runMutation(run, total, outcomes, mutation) {
+  const { mutantsLeftError } = run
   const verdict = mutantsLeftError
     ? { status: STATUS.ERROR, error: mutantsLeftError }
-    : await judgeOnRunner(runOptions, mutation)
+    : await judgeOnWorker(run, mutation)
   recordOutcome(outcomes, mutation, verdict)
-  maybeReportMutation(runOptions, total, mutation, verdict.status)
+  maybeReportMutation(run.options, total, mutation, verdict.status)
 }
 
-async function judgeOnRunner(runOptions, mutation) {
-  const { runner, timeout, tempSourceFile, tempCopy } = runOptions
-  writeFileSync(tempSourceFile, mutation.source)
-  const run = async () => inOriginalPaths(await runner.run(), tempCopy)
-  const verdict = await judgeMutant(run, timeout)
-  if (verdict.status === STATUS.TIMEOUT) await restoreAfterTimeout(runOptions)
+async function judgeOnWorker(run, mutation) {
+  const { worker, options } = run
+  worker.applyMutation(mutation.source)
+  const verdict = await judgeMutant(worker.run, options.timeout)
+  if (verdict.status === STATUS.TIMEOUT)
+    run.mutantsLeftError = await worker.stopTimedOutRun()
   return verdict
 }
 
-/**
- * Puts the original source back before it stops the run that timed out,
- * so a runner started again, if it runs the tests as it starts, runs them
- * on the original.
- */
-async function restoreAfterTimeout(runOptions) {
-  const { runner, startRunner, tempSourceFile, original } = runOptions
-  writeFileSync(tempSourceFile, original)
-  const { runner: next, failedPreflight } =
-    await stopTimedOutRun(runner, startRunner)
-  runOptions.runner = next
-  if (failedPreflight) {
-    const { sourceFile, tempCopy } = runOptions
-    runOptions.mutantsLeftError = giveUpOnRestartedRunner(
-      failedPreflight, { sourceFile, copy: tempCopy })
-  }
-}
-
-function maybeReportMutation(runOptions, total, mutation, status) {
-  const { out, survivorsOnly, onProgress } = runOptions
+function maybeReportMutation(options, total, mutation, status) {
+  const { out, survivorsOnly, onProgress } = options
   onProgress?.(status)
   if (!survivorsOnly || status === STATUS.SURVIVED)
     reportMutation(out, total, mutation, status)

@@ -37,7 +37,7 @@ const STATUS_OF_OUTCOME = {
 const NOT_SHOWN_KILLED = ['survived', 'inconclusive', 'errored']
 
 export function toJsonMutants(
-  sourceFile, results, { survivorsOnly, parseError } = {}
+  sourceFile, results, { survivorsOnly, parseError, baseline } = {}
 ) {
   const relPath = relative(process.cwd(), sourceFile)
   const toMutants = outcome => (results[outcome] ?? [])
@@ -48,7 +48,10 @@ export function toJsonMutants(
   return {
     path: relPath,
     mutants: outcomesKept.flatMap(toMutants),
-    ...(parseError && { parseError })
+    ...(parseError && { parseError }),
+    // Undefined when the runner didn't say how long its preflight took:
+    // the report, written as JSON, then has none
+    baseline
   }
 }
 
@@ -148,6 +151,7 @@ function collectStat(stats, [path, fileData]) {
     score: tally.score,
     killed: tally.killed,
     total: tally.total,
+    baseline: fileData.baseline,
     mutants: fileData.mutants,
     ...(fileData.parseError && { parseError: fileData.parseError })
   }

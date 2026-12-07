@@ -116,7 +116,8 @@ describe('createVitestRunner', () => {
         passed: true,
         failures: [],
         unfinished: [],
-        errors: []
+        errors: [],
+        duration: expect.any(Number)
       })
     })
 
@@ -149,7 +150,8 @@ describe('createVitestRunner', () => {
           { file: 'test/b.test.js', test: 'fails', errors: ['Error: failed'] }
         ],
         unfinished: [],
-        errors: []
+        errors: [],
+        duration: expect.any(Number)
       })
     })
 
@@ -481,16 +483,33 @@ describe('createVitestRunner', () => {
       expect(moved).toBe(runner)
     })
 
-    it('runs no preflight for the source, so has none, not the one of the source it left', async () => {
-      const mock = createMockVitest()
-      useMockVitest(mock)
+    it('runs the preflight of the source it moved on to: the specs related to it', async () => {
+      const mock = mockWithTwoSourcesTestedApart()
       const runner = await createVitestRunner('src/a.js')
       mock.runTestSpecifications.mockClear()
 
       await moveOn(runner, 'src/b.js')
 
-      expect(mock.runTestSpecifications).not.toHaveBeenCalled()
-      expect(runner.preflight).toBeUndefined()
+      expect(mock.runTestSpecifications.mock.calls)
+        .toEqual([[[{ moduleId: 'test/b.test.js' }]]])
+    })
+
+    it('has the preflight of the source it moved on to, not the one of the source it left', async () => {
+      const mock = mockWithTwoSourcesTestedApart()
+      mock.testFileStates['test/b.test.js'] = 'failed'
+      const runner = await createVitestRunner('src/a.js')
+
+      await moveOn(runner, 'src/b.js')
+
+      expect(runner.preflight).toEqual({
+        passed: false,
+        failures: [
+          { file: 'test/b.test.js', test: 'fails', errors: ['Error: failed'] }
+        ],
+        unfinished: [],
+        errors: [],
+        duration: expect.any(Number)
+      })
     })
 
     it('invalidates the source it moved on to before each run', async () => {
@@ -754,4 +773,20 @@ describe('createVitestRunner', () => {
 function expectSameListeners(actual, expected) {
   expect(actual).toHaveLength(expected.length)
   actual.forEach((listener, i) => expect(listener).toBe(expected[i]))
+}
+
+/**
+ * A mock Vitest, served, with two test files, test/a.test.js related to
+ * src/a.js and test/b.test.js to src/b.js.
+ */
+function mockWithTwoSourcesTestedApart() {
+  const mock = createMockVitest()
+  mock.globTestSpecifications.mockResolvedValue([
+    { moduleId: 'test/a.test.js' },
+    { moduleId: 'test/b.test.js' }
+  ])
+  mock.relatedTestFiles['src/a.js'] = ['test/a.test.js']
+  mock.relatedTestFiles['src/b.js'] = ['test/b.test.js']
+  useMockVitest(mock)
+  return mock
 }

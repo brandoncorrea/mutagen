@@ -122,6 +122,28 @@ describe('runParallel', () => {
     expect(result.jsonData).toHaveProperty('mutants')
   })
 
+  it('gives in its report entry, as the baseline, how long the preflight runner says its tests took', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const preflightRunner = {
+      ...fakePoolRunner([]),
+      preflight: { passed: true, duration: 412 }
+    }
+    createPool.mockReturnValue({
+      run: vi.fn().mockResolvedValue(outcomes()),
+      close: vi.fn().mockResolvedValue()
+    })
+
+    const result = await runParallel({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      workerCount: 2,
+      out: noop
+    })
+
+    expect(result.jsonData.baseline).toBe(412)
+  })
+
   it('aborts early when preflight tests fail', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = fakePoolRunner([{ passed: false }])

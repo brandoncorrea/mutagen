@@ -8,7 +8,8 @@ import { resolve, relative } from 'node:path'
 import {
   writeStructuredReportFile, tryLoadJson
 } from '../../core/report-data.js'
-import { runSingle } from './single.js'
+import { createBatchWorker } from './batch-worker.js'
+import { printSingleBanner, runOnWorker } from './single.js'
 import { runParallel, createBatchPool } from './parallel.js'
 import { printScoreLine, printAutoDiffLine } from '../report.js'
 import { createProgressReporter } from '../progress.js'
@@ -67,7 +68,10 @@ async function accumulateResults(filesToRun, options) {
 
   const reporter = createBatchReporter(filesToRun, progress, out)
   const workerCount = parallelWorkerCount(parallel)
+  // Every source runs on the pool, with --parallel, or else on one worker,
+  // which makes its copy and runner only once it is given a source
   const pool = parallel ? createBatchPool({ workerCount, createRunner }) : null
+  const worker = createBatchWorker(createRunner)
 
   const accumulator = { totals, fileResults }
 
@@ -75,12 +79,13 @@ async function accumulateResults(filesToRun, options) {
     for (const fileToRun of filesToRun) {
       await processOneFile(
         resolve(fileToRun), options,
-        { reporter, workerCount, pool }, accumulator
+        { reporter, workerCount, pool, worker }, accumulator
       )
       options.onFileComplete?.(accumulator.fileResults)
     }
   } finally {
     if (pool) await pool.close()
+    await worker.close()
   }
 
   return {
@@ -101,7 +106,7 @@ async function processOneFile(
     mutationConfig, createRunner, timeout, preflightTimeout, parallel,
     survivorsOnly, out
   },
-  { reporter, workerCount, pool },
+  { reporter, workerCount, pool, worker },
   { totals, fileResults }
 ) {
   reporter.startFile(sourceFile)
@@ -117,7 +122,7 @@ async function processOneFile(
   }
   const { error, jsonData, ...counts } = parallel
     ? await runParallel({ ...runOptions, workerCount, pool })
-    : await runSingle(runOptions)
+    : await runOnBatchWorker(worker, runOptions)
   reporter.endFile()
 
   if (error) {
@@ -125,13 +130,18 @@ async function processOneFile(
   } else {
     for (const [verdict, count] of Object.entries(counts))
       totals[verdict] += count
-    fileResults[jsonData.path] = fileEntry(jsonData)
+    const { path, ...entry } = jsonData
+    fileResults[path] = entry
     if (jsonData.parseError) totals.unparsed++
   }
 }
 
-function fileEntry({ mutants, parseError }) {
-  return { mutants, ...(parseError && { parseError }) }
+async function runOnBatchWorker(worker, runOptions) {
+  printSingleBanner(runOptions)
+  return worker.runSource(
+    runOptions.sourceFile,
+    sourceWorker => runOnWorker(sourceWorker, runOptions)
+  )
 }
 
 function createBatchReporter(filesToRun, progress, out) {

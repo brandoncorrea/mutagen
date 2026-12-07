@@ -1,7 +1,8 @@
 /**
  * Vitest test runner adapter.
- * Runner interface: { preflight (none once moved), run, abort, close }
- * when warm, { run, close } when cold.
+ * Runner interface: { preflight, run, abort, close } when warm, the
+ * preflight that of the source it last moved on to; { run, close } when
+ * cold.
  *
  * Options:
  *   config    - path to vitest config file (for monorepo workspaces)
@@ -48,7 +49,7 @@ export async function createVitestRunner(sourceFile, options = {}) {
   const selection = { testFilter, testFiles, relatedTests, root }
   const previous = openWarmRunners.get(options.previousRunner)
   if (warm && canMoveOn(previous, vitestOpts))
-    return previous.moveOn(sourceFile, selection)
+    return previous.moveOn(sourceFile, { selection, preflightTimeout })
 
   const { createVitest } = await import('vitest/node')
   const startSession = () => startVitestSession(createVitest, vitestOpts)
@@ -74,7 +75,8 @@ function canMoveOn(previous, vitestOpts) {
  * Warm runner: one Vitest for every run, with no file watcher, so it runs
  * only what the runner asks it to, starting with the preflight, which is
  * stopped if it outlasts the preflight limit (the preflightTimeout option,
- * 5 minutes by default). A Vitest that the
+ * 5 minutes by default). Moved on to another source, it runs that
+ * source's preflight the same way. A Vitest that the
  * runner can't be built on is closed. abort() stops the run going, so
  * that the same Vitest can run the next mutant, and closing the runner
  * stops it first too.
@@ -92,17 +94,11 @@ async function warmRunner(startSession, vitestOpts, setup) {
 async function buildWarmRunner(session, vitestOpts, setup) {
   const { selection, sourceFile, preflightTimeout } = setup
   const { vitest } = session
-  const allSpecs = await testSpecsOf(vitest, selection)
-  const preflight =
-    await preflightWithinLimit(session, allSpecs, preflightTimeout)
   // The source the runner runs against, and the specs it runs
-  const current = {
-    sourceFile: realPathOf(sourceFile),
-    specs: await relatedSpecsOf(vitest, sourceFile, allSpecs, selection)
-  }
+  const current = await specsFor(vitest, sourceFile, selection)
 
   const runner = {
-    preflight,
+    preflight: await preflightWithinLimit(session, current, preflightTimeout),
     async run() {
       return runTieredSpecs(session, current.sourceFile, current.specs)
     },
@@ -117,15 +113,29 @@ async function buildWarmRunner(session, vitestOpts, setup) {
   }
   openWarmRunners.set(runner, {
     vitestOpts,
-    // No preflight runs for the new source, and the one the runner has is
-    // the first source's
-    async moveOn(newSourceFile, newSelection) {
-      await moveOnTo(vitest, current, newSourceFile, newSelection)
-      delete runner.preflight
+    async moveOn(newSourceFile, moveOptions) {
+      await moveOnTo(vitest, current, newSourceFile, moveOptions.selection)
+      runner.preflight = await preflightWithinLimit(
+        session, current, moveOptions.preflightTimeout)
       return runner
     }
   })
   return runner
+}
+
+/**
+ * The source a run is against, the specs it runs against each mutant, and
+ * those its preflight runs: the same, as they are the ones that judge it,
+ * or every spec when it has none.
+ */
+async function specsFor(vitest, sourceFile, selection) {
+  const allSpecs = await testSpecsOf(vitest, selection)
+  const specs = await relatedSpecsOf(vitest, sourceFile, allSpecs, selection)
+  return {
+    sourceFile: realPathOf(sourceFile),
+    specs,
+    preflightSpecs: specs.length ? specs : allSpecs
+  }
 }
 
 /**
@@ -139,26 +149,29 @@ async function moveOnTo(vitest, current, sourceFile, selection) {
   // the runs read from it
   vitest.invalidateFile(current.sourceFile)
   flushModuleState(vitest)
-  const allSpecs = await testSpecsOf(vitest, selection)
-  current.specs = await relatedSpecsOf(vitest, sourceFile, allSpecs, selection)
-  current.sourceFile = realPathOf(sourceFile)
+  Object.assign(current, await specsFor(vitest, sourceFile, selection))
 }
 
 /**
- * The preflight, unless it outlasts the limit: it is then stopped and comes
- * to PREFLIGHT_TIMED_OUT.
+ * The preflight of the source the runner runs against, with how long it
+ * took in ms, unless it outlasts the limit: it is then stopped and comes to
+ * PREFLIGHT_TIMED_OUT.
  */
-async function preflightWithinLimit(session, specs, limit) {
-  const run = session.run(specs)
+async function preflightWithinLimit(session, { preflightSpecs }, limit) {
+  const started = performance.now()
+  const run = session.run(preflightSpecs)
   if (await resolvesWithin(run, limit))
-    return preflightOf(await run)
+    return preflightOf(await run, Math.round(performance.now() - started))
   await session.abort()
   return PREFLIGHT_TIMED_OUT
 }
 
-/** What a failed preflight has to show: what failed, and what didn't end. */
-function preflightOf({ passed, failures, unfinished, errors }) {
-  return { passed, failures, unfinished, errors }
+/**
+ * What a preflight has to show: what failed, what didn't end, and how long
+ * it took.
+ */
+function preflightOf({ passed, failures, unfinished, errors }, duration) {
+  return { passed, failures, unfinished, errors, duration }
 }
 
 /**
