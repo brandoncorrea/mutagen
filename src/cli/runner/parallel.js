@@ -123,8 +123,8 @@ async function createRunnerWithOptions(options) {
   const { sourceFile, createRunner } = options
   const tempCopy = createTempCopy(process.cwd())
   const state = { sourceFile, tempSource: tempCopy.resolve(sourceFile) }
-  const startRunner = () =>
-    createRunner(state.tempSource, { root: tempCopy.root })
+  const startRunner = moreOptions =>
+    createRunner(state.tempSource, { root: tempCopy.root, ...moreOptions })
   state.runner = await startRunner()
 
   return {
@@ -152,14 +152,19 @@ function restoreOriginal(state) {
   writeFileSync(state.tempSource, readFileSync(state.sourceFile, 'utf-8'))
 }
 
+/**
+ * Only createRunner knows what a runner for the new source takes, so the
+ * runner is made again for it, given the one the worker has, which
+ * createRunner may move on to the new source and give back. Any other it
+ * gives back replaces that one, which is then closed.
+ */
 async function switchRunnerToFile(state, tempCopy, startRunner, newSourceFile) {
   restoreOriginal(state)
   state.sourceFile = newSourceFile
   state.tempSource = tempCopy.resolve(newSourceFile)
-  if (state.runner.switchFile)
-    return await state.runner.switchFile(state.tempSource)
-  await closeRunner(state.runner)
-  state.runner = await startRunner()
+  const previousRunner = state.runner
+  state.runner = await startRunner({ previousRunner })
+  if (state.runner !== previousRunner) await closeRunner(previousRunner)
 }
 
 async function runPool(

@@ -479,87 +479,6 @@ describe('runParallel', () => {
     expect(worker.run).toBeTypeOf('function')
     expect(worker.close).toBeTypeOf('function')
   })
-
-  it('pool worker has switchFile method', async () => {
-    mockFs({
-      [resolve('src/a.js')]: sourceCode,
-      [resolve('src/b.js')]: 'if (x === y) {}'
-    })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
-
-    let poolCreateRunner
-    createPool.mockImplementation(({ createRunner }) => {
-      poolCreateRunner = createRunner
-      return {
-        run: vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] })),
-        close: vi.fn().mockResolvedValue()
-      }
-    })
-
-    const innerRunner = {
-      run: vi.fn().mockResolvedValue({ passed: true, killedBy: [], coveredBy: [] }),
-      close: vi.fn().mockResolvedValue(),
-      switchFile: vi.fn()
-    }
-    const userCreateRunner = vi.fn().mockResolvedValue(innerRunner)
-
-    await runParallel({
-      sourceFile: resolve('src/a.js'),
-      mutationConfig,
-      createRunner: userCreateRunner,
-      workerCount: 2,
-      out: noop
-    })
-
-    const worker = await poolCreateRunner()
-    expect(worker.switchFile).toBeTypeOf('function')
-
-    await worker.switchFile(resolve('src/b.js'))
-    expect(innerRunner.switchFile).toHaveBeenCalled()
-  })
-
-  it('pool worker switchFile falls back to close+recreate when runner lacks switchFile', async () => {
-    mockFs({
-      [resolve('src/a.js')]: sourceCode,
-      [resolve('src/b.js')]: 'if (x === y) {}'
-    })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
-
-    let poolCreateRunner
-    createPool.mockImplementation(({ createRunner }) => {
-      poolCreateRunner = createRunner
-      return {
-        run: vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] })),
-        close: vi.fn().mockResolvedValue()
-      }
-    })
-
-    const firstRunner = {
-      run: vi.fn().mockResolvedValue({ passed: true, killedBy: [], coveredBy: [] }),
-      close: vi.fn().mockResolvedValue()
-    }
-    const secondRunner = {
-      run: vi.fn().mockResolvedValue({ passed: true, killedBy: [], coveredBy: [] }),
-      close: vi.fn().mockResolvedValue()
-    }
-    const userCreateRunner = vi.fn()
-      .mockResolvedValueOnce(firstRunner)
-      .mockResolvedValueOnce(secondRunner)
-
-    await runParallel({
-      sourceFile: resolve('src/a.js'),
-      mutationConfig,
-      createRunner: userCreateRunner,
-      workerCount: 2,
-      out: noop
-    })
-
-    const worker = await poolCreateRunner()
-    await worker.switchFile(resolve('src/b.js'))
-
-    expect(firstRunner.close).toHaveBeenCalled()
-    expect(userCreateRunner).toHaveBeenCalledTimes(3) // preflight + first worker + recreated worker
-  })
 })
 
 describe('createBatchPool', () => {
@@ -644,25 +563,6 @@ describe('a pool worker closing its runner', () => {
     expect(closedAtCleanup).toBe(true)
   })
 
-  it('moving to another source, starts another runner once the old one has closed, and runs on it', async () => {
-    const old = slowClosingRunner()
-    const next = fakePoolRunner([{ passed: false, killedBy: [] }])
-    let oldClosedAtStart
-    const createRunner = vi.fn()
-      .mockResolvedValueOnce(old)
-      .mockImplementationOnce(async () => {
-        oldClosedAtStart = old.closed
-        return next
-      })
-    const worker = await workerOver(createRunner)
-
-    await worker.switchFile(resolve('src/b.js'))
-    const result = await worker.run()
-
-    expect(oldClosedAtStart).toBe(true)
-    expect(result.passed).toBe(false)
-  })
-
   it('runParallel ends only once its preflight runner has closed', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const preflightRunner = slowClosingRunner([{ passed: true }])
@@ -684,20 +584,81 @@ describe('a pool worker closing its runner', () => {
 })
 
 describe('a pool worker moving to another source', () => {
-  it('writes the original of the source it leaves back before its runner switches', async () => {
-    let sourceLeftAtSwitch
-    const runner = { ...fakePoolRunner(), switchFile: vi.fn() }
+  it('makes its runner again for the source, given the runner it has', async () => {
+    const runner = fakePoolRunner()
+    const createRunner = vi.fn().mockResolvedValue(runner)
+    const worker = await workerOver(createRunner)
+
+    await worker.switchFile(resolve('src/b.js'))
+
+    expect(createRunner).toHaveBeenLastCalledWith(
+      '/tmp/mutagen-worker-0/src/b.js',
+      { root: '/tmp/mutagen-worker-0', previousRunner: runner })
+  })
+
+  it('closes the runner it had once createRunner has given another, and runs on that one', async () => {
+    const old = slowClosingRunner()
+    const next = fakePoolRunner([{ passed: false, killedBy: [] }])
+    let oldClosedAtStart
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(old)
+      .mockImplementationOnce(async () => {
+        oldClosedAtStart = old.closed
+        return next
+      })
+    const worker = await workerOver(createRunner)
+
+    await worker.switchFile(resolve('src/b.js'))
+    const result = await worker.run()
+
+    expect(oldClosedAtStart).toBe(false)
+    expect(old.closed).toBe(true)
+    expect(result.passed).toBe(false)
+  })
+
+  it('keeps the runner it had, open, when createRunner gives it back, and runs on it', async () => {
+    const runner =
+      fakePoolRunner([{ passed: true }, { passed: false, killedBy: [] }])
     const worker = await workerOver(vi.fn().mockResolvedValue(runner))
+    await worker.run()
+
+    await worker.switchFile(resolve('src/b.js'))
+    const result = await worker.run()
+
+    expect(runner.close).not.toHaveBeenCalled()
+    expect(result.passed).toBe(false)
+  })
+
+  it('keeps the runner it had, and closes it with itself, when createRunner throws for the source', async () => {
+    const runner = fakePoolRunner()
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(runner)
+      .mockRejectedValueOnce(new Error('no runner for src/b.js'))
+    const worker = await workerOver(createRunner)
+
+    await expect(worker.switchFile(resolve('src/b.js'))).rejects.toThrow()
+    expect(runner.close).not.toHaveBeenCalled()
+    await worker.close()
+
+    expect(runner.close).toHaveBeenCalled()
+  })
+
+  it('writes the original of the source it leaves back before it makes its runner again', async () => {
+    let sourceLeftAtCreate
+    const runner = fakePoolRunner()
+    const createRunner = vi.fn().mockResolvedValue(runner)
+    const worker = await workerOver(createRunner)
     worker.applyMutation('if (a !== b) {}')
     const [sourceLeft] = writeFileSync.mock.lastCall
-    runner.switchFile.mockImplementation(async () => {
-      sourceLeftAtSwitch = writeFileSync.mock.calls
+    createRunner.mockImplementation(async () => {
+      sourceLeftAtCreate = writeFileSync.mock.calls
         .filter(([path]) => path === sourceLeft).at(-1)[1]
+      return runner
     })
 
     await worker.switchFile(resolve('src/b.js'))
 
-    expect(sourceLeftAtSwitch).toBe(sourceCode)
+    expect(sourceLeftAtCreate).toBe(sourceCode)
   })
 })
 
@@ -781,7 +742,7 @@ describe('runners that never finish closing', () => {
     expect(createTempCopy.mock.results[0].value.cleanup).toHaveBeenCalled()
   })
 
-  it('a pool worker moving to another source gives up on, and starts another runner', async () => {
+  it('a pool worker moving to another source gives up on the runner it had, and goes on with another', async () => {
     const stuck = { ...fakePoolRunner([]), close: vi.fn(() => new Promise(() => {})) }
     const next = fakePoolRunner([])
     const createRunner = vi.fn()

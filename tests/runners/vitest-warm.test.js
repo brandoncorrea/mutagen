@@ -1,16 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync
-} from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 
 vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
 import { createVitest } from 'vitest/node'
 import { PREFLIGHT_LIMIT_MS } from '../../src/core/preflight-limit.js'
-import { createMockVitest, mockWithPreflightEndingAfter, runResult, runStuckInALoop, runStuckUntilItsWorkerIsKilled, runThatNeverEnds, useMockVitest, vitestOptionsPassed } from './vitest-helpers.js'
+import { createMockVitest, mockWithPreflightEndingAfter, moveOn, runResult, runStuckInALoop, runStuckUntilItsWorkerIsKilled, runThatNeverEnds, symlinkedProject, useMockVitest, vitestOptionsPassed } from './vitest-helpers.js'
 
 /** How long a cancelled run has before its workers are killed, as the README gives it. */
 const DOCUMENTED_STOP_WAIT_MS = 5000
@@ -41,21 +36,18 @@ describe('createVitestRunner', () => {
     })
 
     it('invalidates a source reached through a symlink by its real path', async () => {
-      const realRoot = realpathSync(mkdtempSync(join(tmpdir(), 'vitest-warm-')))
+      const project = symlinkedProject(['src/a.js'])
       try {
-        mkdirSync(join(realRoot, 'project/src'), { recursive: true })
-        writeFileSync(join(realRoot, 'project/src/a.js'), '')
-        symlinkSync(join(realRoot, 'project'), join(realRoot, 'link'))
         const mock = createMockVitest()
         useMockVitest(mock)
 
-        const runner = await createVitestRunner(join(realRoot, 'link/src/a.js'))
+        const runner = await createVitestRunner(project.linked('src/a.js'))
         await runner.run()
 
         expect(mock.invalidateFile)
-          .toHaveBeenCalledWith(join(realRoot, 'project/src/a.js'))
+          .toHaveBeenCalledWith(project.real('src/a.js'))
       } finally {
-        rmSync(realRoot, { recursive: true, force: true })
+        project.remove()
       }
     })
 
@@ -468,24 +460,76 @@ describe('createVitestRunner', () => {
     })
   })
 
-  describe('switchFile', () => {
-    it('updates the source file for invalidation on subsequent runs', async () => {
+  describe('moving the runner it is given on to another source', () => {
+    it('gives back that runner, in the Vitest it has', async () => {
+      useMockVitest(createMockVitest())
+      const runner = await createVitestRunner('src/a.js')
+
+      const moved = await moveOn(runner, 'src/b.js')
+
+      expect(moved).toBe(runner)
+      expect(createVitest).toHaveBeenCalledTimes(1)
+    })
+
+    it('gives back a runner whose Vitest started on the config and root given', async () => {
+      useMockVitest(createMockVitest())
+      const options = { config: 'vitest.config.js', root: '/app' }
+      const runner = await createVitestRunner('/app/src/a.js', options)
+
+      const moved = await moveOn(runner, '/app/src/b.js', options)
+
+      expect(moved).toBe(runner)
+    })
+
+    it('runs no preflight for the source, so has none, not the one of the source it left', async () => {
       const mock = createMockVitest()
       useMockVitest(mock)
-
       const runner = await createVitestRunner('src/a.js')
-      await runner.switchFile('src/b.js')
+      mock.runTestSpecifications.mockClear()
+
+      await moveOn(runner, 'src/b.js')
+
+      expect(mock.runTestSpecifications).not.toHaveBeenCalled()
+      expect(runner.preflight).toBeUndefined()
+    })
+
+    it('invalidates the source it moved on to before each run', async () => {
+      const mock = createMockVitest()
+      useMockVitest(mock)
+      const runner =
+        await moveOn(await createVitestRunner('src/a.js'), 'src/b.js')
+      mock.invalidateFile.mockClear()
+
       await runner.run()
 
       expect(mock.invalidateFile).toHaveBeenCalledWith('src/b.js')
     })
 
+    it('invalidates a source it moved on to through a symlink by its real path', async () => {
+      const project = symlinkedProject(['src/a.js', 'src/b.js'])
+      try {
+        const mock = createMockVitest()
+        useMockVitest(mock)
+        const runner = await moveOn(
+          await createVitestRunner(project.real('src/a.js')),
+          project.linked('src/b.js'))
+        mock.invalidateFile.mockClear()
+
+        await runner.run()
+
+        expect(mock.invalidateFile)
+          .toHaveBeenCalledWith(project.real('src/b.js'))
+      } finally {
+        project.remove()
+      }
+    })
+
     it('invalidates the source it leaves, whose last mutant Vitest still holds', async () => {
       const mock = createMockVitest()
       useMockVitest(mock)
-
       const runner = await createVitestRunner('src/a.js')
-      await runner.switchFile('src/b.js')
+
+      await moveOn(runner, 'src/b.js')
 
       expect(mock.invalidateFile).toHaveBeenCalledWith('src/a.js')
     })
@@ -499,15 +543,15 @@ describe('createVitestRunner', () => {
         callOrder.push('lookup')
         return []
       })
-
       const runner = await createVitestRunner('src/a.js')
       callOrder.length = 0
-      await runner.switchFile('src/b.js')
+
+      await moveOn(runner, 'src/b.js')
 
       expect(callOrder).toEqual(['src/a.js', 'lookup'])
     })
 
-    it('recomputes related specs for the new source file', async () => {
+    it('runs the specs related to the source it moved on to', async () => {
       const specs = [
         { moduleId: 'test/a.test.js' },
         { moduleId: 'test/b.test.js' }
@@ -517,9 +561,9 @@ describe('createVitestRunner', () => {
       mock.relatedTestFiles['src/a.js'] = ['test/a.test.js']
       mock.relatedTestFiles['src/b.js'] = ['test/b.test.js']
       useMockVitest(mock)
+      const runner =
+        await moveOn(await createVitestRunner('src/a.js'), 'src/b.js')
 
-      const runner = await createVitestRunner('src/a.js')
-      await runner.switchFile('src/b.js')
       await runner.run()
 
       expect(mock.runTestSpecifications).toHaveBeenLastCalledWith([
@@ -527,42 +571,83 @@ describe('createVitestRunner', () => {
       ])
     })
 
-    it('is not available on cold runners', async () => {
+    it('flushes the module graphs, so the modules of the sources it leaves don\'t pile up', async () => {
       const mock = createMockVitest()
       useMockVitest(mock)
-
-      const runner = await createVitestRunner('src/a.js', { warm: false })
-      expect(runner.switchFile).toBeUndefined()
-    })
-
-    it('flushes the module graphs on file switch to prevent OOM', async () => {
-      const mock = createMockVitest()
-      useMockVitest(mock)
-
       const runner = await createVitestRunner('src/a.js')
-      await runner.switchFile('src/b.js')
+
+      await moveOn(runner, 'src/b.js')
 
       const { vite } = mock.projects[0]
       expect(vite.moduleGraph.invalidateAll).toHaveBeenCalled()
       expect(vite.environments.ssr.moduleGraph.invalidateAll).toHaveBeenCalled()
     })
 
-    it('flushes before recomputing related specs', async () => {
+    it('flushes before it looks up the related specs', async () => {
       const mock = createMockVitest()
       useMockVitest(mock)
-
       const callOrder = []
-      mock.projects[0].vite.moduleGraph.invalidateAll.mockImplementation(() => callOrder.push('flush'))
+      const { moduleGraph } = mock.projects[0].vite
+      moduleGraph.invalidateAll.mockImplementation(() => callOrder.push('flush'))
       mock.getRelevantTestSpecifications.mockImplementation(async () => {
         callOrder.push('lookup')
         return []
       })
-
       const runner = await createVitestRunner('src/a.js')
       callOrder.length = 0
-      await runner.switchFile('src/b.js')
+
+      await moveOn(runner, 'src/b.js')
 
       expect(callOrder[0]).toBe('flush')
+    })
+  })
+
+  describe('given a runner it cannot move on to another source', () => {
+    it.each([
+      ['another config', { config: 'other.config.js', root: '/app' }],
+      ['another root', { config: 'vitest.config.js', root: '/other' }]
+    ])('starts a Vitest of its own for %s', async (_, options) => {
+      useMockVitest(createMockVitest())
+      const runner = await createVitestRunner('/app/src/a.js', {
+        config: 'vitest.config.js', root: '/app'
+      })
+
+      const next = await moveOn(runner, '/app/src/b.js', options)
+
+      expect(next).not.toBe(runner)
+      expect(createVitest).toHaveBeenLastCalledWith(
+        expect.objectContaining(options))
+    })
+
+    it('starts a Vitest of its own when the runner given has closed', async () => {
+      useMockVitest(createMockVitest())
+      const runner = await createVitestRunner('src/a.js')
+      await runner.close()
+
+      const next = await moveOn(runner, 'src/b.js')
+
+      expect(next).not.toBe(runner)
+      expect(createVitest).toHaveBeenCalledTimes(2)
+    })
+
+    it('gives a cold runner when asked for one, though given a warm one', async () => {
+      useMockVitest(createMockVitest())
+      const runner = await createVitestRunner('src/a.js')
+
+      const next = await moveOn(runner, 'src/b.js', { warm: false })
+
+      expect(next).not.toBe(runner)
+      expect(next.preflight).toBeUndefined()
+    })
+
+    it('starts a Vitest of its own when the runner given is a cold one', async () => {
+      useMockVitest(createMockVitest())
+      const runner = await createVitestRunner('src/a.js', { warm: false })
+
+      const next = await moveOn(runner, 'src/b.js')
+
+      expect(next).not.toBe(runner)
+      expect(next.preflight).toBeDefined()
     })
   })
 

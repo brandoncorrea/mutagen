@@ -58,6 +58,17 @@ Breaking changes:
 - The Vitest runner finds a source's tests with Vitest's own related lookup
   (as `--related` does); under Vitest 5 it had run every test file. The
   `testFile` filter now holds for every run, not only the preflight
+- With `--all --parallel`, mutagen no longer calls a runner's
+  `switchFile` to move it on to the next source: it calls `createRunner`
+  again, for that source, with the runner the worker has as
+  `previousRunner`, and closes that runner if `createRunner` gives back
+  another. It closes it once `createRunner` has returned, so a runner that
+  isn't moved is open beside its replacement while that one starts (0.1
+  closed it first): a runner that holds something only one may hold at a
+  time, such as a port or a lock, should move the runner it is given on.
+  The warm Vitest runner has no `switchFile` any more. A custom runner
+  with one is created again for each source, unless its `createRunner`
+  moves the runner it is given on and gives it back
 - The tests have 5 minutes to finish on the original source (the
   preflight), after which mutagen aborts, saying so. A suite that takes
   longer on the original sets `preflightTimeout` in the config, or
@@ -110,6 +121,17 @@ Other changes:
   source's mutants falsely, and Vitest's related lookup followed that
   mutant's imports. The runner now invalidates the source it leaves, so
   every mutant is judged against the original of every other source
+- With `--all --parallel`, a runner moved on to the next source kept the
+  options `createRunner` had given it for the first source a worker ran,
+  so test files chosen for that source (with `testFiles` or `testFile`
+  built from the source) judged the next sources' mutants, which could
+  survive or be killed falsely. Mutagen now calls `createRunner` for each
+  source a worker moves on to, so every source is judged by the options
+  given for it, as without `--parallel`. A warm Vitest runner given one of
+  its own as `previousRunner`, whose Vitest runs the same `config` and
+  `root`, moves that Vitest on to the source, with the test files, filter
+  and `relatedTests` given for it, and no preflight; any other gets a
+  Vitest of its own
 - `--retest` matched each file's mutants against the survivors of every
   file in the report, so a retest of more than one file said of each file
   that the other files' survivors no longer existed in it, counted them as

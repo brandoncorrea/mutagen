@@ -26,10 +26,10 @@ process.on('message', async ({ id, command, ...args }) => {
   }
 })
 
-async function carryOut(command, { options, timeout, sourceFile }) {
+async function carryOut(command, { options, timeout }) {
   if (command === 'create') return createRunner(options)
   if (command === 'run') return withTimeout(runner.run, timeout)
-  if (command === 'switchFile') return runner.switchFile(sourceFile)
+  if (command === 'moveOn') return moveRunnerOn(options)
   if (command === 'abort') return runner.abort()
   if (command === 'close') return runner.close()
   throw new Error(`unknown command: ${command}`)
@@ -53,6 +53,17 @@ async function createRunner({ sourceFile, relatedTests, ...options }) {
     preflight: runner.preflight,
     vitestVersion: vitestVersionOfRunner()
   }
+}
+
+/**
+ * Creates the runner again for another source, given the one it has, as
+ * mutagen does when it moves a worker on to another source, and closes
+ * that one if another comes back.
+ */
+async function moveRunnerOn(options) {
+  const previousRunner = runner
+  await createRunner({ ...options, previousRunner })
+  if (runner !== previousRunner) await previousRunner.close()
 }
 
 /** The version of the Vitest that the installed runner's imports reach. */

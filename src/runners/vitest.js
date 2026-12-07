@@ -1,7 +1,7 @@
 /**
  * Vitest test runner adapter.
- * Runner interface: { preflight, run, switchFile, abort, close } when warm,
- * { run, close } when cold.
+ * Runner interface: { preflight (none once moved), run, abort, close }
+ * when warm, { run, close } when cold.
  *
  * Options:
  *   config    - path to vitest config file (for monorepo workspaces)
@@ -17,6 +17,12 @@
  *               runner runs those against it, and none when there are none
  *   warm      - one Vitest for every run (default: true); a fresh one for
  *               each run when false.
+ *   preflightTimeout - how long a warm runner's preflight has, in ms
+ *               (default: 5 minutes); one that outlasts it is stopped
+ *   previousRunner - a runner this module made. If it is open and warm,
+ *               and a warm one is asked for on the config and root its
+ *               Vitest started on, it is moved on to the source and given
+ *               back; otherwise the runner is made as without it
  */
 
 import {
@@ -28,21 +34,40 @@ import {
   realPathOf, relatedSpecsOf, splitSpecs, testSpecsOf
 } from './vitest-specs.js'
 
+// Each open warm runner, with the options its Vitest started on and how to
+// move it on to another source, for when it comes back as previousRunner
+const openWarmRunners = new WeakMap()
+
 export async function createVitestRunner(sourceFile, options = {}) {
   const {
     testFile, testFiles, relatedTests, root, warm = true,
     preflightTimeout = PREFLIGHT_LIMIT_MS
   } = options
-  const { createVitest } = await import('vitest/node')
   const vitestOpts = createVitestOptions(options)
-  const startSession = () => startVitestSession(createVitest, vitestOpts)
   const testFilter = testFile ? [testFile] : []
   const selection = { testFilter, testFiles, relatedTests, root }
+  const previous = openWarmRunners.get(options.previousRunner)
+  if (warm && canMoveOn(previous, vitestOpts))
+    return previous.moveOn(sourceFile, selection)
 
+  const { createVitest } = await import('vitest/node')
+  const startSession = () => startVitestSession(createVitest, vitestOpts)
   if (!warm)
     return coldRunner(startSession, selection, sourceFile)
 
-  return warmRunner(startSession, selection, sourceFile, preflightTimeout)
+  return warmRunner(
+    startSession, vitestOpts, { selection, sourceFile, preflightTimeout }
+  )
+}
+
+/**
+ * Whether there is an open warm runner to move on, whose Vitest is the
+ * one these options would start: one on the same config and root.
+ */
+function canMoveOn(previous, vitestOpts) {
+  return previous !== undefined
+    && previous.vitestOpts.config === vitestOpts.config
+    && previous.vitestOpts.root === vitestOpts.root
 }
 
 /**
@@ -54,49 +79,69 @@ export async function createVitestRunner(sourceFile, options = {}) {
  * that the same Vitest can run the next mutant, and closing the runner
  * stops it first too.
  */
-async function warmRunner(startSession, selection, sourceFile, limit) {
+async function warmRunner(startSession, vitestOpts, setup) {
   const session = await startSession()
   try {
-    return await buildWarmRunner(session, selection, sourceFile, limit)
+    return await buildWarmRunner(session, vitestOpts, setup)
   } catch (error) {
     await session.vitest.close()
     throw error
   }
 }
 
-async function buildWarmRunner(session, selection, sourceFile, limit) {
+async function buildWarmRunner(session, vitestOpts, setup) {
+  const { selection, sourceFile, preflightTimeout } = setup
   const { vitest } = session
   const allSpecs = await testSpecsOf(vitest, selection)
-  const preflight = await preflightWithinLimit(session, allSpecs, limit)
-  const specsFor = source =>
-    relatedSpecsOf(vitest, source, allSpecs, selection)
+  const preflight =
+    await preflightWithinLimit(session, allSpecs, preflightTimeout)
+  // The source the runner runs against, and the specs it runs
+  const current = {
+    sourceFile: realPathOf(sourceFile),
+    specs: await relatedSpecsOf(vitest, sourceFile, allSpecs, selection)
+  }
 
-  let currentSourceFile = realPathOf(sourceFile)
-  let specs = await specsFor(sourceFile)
-
-  return {
+  const runner = {
     preflight,
-    async switchFile(newSourceFile) {
-      // The source left has its original back, but Vitest's module cache
-      // holds its last mutant until the file itself is invalidated: the
-      // flush below doesn't reach that cache, and the related lookup and
-      // the runs read from it
-      vitest.invalidateFile(currentSourceFile)
-      flushModuleState(vitest)
-      currentSourceFile = realPathOf(newSourceFile)
-      specs = await specsFor(newSourceFile)
-    },
     async run() {
-      return runTieredSpecs(session, currentSourceFile, specs)
+      return runTieredSpecs(session, current.sourceFile, current.specs)
     },
     async abort() {
       await session.abort()
     },
     async close() {
+      openWarmRunners.delete(runner)
       await session.abort()
       await vitest.close()
     }
   }
+  openWarmRunners.set(runner, {
+    vitestOpts,
+    // No preflight runs for the new source, and the one the runner has is
+    // the first source's
+    async moveOn(newSourceFile, newSelection) {
+      await moveOnTo(vitest, current, newSourceFile, newSelection)
+      delete runner.preflight
+      return runner
+    }
+  })
+  return runner
+}
+
+/**
+ * Has a warm runner's Vitest run another source, with the test files the
+ * selection given for it chooses.
+ */
+async function moveOnTo(vitest, current, sourceFile, selection) {
+  // The source left has its original back, but Vitest's module cache
+  // holds its last mutant until the file itself is invalidated: the
+  // flush below doesn't reach that cache, and the related lookup and
+  // the runs read from it
+  vitest.invalidateFile(current.sourceFile)
+  flushModuleState(vitest)
+  const allSpecs = await testSpecsOf(vitest, selection)
+  current.specs = await relatedSpecsOf(vitest, sourceFile, allSpecs, selection)
+  current.sourceFile = realPathOf(sourceFile)
 }
 
 /**

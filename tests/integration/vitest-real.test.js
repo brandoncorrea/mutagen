@@ -227,8 +227,8 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest, with a test file
     expect(project.testFilesRun().sort()).toEqual(['math', 'total'])
   })
 
-  it('runs the tests of the source it switched to', async () => {
-    await runner.switchFile(project.resolve('src/total.js'))
+  it('runs the tests of the source it moved on to', async () => {
+    await runner.moveOnTo(project.resolve('src/total.js'))
     project.forgetRuns()
     project.writeFile('src/total.js', TOTAL_STARTING_AT_ONE)
 
@@ -241,23 +241,23 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest, with a test file
     })
   })
 
-  it('runs the source it switched to against the original of the source it left', async () => {
+  it('runs the source it moved on to against the original of the source it left', async () => {
     project.writeSource(MATH_MUTANTS.subtracting)
     await runner.run()
     project.writeSource(ORIGINAL_MATH)
-    await runner.switchFile(project.resolve('src/total.js'))
+    await runner.moveOnTo(project.resolve('src/total.js'))
 
     const result = await runner.run()
 
     expect(result).toMatchObject({ passed: true, killedBy: [] })
   })
 
-  it('finds the tests of the source it switched to through the original of the source it left', async () => {
-    await runner.switchFile(project.resolve('src/total.js'))
+  it('finds the tests of the source it moved on to through the original of the source it left', async () => {
+    await runner.moveOnTo(project.resolve('src/total.js'))
     project.writeFile('src/total.js', TOTAL_ADDING_BY_ITSELF)
     await runner.run()
     project.writeFile('src/total.js', ORIGINAL_TOTAL)
-    await runner.switchFile(project.sourceFile)
+    await runner.moveOnTo(project.sourceFile)
     project.writeSource(MATH_MUTANTS.rightOnlyForTwoAndThree)
 
     const result = await runner.run()

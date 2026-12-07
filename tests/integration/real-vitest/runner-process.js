@@ -34,7 +34,9 @@ export async function startRunnerProcess(project, options = {}) {
     preflight,
     vitestVersion,
     run: ({ timeout } = {}) => request('run', { timeout }),
-    switchFile: sourceFile => request('switchFile', { sourceFile }),
+    moveOnTo: (sourceFile, moreOptions) => request('moveOn', {
+      options: { sourceFile, root: project.root, ...options, ...moreOptions }
+    }),
     abort: () => request('abort'),
     closesWithin: ms => isDoneWithin(request('close'), ms),
     exitsOnItsOwnWithin: ms => isDoneWithin(exitOnItsOwn(child), ms)

@@ -174,23 +174,42 @@ describe('the preflight limit given to the runner', () => {
     expect(options).toEqual({ preflightTimeout: 45_000 })
   })
 
-  it('is given to the runners of a --parallel run\'s workers too', async () => {
+  /** How the pool of a --parallel run with the limit given makes a worker. */
+  async function workerFactoryOf(createRunner) {
     let workerFactory
-    createPool.mockImplementation(({ createRunner }) => {
-      workerFactory = createRunner
+    createPool.mockImplementation(options => {
+      workerFactory = options.createRunner
       return { run: async () => outcomes(), close: async () => {} }
     })
-    const createRunner = runnerFactory()
     const manual = createTestRunner({
       mutators: testMutators, sources: ['src/a.js'], createRunner
     })
     await manual.run(['src/a.js', '--parallel', '--preflight-timeout', '45000'])
+    return workerFactory
+  }
+
+  it('is given to the runners of a --parallel run\'s workers too', async () => {
+    const createRunner = runnerFactory()
+    const workerFactory = await workerFactoryOf(createRunner)
 
     await workerFactory()
 
     expect(createRunner).toHaveBeenLastCalledWith(
       expect.any(String),
       { root: expect.any(String), preflightTimeout: 45_000 }
+    )
+  })
+
+  it('is given, with the runner the worker had, to the runner a worker asks for when it moves on to another source', async () => {
+    const createRunner = runnerFactory()
+    const worker = await (await workerFactoryOf(createRunner))()
+    const previousRunner = await createRunner.mock.results.at(-1).value
+
+    await worker.switchFile(resolve('src/b.js'))
+
+    expect(createRunner).toHaveBeenLastCalledWith(
+      expect.any(String),
+      { root: expect.any(String), previousRunner, preflightTimeout: 45_000 }
     )
   })
 

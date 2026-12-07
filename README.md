@@ -54,6 +54,16 @@ Breaking changes:
 - The Vitest runner no longer collects coverage, watches no files, and
   runs only the test files related to the source (and, with `testFile`,
   only those the filter matches) in every run.
+- With `--all --parallel`, mutagen no longer calls a runner's
+  `switchFile` to move it on to the next source. It calls `createRunner`
+  again, for that source, with the runner it has as `previousRunner`, and
+  closes that runner if `createRunner` gives back another (see
+  [Runner interface](#runner-interface)). A custom runner with a
+  `switchFile` is created again for each source unless its `createRunner`
+  moves the runner it is given on and gives it back. Mutagen closes the
+  runner it had once `createRunner` has returned, so a runner that isn't
+  moved is open beside its replacement while that one starts: 0.1 closed
+  it first.
 - The tests have 5 minutes to finish on the original source (the
   preflight), and mutagen aborts, saying so, if they don't. A suite that
   takes longer sets `preflightTimeout` in the config, or
@@ -317,7 +327,9 @@ Mutagen creates a temporary worktree (project copy) and writes mutations there. 
 | `unfinished` | The test files that did not finish (optional) |
 | `errors` | Errors from outside any test (optional) |
 
-A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them) and `switchFile(sourceFile)` (move on to another source without being created again). Mutagen puts the original of the source a runner leaves back before it calls `switchFile`, so a runner that caches modules should read that source again. A failed run of `run()` that is not `inconclusive` counts as a kill. A `run()` that throws, other than by timing out, is an `error`.
+A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them). A failed run of `run()` that is not `inconclusive` counts as a kill. A `run()` that throws, other than by timing out, is an `error`.
+
+With `--all --parallel`, each worker goes on from source to source. For each source after its first, mutagen calls `createRunner` again, for that source, with the runner the worker has as `previousRunner` in the options, so that whatever `createRunner` builds from the source holds for every source. `createRunner` may move that runner on to the new source and give it back, rather than create another: it then runs as a runner created for the new source would, and has no `preflight` unless it ran one for that source. Any other runner it gives back takes its place, and mutagen then closes the one it had, so the two are open at once while `createRunner` makes the new one. A runner that holds something only one may hold at a time, such as a port or a lock, should move the runner it is given on. Mutagen puts the original of the source a runner leaves back before it calls `createRunner`, so a runner that caches modules should read that source again.
 
 A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is stopped before the next mutant, which gets a run of its own. A runner may have `abort()` for that: it stops the run going, so the same runner can run the next mutant. Mutagen gives it 15 seconds. A runner with no `abort()`, or whose `abort()` fails or runs out of time, is closed and created again, on the original source.
 
@@ -392,6 +404,26 @@ createManualRunner({
 
 An answer that is not a list is an error that names the source. Cold
 mode (`warm: false`) runs every test file, or those `relatedTests` names.
+
+Mutagen calls `createRunner` for every source, `--parallel` or not, so
+options built there from the source hold for that source only, such as
+test files of its own:
+
+```js
+createRunner: (sourceFile, options) => createVitestRunner(sourceFile, {
+  ...options,
+  testFiles: [`tests/${basename(sourceFile, '.js')}.test.js`]
+})
+```
+
+Pass `createRunner`'s options on, as above. With `--all --parallel` they
+hold the worker's runner as `previousRunner` (see
+[Runner interface](#runner-interface)), and a warm runner given one of its
+own, whose Vitest runs the same `config` and `root`, moves that Vitest on to
+the source rather than start another. It runs no preflight for the
+source, and runs against each mutant the test files that the `testFile`,
+`testFiles` and `relatedTests` given for the source choose. Given any other runner, it
+starts a Vitest of its own.
 
 ## Jest runner
 

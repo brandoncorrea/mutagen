@@ -8,7 +8,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
-import { createMockVitest, useMockVitest } from './vitest-helpers.js'
+import { createMockVitest, moveOn, symlinkedProject, useMockVitest } from './vitest-helpers.js'
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -117,21 +117,18 @@ describe('createVitestRunner, given testFiles', () => {
   })
 
   it('matches test files given through a symlink to Vitest\'s real paths', async () => {
-    const realRoot = realpathSync(mkdtempSync(join(tmpdir(), 'vitest-test-files-')))
+    const project = symlinkedProject(['test/a.test.js'])
     try {
-      mkdirSync(join(realRoot, 'project/test'), { recursive: true })
-      writeFileSync(join(realRoot, 'project/test/a.test.js'), '')
-      symlinkSync(join(realRoot, 'project'), join(realRoot, 'link'))
-      const realSpec = { moduleId: join(realRoot, 'project/test/a.test.js') }
+      const realSpec = { moduleId: project.real('test/a.test.js') }
       const mock = mockVitestWith([realSpec, specB])
 
       await createVitestRunner('/app/src/z.js', {
-        root: join(realRoot, 'link'), testFiles: ['test/a.test.js']
+        root: project.linked(), testFiles: ['test/a.test.js']
       })
 
       expect(runsAsked(mock)).toEqual([[realSpec]])
     } finally {
-      rmSync(realRoot, { recursive: true, force: true })
+      project.remove()
     }
   })
 
@@ -154,6 +151,119 @@ describe('createVitestRunner, given testFiles', () => {
     await runner.run()
 
     expect(runsAsked(mock)).toEqual([[specC]])
+  })
+})
+
+describe('createVitestRunner, moving the runner it is given on to another source', () => {
+  it('runs the test files given for the source it moves on to', async () => {
+    const mock = mockVitestWith([specA, specB, specC])
+    const runner = await createVitestRunner('/app/src/a.js', {
+      root: ROOT, testFiles: ['test/a.test.js']
+    })
+    await moveOn(runner, '/app/src/b.js', {
+      root: ROOT, testFiles: ['test/c.test.js']
+    })
+    mock.runTestSpecifications.mockClear()
+
+    await runner.run()
+
+    expect(runsAsked(mock)).toEqual([[specC]])
+  })
+
+  it('runs, of the test files given for every source, those related to the source it moves on to', async () => {
+    const mock = mockVitestWith([specA, specB, specC])
+    mock.relatedTestFiles['/app/src/b.js'] = [specB.moduleId]
+    const options = {
+      root: ROOT, testFiles: ['test/a.test.js', 'test/b.test.js']
+    }
+    const runner = await createVitestRunner('/app/src/a.js', options)
+    await moveOn(runner, '/app/src/b.js', options)
+    mock.runTestSpecifications.mockClear()
+
+    await runner.run()
+
+    expect(runsAsked(mock)).toEqual([[specB]])
+  })
+
+  it('looks among the test files the testFile filter given for the source it moves on to matches', async () => {
+    const mock = mockVitestWith([specA])
+    const runner = await createVitestRunner('/app/src/a.js', {
+      root: ROOT, testFile: 'a.test'
+    })
+    mock.globTestSpecifications.mockClear()
+
+    await moveOn(runner, '/app/src/b.js', { root: ROOT, testFile: 'b.test' })
+
+    expect(mock.globTestSpecifications).toHaveBeenCalledWith(['b.test'])
+    expect(mock.globTestSpecifications).not.toHaveBeenCalledWith(['a.test'])
+  })
+
+  it('runs the test files the relatedTests hook given for the source it moves on to names', async () => {
+    const mock = mockVitestWith([specA, specB])
+    const runner = await createVitestRunner('/app/src/a.js', {
+      root: ROOT, relatedTests: () => ['test/a.test.js']
+    })
+    await moveOn(runner, '/app/src/b.js', {
+      root: ROOT, relatedTests: () => ['test/b.test.js']
+    })
+    mock.runTestSpecifications.mockClear()
+
+    await runner.run()
+
+    expect(runsAsked(mock)).toEqual([[specB]])
+  })
+
+  it('runs on against the source it had when the test files given for the next are not ones Vitest runs', async () => {
+    const mock = mockVitestWith([specA, specB])
+    const runner = await createVitestRunner('/app/src/a.js', {
+      root: ROOT, testFiles: ['test/a.test.js']
+    })
+
+    await expect(moveOn(runner, '/app/src/b.js', {
+      root: ROOT, testFiles: ['test/gone.test.js']
+    })).rejects.toThrow('test/gone.test.js')
+    mock.runTestSpecifications.mockClear()
+    mock.invalidateFile.mockClear()
+    await runner.run()
+
+    expect(runsAsked(mock)).toEqual([[specA]])
+    expect(mock.invalidateFile).toHaveBeenCalledWith('/app/src/a.js')
+  })
+
+  it('runs on against the source it had when the relatedTests hook given for the next gives no list', async () => {
+    const mock = mockVitestWith([specA, specB])
+    const runner = await createVitestRunner('/app/src/a.js', {
+      root: ROOT, relatedTests: () => ['test/a.test.js']
+    })
+
+    await expect(moveOn(runner, '/app/src/b.js', {
+      root: ROOT, relatedTests: () => undefined
+    })).rejects.toThrow('src/b.js')
+    mock.runTestSpecifications.mockClear()
+    mock.invalidateFile.mockClear()
+    await runner.run()
+
+    expect(runsAsked(mock)).toEqual([[specA]])
+    expect(mock.invalidateFile).toHaveBeenCalledWith('/app/src/a.js')
+    expect(runner.preflight).toMatchObject({ passed: true })
+  })
+
+  it('runs no test for a source given no test files: no test ran, so no verdict', async () => {
+    const mock = mockVitestWith([specA, specB])
+    const runner = await createVitestRunner('/app/src/a.js', {
+      root: ROOT, testFiles: ['test/a.test.js']
+    })
+    await moveOn(runner, '/app/src/b.js', { root: ROOT, testFiles: [] })
+    mock.runTestSpecifications.mockClear()
+
+    const result = await runner.run()
+
+    expect(mock.runTestSpecifications).not.toHaveBeenCalled()
+    expect(result).toMatchObject({
+      passed: false,
+      inconclusive: true,
+      errors: [expect.stringContaining('asked for no test file')]
+    })
   })
 })
 
@@ -212,20 +322,6 @@ describe('createVitestRunner, given relatedTests', () => {
     const runner = await createVitestRunner('/app/src/z.js', {
       root: ROOT, relatedTests: async () => ['test/b.test.js']
     })
-    mock.runTestSpecifications.mockClear()
-
-    await runner.run()
-
-    expect(runsAsked(mock)).toEqual([[specB]])
-  })
-
-  it('asks the hook again about a source it switches to', async () => {
-    const mock = mockVitestWith([specA, specB])
-    const related = { 'src/y.js': ['test/a.test.js'], 'src/z.js': ['test/b.test.js'] }
-    const runner = await createVitestRunner('/app/src/y.js', {
-      root: ROOT, relatedTests: source => related[source]
-    })
-    await runner.switchFile('/app/src/z.js')
     mock.runTestSpecifications.mockClear()
 
     await runner.run()

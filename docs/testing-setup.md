@@ -197,11 +197,14 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 |--------|---------|
 | `createMockVitest()` | Mock Vitest: its runs end each test module asked for, in `testFileStates[moduleId]` (`'passed'` by default), with `unhandledErrors`; its related lookup finds `relatedTestFiles[source]` |
 | `useMockVitest(mock)` | Serves the mock from the mocked `createVitest` |
+| `mockWithPreflightEndingAfter(ms)` | A mock Vitest, served, whose preflight ends after `ms`, or for `Infinity` is stuck in a loop; run it under fake timers |
+| `moveOn(runner, sourceFile, options)` | Asks `createVitestRunner` for a runner for the source, given `runner` as `previousRunner`, as mutagen does to move a worker's runner on |
 | `vitestOptionsPassed()` | The options the runner created Vitest with |
 | `runResult(unhandledErrors)` | What `runTestSpecifications` resolves to |
 | `runStuckInALoop(mock)` | The next run hangs until a second cancel, as one with a worker stuck in a loop does |
 | `runStuckUntilItsWorkerIsKilled(mock)` | The next run starts a worker and hangs until it is killed; returns the worker |
 | `runThatNeverEnds(mock)` | The next run, and its cancels, never end |
+| `symlinkedProject(files)` | A project in a fresh temp directory with the `files` given (empty), and a symlink to it: `real(path)`, `linked(path)`, `remove()` |
 
 ### `tests/integration/real-vitest/`
 
@@ -222,11 +225,12 @@ instead. They take a few seconds each, so they run apart from the unit tests
 | `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
 | `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
 | `ORIGINAL_MATH`, `ORIGINAL_TOTAL` | The originals of `src/math.js` and `src/total.js`, to write back after a mutant |
-| `startRunnerProcess(project, options)` | Starts the runner; `preflight`, `run({ timeout })`, `switchFile(sourceFile)`, `abort()`, `closesWithin(ms)`, `exitsOnItsOwnWithin(ms)`. Options go over IPC as JSON, so `relatedTests` is given as the list of test files its hook returns |
+| `startRunnerProcess(project, options)` | Starts the runner; `preflight`, `run({ timeout })`, `moveOnTo(sourceFile, options)` (creates the runner again for another source, given the one it has, as mutagen does), `abort()`, `closesWithin(ms)`, `exitsOnItsOwnWithin(ms)`. Options go over IPC as JSON, so `relatedTests` is given as the list of test files its hook returns |
 | `RUNNER_MODES` | The runner's warm and cold modes, for `describe.each` |
 | `projectWithALoopingMutant({ warm })` | A project whose `src/count.js` has a mutant that loops forever, then one the tests kill and one they don't, with a mutagen config that makes only those; its Vitest runner is warm unless `warm` is false |
 | `projectWhoseFirstSourceHasNoMutant()` | A project whose first source, `src/greeting.js`, has no mutant, and whose next, `src/math.js`, has one its tests kill and one they don't, with a mutagen config that makes only those |
 | `projectWhoseTestImportsAnEarlierSource()` | A project whose second source's test file, `tests/math.test.js`, imports the first source, `src/double.js`, too; its config gives `src/double.js` one mutant (`* → /`), and `src/math.js` one its tests kill (`+ → -`) and one they don't (`> → >=`) |
+| `projectWhoseSourcesHaveTheirOwnTestFiles()` | A project of three sources, `src/double.js`, `src/half.js` and `src/math.js`, each with a test file of its own, whose config's `createRunner` gives each source only that test file (`testFiles`, built from the source's name); it gives `src/double.js` one mutant its tests kill (`* → /`), `src/half.js` one (`/ → *`), and `src/math.js` one they kill (`+ → -`) and one they don't (`> → >=`) |
 | `runMutagen(project, args)` | Runs mutagen's command line in the project, in a process group the project owns; resolves to `{ exitCode, stdout, stderr, leftRunning }` |
 | `looping-process.js` | A script stuck in a loop, for the worker tracker's test |
 | `ON_WINDOWS` | For `describe.skipIf`: the harness doesn't run on Windows |

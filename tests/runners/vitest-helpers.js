@@ -1,8 +1,15 @@
 import { channel } from 'node:diagnostics_channel'
 import { EventEmitter } from 'node:events'
+import {
+  mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 
 import { vi } from 'vitest'
 import { createVitest } from 'vitest/node'
+
+import { createVitestRunner } from '../../src/runners/vitest.js'
 
 function createMockModuleGraph() {
   return { invalidateAll: vi.fn() }
@@ -152,6 +159,15 @@ export function useMockVitest(mock) {
 }
 
 /**
+ * Has createVitestRunner move the runner given on to the source, as
+ * mutagen does: it asks for a runner for that source, with the one it has
+ * as previousRunner.
+ */
+export function moveOn(runner, sourceFile, options = {}) {
+  return createVitestRunner(sourceFile, { ...options, previousRunner: runner })
+}
+
+/**
  * A mock Vitest whose preflight (its first run) ends after ms, or, for
  * Infinity, is stuck in a loop. Run it under fake timers.
  */
@@ -169,4 +185,24 @@ export function mockWithPreflightEndingAfter(ms) {
 /** The options the runner passed to Vitest when it created it. */
 export function vitestOptionsPassed() {
   return createVitest.mock.calls[0][0]
+}
+
+/**
+ * A project in a fresh temp directory, reached by its real path, with the
+ * given files (empty), and a symlink to it: real(path) and linked(path)
+ * give a path in it each way, and remove() takes it all away.
+ */
+export function symlinkedProject(files) {
+  const tempDir = realpathSync(mkdtempSync(join(tmpdir(), 'vitest-runner-')))
+  const real = (path = '') => join(tempDir, 'project', path)
+  for (const file of files) {
+    mkdirSync(dirname(real(file)), { recursive: true })
+    writeFileSync(real(file), '')
+  }
+  symlinkSync(real(), join(tempDir, 'link'))
+  return {
+    real,
+    linked: (path = '') => join(tempDir, 'link', path),
+    remove: () => rmSync(tempDir, { recursive: true, force: true })
+  }
 }

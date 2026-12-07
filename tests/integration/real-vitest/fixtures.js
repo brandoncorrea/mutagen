@@ -291,3 +291,52 @@ it('doubles too', () => expect(double(3)).toBe(6))
     }
   }
 }
+
+/**
+ * A project to run mutagen on with --all, with three sources, each with a
+ * test file of its own, and a config whose createRunner gives each source
+ * only that test file (testFiles, built from the source's name). Its
+ * config gives src/double.js one mutant (* → /), which
+ * tests/double.test.js catches, src/half.js one (/ → *), which
+ * tests/half.test.js catches, and src/math.js two: one that
+ * tests/math.test.js catches (+ → -) and one that no test does (> → >=).
+ */
+export function projectWhoseSourcesHaveTheirOwnTestFiles() {
+  return {
+    sourceFile: 'src/math.js',
+    files: {
+      'mutagen.config.js': `import { basename } from 'node:path'
+import { createVitestRunner, mutators } from '@bwawan/mutagen'
+
+const NAMES = ['* → /', '/ → *', '+ → -', '> → >=']
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
+  include: ['src/**/*.js'],
+  createRunner: (sourceFile, options) => createVitestRunner(sourceFile, {
+    ...options,
+    testFiles: [\`tests/\${basename(sourceFile, '.js')}.test.js\`]
+  })
+}
+`,
+      'vitest.config.js': DEFAULT_CONFIG,
+      'src/double.js': 'export const double = n => n * 2\n',
+      'tests/double.test.js': testFile('double', `import { double } from '../src/double.js'
+
+it('doubles', () => expect(double(2)).toBe(4))
+`),
+      'src/half.js': 'export const half = n => n / 2\n',
+      'tests/half.test.js': testFile('half', `import { half } from '../src/half.js'
+
+it('halves', () => expect(half(4)).toBe(2))
+`),
+      'src/math.js': `${ORIGINAL_MATH}export const isPositive = n => n > 0
+`,
+      'tests/math.test.js': testFile('math', `import { add, isPositive } from '../src/math.js'
+
+it('adds', () => expect(add(2, 3)).toBe(5))
+it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
+`)
+    }
+  }
+}
