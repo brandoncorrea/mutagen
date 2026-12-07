@@ -90,16 +90,33 @@ export const nullishCoalescing = [
   logicalOpSwap('?? → ||', '??', '||')
 ]
 
+// The ?. that follows an operand, past whitespace, the closing parentheses of
+// a parenthesised operand and comments (which may hold a ?.). A line comment
+// ends at any line terminator, as `.` does. Sticky, so it matches only from
+// the `lastIndex` set before each use, and leaves `lastIndex` after the ?. it
+// found.
+const OPERATOR_AFTER_OPERAND = /(?:[\s)]|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/.*)*\?\./y
+
+// Babel emits a?.b and a?.[k] as OptionalMemberExpression and a?.() as
+// OptionalCallExpression. Only the link that holds the ?. gets a mutant: in
+// a?.b.c the outer .c is also an OptionalMemberExpression, with `optional`
+// false. A link with `optional` true always has the ?. right after its
+// operand, past any whitespace, parentheses and comments. Dropping the ?.
+// keeps the code valid: a?.b becomes a.b, but a?.[k] becomes a[k] and a?.()
+// becomes a(), since a.[k] and a.() do not parse.
 export const optionalChaining = [
   {
     name: '?. → .',
-    types: ['MemberExpression', 'CallExpression'],
+    types: ['OptionalMemberExpression', 'OptionalCallExpression'],
     test: node => node.optional === true,
-    mutate: ({ object, callee, start }, source) => {
-      const searchFrom = object?.end ?? callee?.end ?? start
-      const idx = source.indexOf('?.', searchFrom)
-      if (idx === -1) return null
-      return { start: idx, end: idx + 2, replacement: '.' }
+    mutate: (node, source) => {
+      const isCall = node.type === 'OptionalCallExpression'
+      const operandEnd = (isCall ? node.callee : node.object).end
+      OPERATOR_AFTER_OPERAND.lastIndex = operandEnd
+      OPERATOR_AFTER_OPERAND.exec(source)
+      const start = OPERATOR_AFTER_OPERAND.lastIndex - 2
+      const isPlainMember = !isCall && !node.computed
+      return { start, end: start + 2, replacement: isPlainMember ? '.' : '' }
     }
   }
 ]

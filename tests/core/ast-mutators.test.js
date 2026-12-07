@@ -29,7 +29,7 @@ describe('ast-mutators', () => {
       const valid = new Set([
         'BinaryExpression', 'LogicalExpression', 'UnaryExpression',
         'UpdateExpression', 'AssignmentExpression', 'CallExpression',
-        'MemberExpression', 'OptionalMemberExpression',
+        'MemberExpression', 'OptionalMemberExpression', 'OptionalCallExpression',
         'ConditionalExpression', 'ReturnStatement', 'ThrowStatement',
         'AwaitExpression', 'SpreadElement', 'ArrayExpression',
         'Literal', 'BooleanLiteral', 'NumericLiteral', 'StringLiteral',

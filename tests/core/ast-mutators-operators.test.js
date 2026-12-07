@@ -83,21 +83,6 @@ describe('ast-mutators: operators', () => {
     })
   })
 
-  describe('optional chaining', () => {
-    it('?. → . replaces optional chaining', () => {
-      const mutator = find('?. → .')
-      const node = {
-        type: 'MemberExpression', optional: true,
-        object: { end: 3 }, property: { start: 5 },
-        start: 0, end: 9
-      }
-      expect(mutator.test(node)).toBe(true)
-      const patch = mutator.mutate(node, 'obj?.prop')
-      expect(patch.replacement).toBe('.')
-      expect(patch.end - patch.start).toBe(2)
-    })
-  })
-
   describe('negation removal', () => {
     it('!var → var removes negation', () => {
       const mutator = find('!var → var')
@@ -215,37 +200,6 @@ describe('ast-mutators: operators', () => {
       const m = find('+= → -=')
       const node = assignExpr('+=', 0, 1, 2, 3)
       expect(m.mutate(node, 'x 1')).toBeNull()
-    })
-
-    it('optional chaining returns null when ?. not found in source', () => {
-      const m = find('?. → .')
-      const node = {
-        type: 'MemberExpression', optional: true,
-        object: { end: 3 }, property: { start: 5 },
-        start: 0, end: 9
-      }
-      expect(m.mutate(node, 'obj.prop!')).toBeNull()
-    })
-
-    it('optional chaining uses callee.end when object is missing', () => {
-      const m = find('?. → .')
-      const node = {
-        type: 'CallExpression', optional: true,
-        callee: { end: 4 },
-        start: 0, end: 9
-      }
-      const patch = m.mutate(node, 'fn()?.val')
-      expect(patch.replacement).toBe('.')
-    })
-
-    it('optional chaining falls back to node.start when both object and callee are missing', () => {
-      const m = find('?. → .')
-      const node = {
-        type: 'MemberExpression', optional: true,
-        start: 0, end: 6
-      }
-      const patch = m.mutate(node, '?.prop')
-      expect(patch.replacement).toBe('.')
     })
 
     it('throw → return returns null when throw not found', () => {

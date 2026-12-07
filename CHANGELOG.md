@@ -119,6 +119,15 @@ Breaking changes:
   before it reached is run again the same way
 
 Other changes:
+- The `?. → .` mutator now fires. It looked for `MemberExpression` and
+  `CallExpression`, but Babel parses `a?.b`, `a?.[k]` and `a?.()` as
+  `OptionalMemberExpression` and `OptionalCallExpression`, so 0.1 never made
+  one of these mutants. Each `?.` of a chain gets its own mutant, `a?.[k]`
+  becomes `a[k]` and `a?.()` becomes `a()` (the mutant stays valid code), and
+  a `?.` inside a comment is left alone. Expect more mutants, and so more
+  survivors to kill, wherever the code uses optional chaining. A custom
+  mutator or `skipNodes` pattern that named `MemberExpression` for these
+  must name the optional types
 - The Jest runner reads each test file from `name`, where Jest's `--json`
   report has it. It read `testFilePath`, which the report doesn't have, so
   in 0.1 every Jest mutant read as killed, an equivalent one included
