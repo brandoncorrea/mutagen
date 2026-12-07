@@ -215,6 +215,14 @@ Other changes:
   or an `in` gets only that operator's own negation, `!(x instanceof Y)`,
   as before, and not a second one under this name: the old mutant under
   this name (for `#x in obj`, one that didn't parse) is gone
+- The same goes for a condition that is an equality: `if (a === b)` gets
+  `if (a !== b)` from the equality mutator and no longer `if (!(a === b))`
+  as well, nor does `!==`, `==` or `!=`. The two were the same behaviour for
+  every input, so one gap in the tests showed as two survivors, and one test
+  killed two mutants. A run has fewer mutants, and no duplicate survivors to
+  justify. A comparison with `<`, `<=`, `>` or `>=` still gets the negation,
+  because the relational mutator's flip (`>=` to `<`) differs from `!(a >= b)`
+  when an operand is NaN, so the two are different mutants
 
 # 0.1.0
 - Initial Release

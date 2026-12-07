@@ -14,7 +14,7 @@ const whileSource = condition =>
   `function check(a, b) { let n = 0; while (${condition}) { if (++n > 3) break } return n }`
 
 const CONDITIONS = [
-  'a < b', 'a === b', 'a && b', 'a || b', 'a ?? b', 'a + b', 'a & b', 'a, b', 'a ? b : 0',
+  'a < b', 'a >= b', 'a && b', 'a || b', 'a ?? b', 'a + b', 'a & b', 'a, b', 'a ? b : 0',
   'a = b', 'a === 0 || b === 0', 'a < b && b < 3', 'a ** b'
 ]
 const INPUTS = [[0, 0], [0, 1], [1, 0], [1, 2], [2, 1], [3, 3], [null, 2]]
@@ -43,8 +43,8 @@ describe('if (cond) → if (!cond)', () => {
   )
 
   it('prints the mutant with the condition wrapped in !( )', () => {
-    const [mutant] = mutantsOf('if (numbers.length === 0) { go() }')
-    expect(mutant.mutated).toBe('if (!(numbers.length === 0)) { go() }')
+    const [mutant] = mutantsOf('if (numbers.length < 1) { go() }')
+    expect(mutant.mutated).toBe('if (!(numbers.length < 1)) { go() }')
     expect(mutant.name).toBe('if (cond) → if (!cond)')
   })
 
@@ -117,6 +117,33 @@ describe('if (cond) → if (!cond)', () => {
       const negations = generateMutations(source, javascript)
         .filter(mutant => mutant.mutated.includes(`${keyword} (!(${condition}))`))
       expect(negations.map(mutant => mutant.name)).toEqual([ownMutatorName])
+    })
+  })
+
+  describe.each([
+    ['===', 'a === b', 'a !== b'],
+    ['!==', 'a !== b', 'a === b'],
+    ['==', 'a == b', 'a != b'],
+    ['!=', 'a != b', 'a == b']
+  ])('with a %s condition', (_, condition, flipped) => {
+    it.each(['if', 'while'])('leaves the negation of a %s to the equality operator\'s flip', keyword => {
+      const source = `function f(a, b) { ${keyword} (${condition}) { go() } }`
+      const negations = generateMutations(source, javascript)
+        .filter(mutant => [`${keyword} (!(${condition}))`, `${keyword} (${flipped})`]
+          .some(text => mutant.mutated.includes(text)))
+      expect(negations).toHaveLength(1)
+      expect(negations[0].mutated).toContain(`${keyword} (${flipped})`)
+    })
+  })
+
+  describe.each(['<', '<=', '>', '>='])('with a %s condition', operator => {
+    it.each(['if', 'while'])('still negates a %s, as its flip differs when an operand is NaN', keyword => {
+      const condition = `a ${operator} b`
+      const source = `function f(a, b) { ${keyword} (${condition}) { go() } }`
+      const negations = generateMutations(source, conditionalNegation)
+      expect(negations.map(mutant => mutant.mutated)).toEqual([
+        expect.stringContaining(`${keyword} (!(${condition}))`)
+      ])
     })
   })
 })

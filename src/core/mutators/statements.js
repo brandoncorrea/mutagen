@@ -42,13 +42,18 @@ const SINGLE_OPERAND_TYPES = new Set([
 ])
 
 /**
- * Operators of a condition that this mutator leaves alone: `!` (the
- * condition is already `!cond`), and `instanceof` and `in`, which
- * `x instanceof Y → !(x instanceof Y)` and `'k' in obj → !('k' in obj)`
- * negate: both would make the same mutant under another name. No other
- * node type has one of these as its `operator`.
+ * Operators of a condition that this mutator leaves alone, because another
+ * mutator already gives the condition's exact negation, for every input:
+ * `!` (the condition is already `!cond`), `instanceof` and `in`
+ * (`x instanceof Y → !(x instanceof Y)`, `'k' in obj → !('k' in obj)`), and
+ * the equality operators (`===` ↔ `!==`, `==` ↔ `!=`), which would make the
+ * same mutant under another name. The relational operators are not here:
+ * `a >= b` and `!(a < b)` differ when an operand is NaN, so both are worth
+ * a test's attention. No other node type has one of these as its `operator`.
  */
-const LEFT_ALONE_OPERATORS = new Set(['!', 'instanceof', 'in'])
+const LEFT_ALONE_OPERATORS = new Set([
+  '!', 'instanceof', 'in', '===', '!==', '==', '!='
+])
 
 export const conditionalNegation = [
   {
