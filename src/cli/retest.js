@@ -91,6 +91,7 @@ export async function runRetest(runContext, parsed) {
       inconclusive: totalInconclusive,
       errored: totalErrored,
       unparsed: result.totalUnparsed,
+      aborted: result.failures,
       fileCount
     }
   }
@@ -246,7 +247,8 @@ function writeRetestReport(out, parsed, fileCount, result) {
     outputPath, result.fileResults
   )
   printScoreLine(
-    out, { ...stats, unparsed: result.totalUnparsed }, fileCount, outputPath
+    out, { ...stats, unparsed: result.totalUnparsed, aborted: result.failures },
+    fileCount, outputPath
   )
 }
 

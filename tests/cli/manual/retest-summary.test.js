@@ -133,6 +133,26 @@ describe('the retest summary', () => {
     expect(logs).toContain('Retested: 0  |  Killed: 0  |  Still surviving: 0  |  Skipped: 0  |  Errors: 1')
     expect(logs).not.toContain('now killed')
   })
+
+  it('names a file whose tests fail on the original in the --quiet line', async () => {
+    const runner = () => fakeRunner([{ passed: false }])
+
+    const { errors } = await retest(report, sources, {
+      runner, flags: ['--quiet']
+    })
+
+    expect(errors).toContain('Score: 100.0% (0/0) | 0 survivors | 1 aborted (not tested) | 1 files\n')
+  })
+
+  it('names a file whose tests fail on the original in the --json score line too', async () => {
+    const runner = () => fakeRunner([{ passed: false }])
+
+    const { errors } = await retest(report, sources, {
+      runner, flags: ['--json', 'r.json', '--quiet']
+    })
+
+    expect(errors).toContain('| 0 survivors | 1 aborted (not tested) | 1 files → r.json\n')
+  })
 })
 
 describe('the exit code of a retest', () => {

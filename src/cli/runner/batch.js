@@ -43,7 +43,10 @@ export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
     const stats = writeStructuredReportFile(
       outputPath, result.fileResults
     )
-    printScoreLine(out, stats, filesToRun.length, outputPath)
+    printScoreLine(
+      out, { ...stats, aborted: result.failures }, filesToRun.length,
+      outputPath
+    )
     printAutoDiffLine(
       out, autoDiffSummary(previous, result.fileResults)
     )

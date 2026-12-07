@@ -69,7 +69,7 @@ export async function runIncremental(config, jsonOutput, timeout, out) {
   if (isString(jsonOutput))
     writeStructuredIncrementalReport(
       out, jsonOutput, sources.length,
-      previous, classification, batchResult.fileResults
+      previous, classification, batchResult
     )
   else if (jsonOutput)
     writeMergedReport(out, {
@@ -88,7 +88,7 @@ function classifyAllSources(sources, testSources, previous) {
   const testInvalidated = findTestInvalidatedSources(
     changedTestFiles, previous.previousReport
   )
-  const undecided = findUndecidedSources(previous.previousReport)
+  const undecided = findUndecidedSources(previous)
   const classification = classifySources(
     sources, previous.previousHashes, rerunReasons(testInvalidated, undecided)
   )
@@ -215,34 +215,52 @@ function isInvalidatedMutant({ killedBy, status }, changedTestAbs) {
 
 /**
  * The sources with a mutant that got no verdict, inconclusive or errored,
- * and those that did not parse. Neither says anything of the tests: a run
- * that broke down or was not run, or a test file that didn't finish, may
- * well go otherwise the next time, and a file with no mutants because it
- * did not parse is tested by none. They are run again on every incremental
+ * those that did not parse, and those not run at all (sourcesNotRun). None
+ * says anything of the tests: a run that broke down, a mutant not run, or
+ * a test file that didn't finish, may well go otherwise the next time, a
+ * file with no mutants because it did not parse is tested by none, and a
+ * source not run was not tested. They are run again on every incremental
  * run, changed or not, so a file that doesn't parse is warned of every
  * time.
  */
-function findUndecidedSources(previousReport) {
-  const files = Object.entries(previousReport?.files ?? {})
-  return new Set(files
+function findUndecidedSources({ previousReport, previousHashes }) {
+  const files = previousReport?.files ?? {}
+  const undecided = Object.entries(files)
     .filter(([, { mutants, parseError }]) =>
       parseError || mutants?.some(isUndecided))
-    .map(([sourcePath]) => sourcePath))
+    .map(([sourcePath]) => sourcePath)
+  return new Set([...undecided, ...sourcesNotRun(previousHashes, files)])
+}
+
+/**
+ * The sources the last report has a hash of but no entry for: their tests
+ * failed or did not finish on the original source, so the run aborted
+ * them before any mutant, or the run ended before it reached them.
+ */
+function sourcesNotRun(previousHashes, files) {
+  return Object.keys(previousHashes)
+    .filter(sourcePath => !Object.hasOwn(files, sourcePath))
 }
 
 const isUndecided = ({ status }) =>
   status === STATUS.INCONCLUSIVE || status === STATUS.ERROR
 
+/**
+ * Writes the report of the run, the batch's fresh results with the cached
+ * ones, and prints its score line, naming the files the batch aborted.
+ * With no batch, every source was cached.
+ */
 function writeStructuredIncrementalReport(
   out, outputPath, fileCount,
-  previous, classification, freshFileResults
+  previous, classification, batchResult = {}
 ) {
+  const freshFileResults = batchResult.fileResults || {}
   const mergedFiles = mergeCachedFiles(
-    freshFileResults || {}, previous, classification
+    freshFileResults, previous, classification
   )
   const deltas = computeDeltas(
     previous.previousReport,
-    freshFileResults || {}, classification
+    freshFileResults, classification
   )
   const hashes = {
     sourceHashes: classification.currentHashes,
@@ -251,7 +269,9 @@ function writeStructuredIncrementalReport(
   const stats = writeStructuredReportFile(
     outputPath, mergedFiles, deltas, hashes
   )
-  printScoreLine(out, stats, fileCount, outputPath)
+  printScoreLine(
+    out, { ...stats, aborted: batchResult.failures }, fileCount, outputPath
+  )
 }
 
 function buildProgressWriter(jsonOutput, config, previous, classification) {
@@ -271,11 +291,15 @@ function buildProgressWriter(jsonOutput, config, previous, classification) {
     )
 }
 
+/**
+ * The fresh results, with the last report's entries of the sources not run
+ * again. Each has one: a source the report has no entry for runs again
+ * (sourcesNotRun).
+ */
 export function mergeCachedFiles(freshFileResults, previous, classification) {
   const merged = { ...freshFileResults }
   if (previous.previousReport)
     for (const relPath of classification.unchangedSources)
-      if (previous.previousReport.files[relPath])
-        merged[relPath] = previous.previousReport.files[relPath]
+      merged[relPath] = previous.previousReport.files[relPath]
   return merged
 }

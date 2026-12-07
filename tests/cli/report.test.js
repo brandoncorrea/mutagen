@@ -273,11 +273,31 @@ describe('a run that did not parse its file', () => {
     expect(errors.join('')).toContain('| 2 not parsed (not tested)')
   })
 
+  it('names the files aborted in the score line, after those not parsed', () => {
+    const errors = []
+    const out = { log: () => {}, error: msg => errors.push(msg) }
+
+    printScoreLine(out, {
+      score: 100, killed: 5, total: 5, survived: 0, unparsed: 1, aborted: 2
+    }, 4, 'r.json')
+
+    expect(errors.join('')).toBe('Score: 100% (5/5) | 0 survivors'
+      + ' | 1 not parsed (not tested) | 2 aborted (not tested) | 4 files → r.json\n')
+  })
+
   it('names the files it could not parse in the quiet summary', () => {
     const result = formatQuietSummary({
       killed: 5, survived: 0, timedOut: 0, fileCount: 4, unparsed: 1
     })
 
     expect(result).toBe('Score: 100.0% (5/5) | 0 survivors | 1 not parsed (not tested) | 4 files')
+  })
+
+  it('names the files whose tests failed on the original source in the quiet summary, after those it could not parse', () => {
+    const result = formatQuietSummary({
+      killed: 5, survived: 0, timedOut: 0, fileCount: 4, unparsed: 1, aborted: 2
+    })
+
+    expect(result).toBe('Score: 100.0% (5/5) | 0 survivors | 1 not parsed (not tested) | 2 aborted (not tested) | 4 files')
   })
 })

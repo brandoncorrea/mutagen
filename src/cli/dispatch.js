@@ -173,6 +173,7 @@ async function runIncrementalMode(runContext, jsonOutput, timeout) {
       inconclusive: result.totalInconclusive,
       errored: result.totalErrored,
       unparsed: result.totalUnparsed,
+      aborted: result.failures,
       fileCount: runContext.sources.length
     }
   }
@@ -189,6 +190,7 @@ async function runBatchMode(runContext, jsonOutput, timeout) {
       inconclusive: result.totalInconclusive,
       errored: result.totalErrored,
       unparsed: result.totalUnparsed,
+      aborted: result.failures,
       fileCount: Object.keys(result.fileResults).length
     }
   }
@@ -226,6 +228,7 @@ async function runSingleMode(runContext, parsed, timeout) {
       inconclusive,
       errored,
       unparsed,
+      aborted: error ? 1 : 0,
       fileCount: 1
     }
   }
@@ -251,15 +254,16 @@ function getSingleRunResult(runContext, runOptions) {
 /**
  * The exit code under --min-score: 1 when a mutant errored, as a run that
  * broke down, or a mutant not run, shows nothing of the tests, or when a
- * file could not be parsed, as it has no mutants and is not tested. Else 1
- * when the score is below minScore. Survived and inconclusive mutants lower
- * the score. Inconclusive and errored counts may be missing, as in a run
- * whose tests failed before any mutant: like the summaries, it reads them
- * as none.
+ * file went untested: it could not be parsed, so it has no mutants, or its
+ * tests failed or did not finish on the original source (aborted), so none
+ * of its mutants ran. Else 1 when the score is below minScore. Survived and
+ * inconclusive mutants lower the score. Inconclusive and errored counts may
+ * be missing, as in a run whose tests failed before any mutant: like the
+ * summaries, it reads them as none.
  */
 export function scoreExitCode(stats, minScore) {
-  const { errored, unparsed } = stats
-  if (errored || unparsed) return 1
+  const { errored, unparsed, aborted } = stats
+  if (errored || unparsed || aborted) return 1
   const { killed, survived, timedOut, inconclusive = 0 } = stats
   const effectiveKilled = killed + timedOut
   const total = effectiveKilled + survived + inconclusive

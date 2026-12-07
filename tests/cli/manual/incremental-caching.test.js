@@ -114,6 +114,33 @@ describe('createManualRunner', () => {
       expect(report.files['src/a.js']).toBeDefined()
     })
 
+    it.each([
+      ['with no source hashes, as --all --json writes one', {
+        files: { 'src/a.js': { mutants: [{ status: 'killed' }] } }
+      }],
+      ['that is empty', {}]
+    ])('runs every file over a previous report %s', async (_, previousReport) => {
+      existsSync.mockReturnValue(true)
+      mockFs({
+        [resolve('src/a.js')]: sourceCode,
+        [resolve('src/b.js')]: sourceCode,
+        [reportPath]: JSON.stringify(previousReport)
+      })
+      const createRunner = vi.fn(async () => fakeRunner([
+        { passed: true },
+        { passed: false, killedBy: ['t.test.js'] }
+      ]))
+      const manual = createTestRunner({
+        mutators: testMutators, sources: ['src/a.js', 'src/b.js'],
+        createRunner
+      })
+
+      const result = await manual.runIncremental(false, null)
+
+      expect(createRunner).toHaveBeenCalledTimes(2)
+      expect(result.totalKilled).toBe(2)
+    })
+
     it('updates hashes in report when nothing changed and jsonOutput is true', async () => {
       const src = resolve('src/a.js')
       const hash = hashOf(sourceCode)
@@ -246,7 +273,7 @@ describe('createManualRunner', () => {
       expect(report.sourceHashes).toBeDefined()
     })
 
-    it('skips carry-forward for unchanged files missing from previous report', async () => {
+    it('runs again, and writes the entry of, an unchanged file missing from the previous report', async () => {
       const srcA = resolve('src/a.js')
       const srcB = resolve('src/b.js')
       const srcC = resolve('src/c.js')
@@ -262,7 +289,8 @@ describe('createManualRunner', () => {
         [reportPath]: JSON.stringify({
           files: {
             'src/a.js': { mutants: [{ status: 'killed' }] }
-            // src/b.js has a matching hash but no entry in files
+            // src/b.js has a matching hash but no entry in files: it was
+            // not run, as its tests failed on the original source
           },
           sourceHashes: {
             'src/a.js': hashOf(codeA),
@@ -273,21 +301,20 @@ describe('createManualRunner', () => {
         })
       })
 
-      const runner = fakeRunner([
-        { passed: true },
-        { passed: false }
-      ])
       const manual = createTestRunner({
         mutators: testMutators,
         sources: ['src/a.js', 'src/b.js', 'src/c.js'],
-        createRunner: vi.fn().mockResolvedValue(runner)
+        createRunner: vi.fn(async () => fakeRunner([
+          { passed: true },
+          { passed: false }
+        ]))
       })
       await manual.runIncremental(true, null)
 
       const reportCalls = writeFileSync.mock.calls.filter(([path]) => path === resolve(reportPath))
-      const report = JSON.parse(reportCalls[0][1])
+      const report = JSON.parse(reportCalls.at(-1)[1])
       expect(report.files['src/a.js']).toBeDefined()
-      expect(report.files['src/b.js']).toBeUndefined()
+      expect(report.files['src/b.js']).toBeDefined()
       expect(report.files['src/c.js']).toBeDefined()
     })
 
@@ -524,7 +551,7 @@ describe('createManualRunner', () => {
       expect(report.files['deleted.js']).toBeUndefined()
     })
 
-    it('skips cached files not in previous report when writing structured report', async () => {
+    it('runs again, and writes to the json path the entry of, an unchanged file missing from the previous report', async () => {
       const srcA = resolve('src/a.js')
       const srcB = resolve('src/b.js')
       const hashA = hashOf(sourceCode)
@@ -539,28 +566,28 @@ describe('createManualRunner', () => {
             'src/a.js': {
               mutants: [{ id: 'x1', line: 1, name: '=== → !==', status: 'killed' }]
             }
-            // src/b.js intentionally absent from previous report files
+            // src/b.js absent from the previous report's files: it was not
+            // run, as its tests failed on the original source
           },
           sourceHashes: { 'src/a.js': hashA, 'src/b.js': hashB },
           testHashes: {}
         })
       })
-
+      const createRunner = vi.fn().mockResolvedValue(fakeRunner([{ passed: true }]))
 
       const manual = createTestRunner({
         mutators: testMutators, sources: ['src/a.js', 'src/b.js'],
-        createRunner: vi.fn()
+        createRunner
       })
       await manual.runIncremental('reports/custom.json', null)
 
       const customCalls = writeFileSync.mock.calls.filter(
         ([path]) => path === resolve('reports/custom.json')
       )
-      expect(customCalls).toHaveLength(1)
-      const report = JSON.parse(customCalls[0][1])
-      // Only src/a.js should be in files (src/b.js not in previous report)
+      const report = JSON.parse(customCalls.at(-1)[1])
+      expect(createRunner).toHaveBeenCalledTimes(1)
       expect(report.files['src/a.js']).toBeDefined()
-      expect(report.files['src/b.js']).toBeUndefined()
+      expect(report.files['src/b.js']).toBeDefined()
     })
 
     it('writes structured report to json path when no sources changed', async () => {

@@ -157,6 +157,57 @@ describe('createManualRunner', () => {
       expect(errorOutput).toContain('(0/0) | 0 survivors')
     })
 
+    it('names a file whose tests fail on the original source, beside the score of the mutants that ran: none', async () => {
+      mockFs({ [resolve('src/a.js')]: sourceCode })
+      const errors = []
+      const manual = createTestRunner({
+        mutators: testMutators, sources: ['src/a.js'],
+        createRunner: vi.fn(async () => fakeRunner([{ passed: false }])),
+        out: { log: () => {}, error: msg => errors.push(msg) }
+      })
+
+      await manual.run(['src/a.js', '--quiet'])
+
+      expect(errors.join('')).toContain('Score: 100.0% (0/0) | 0 survivors | 1 aborted (not tested) | 1 files\n')
+    })
+
+    it('with --all, names every file whose tests fail on the original source', async () => {
+      mockFs({
+        [resolve('src/a.js')]: sourceCode,
+        [resolve('src/b.js')]: sourceCode
+      })
+      const errors = []
+      const manual = createTestRunner({
+        mutators: testMutators, sources: ['src/a.js', 'src/b.js'],
+        createRunner: vi.fn(async () => fakeRunner([{ passed: false }])),
+        out: { log: () => {}, error: msg => errors.push(msg) }
+      })
+
+      await manual.run(['--all', '--quiet'])
+
+      expect(errors.join('')).toContain('Score: 100.0% (0/0) | 0 survivors | 2 aborted (not tested) |')
+    })
+
+    it.each([
+      ['--all', ['--all']],
+      ['--incremental', ['--incremental']]
+    ])('with %s --json, names every file whose tests fail on the original source in the score line too', async (_mode, modeArgs) => {
+      mockFs({
+        [resolve('src/a.js')]: sourceCode,
+        [resolve('src/b.js')]: sourceCode
+      })
+      const errors = []
+      const manual = createTestRunner({
+        mutators: testMutators, sources: ['src/a.js', 'src/b.js'],
+        createRunner: vi.fn(async () => fakeRunner([{ passed: false }])),
+        out: { log: () => {}, error: msg => errors.push(msg) }
+      })
+
+      await manual.run([...modeArgs, '--json', 'r.json', '--quiet'])
+
+      expect(errors.join('')).toContain('| 0 survivors | 2 aborted (not tested) | 2 files → r.json\n')
+    })
+
     it('with killed mutations shows correct killed count in stats', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
       const runner = fakeRunner([

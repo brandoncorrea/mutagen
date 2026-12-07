@@ -4,7 +4,7 @@
  */
 
 import {
-  calculateScore, undecidedCounts, unparsedCount
+  calculateScore, undecidedCounts, untestedCounts
 } from '../core/mutation-status.js'
 import { HEADER_SEPARATOR, SECTION_SEPARATOR } from './shared.js'
 
@@ -88,8 +88,8 @@ export function formatQuietSummary(stats) {
   const total = effectiveKilled + survived + inconclusive + errored
   const score = calculateScore(effectiveKilled, total).toFixed(1)
   return `Score: ${score}% (${effectiveKilled}/${total})`
-    + ` | ${survived} survivors${undecidedCounts(stats)}${unparsedCount(stats)}`
-    + ` | ${fileCount} files`
+    + ` | ${survived} survivors${undecidedCounts(stats)}`
+    + `${untestedCounts(stats)} | ${fileCount} files`
 }
 
 export function printScoreLine(out, stats, fileCount, outputPath) {
@@ -97,8 +97,8 @@ export function printScoreLine(out, stats, fileCount, outputPath) {
   const dest = outputPath === '-' ? 'stdout' : outputPath
   out.error(
     `Score: ${score}% (${killed}/${total})`
-    + ` | ${survived} survivors${undecidedCounts(stats)}${unparsedCount(stats)}`
-    + ` | ${fileCount} files → ${dest}\n`
+    + ` | ${survived} survivors${undecidedCounts(stats)}`
+    + `${untestedCounts(stats)} | ${fileCount} files → ${dest}\n`
   )
 }
 

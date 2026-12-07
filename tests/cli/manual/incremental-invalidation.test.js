@@ -204,6 +204,76 @@ describe('createManualRunner', () => {
       expect(lines).toContain('Cached:        0')
     })
 
+    it('counts in its header among those with no verdict a source the last report has a hash of but no entry for, as its tests failed on the original source', async () => {
+      existsSync.mockReturnValue(true)
+      mockFs({
+        [resolve('src/a.js')]: sourceCode,
+        [resolve('test/a.test.js')]: 'test code',
+        [reportPath]: JSON.stringify({
+          files: {},
+          sourceHashes: { 'src/a.js': hashOf(sourceCode) },
+          testHashes: { 'test/a.test.js': hashOf('test code') }
+        })
+      })
+      const lines = []
+      const manual = createTestRunner({
+        mutators: testMutators,
+        sources: ['src/a.js'],
+        testSources: ['test/a.test.js'],
+        createRunner: vi.fn().mockResolvedValue(fakeRunner([
+          { passed: true },
+          { passed: false, killedBy: ['test/a.test.js'] }
+        ])),
+        out: { log: msg => lines.push(msg), error: () => {} }
+      })
+
+      await manual.runIncremental(false, null)
+
+      expect(lines).toContain('Changed/new:   1 (1 with no verdict last run)')
+      expect(lines).toContain('Cached:        0')
+    })
+
+    it('counts once each, among those with no verdict, a source whose mutants were not run after a restarted runner failed and one whose tests failed on the original before any mutant', async () => {
+      existsSync.mockReturnValue(true)
+      const notRun = 'not run: the runner started again after a timed-out run failed the tests on the original source'
+      mockFs({
+        [resolve('src/a.js')]: sourceCode,
+        [resolve('src/b.js')]: sourceCode,
+        [resolve('src/c.js')]: sourceCode,
+        [resolve('test/a.test.js')]: 'test code',
+        [reportPath]: JSON.stringify({
+          files: {
+            'src/a.js': { mutants: [
+              { status: 'timeout' }, { status: 'error', error: notRun }
+            ] },
+            'src/c.js': { mutants: [{ status: 'killed' }] }
+          },
+          sourceHashes: {
+            'src/a.js': hashOf(sourceCode),
+            'src/b.js': hashOf(sourceCode),
+            'src/c.js': hashOf(sourceCode)
+          },
+          testHashes: { 'test/a.test.js': hashOf('test code') }
+        })
+      })
+      const lines = []
+      const manual = createTestRunner({
+        mutators: testMutators,
+        sources: ['src/a.js', 'src/b.js', 'src/c.js'],
+        testSources: ['test/a.test.js'],
+        createRunner: vi.fn(async () => fakeRunner([
+          { passed: true },
+          { passed: false, killedBy: ['test/a.test.js'] }
+        ])),
+        out: { log: msg => lines.push(msg), error: () => {} }
+      })
+
+      await manual.runIncremental(false, null)
+
+      expect(lines).toContain('Changed/new:   2 (2 with no verdict last run)')
+      expect(lines).toContain('Cached:        1')
+    })
+
     // The header's notes say why sources that did not change run again: a
     // source that changed runs again whatever its mutants or tests did.
     it.each([

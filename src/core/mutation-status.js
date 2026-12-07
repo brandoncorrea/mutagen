@@ -39,7 +39,15 @@ export function undecidedCounts({ inconclusive, errored }) {
   ].map(count => ` | ${count}`).join('')
 }
 
-/** The files that did not parse, as text to follow the other counts. */
-export function unparsedCount({ unparsed }) {
-  return unparsed ? ` | ${unparsed} not parsed (not tested)` : ''
+/**
+ * The counts of files not tested that a summary names, as text to follow
+ * its other counts, or none when there are none: those that did not parse,
+ * and those aborted, whose tests failed or did not finish on the original
+ * source, so that none of their mutants ran.
+ */
+export function untestedCounts({ unparsed, aborted }) {
+  return [
+    ...(unparsed ? [`${unparsed} not parsed`] : []),
+    ...(aborted ? [`${aborted} aborted`] : [])
+  ].map(count => ` | ${count} (not tested)`).join('')
 }

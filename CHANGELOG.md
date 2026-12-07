@@ -82,6 +82,19 @@ Breaking changes:
   before any test runs. `createRunner` gets it in its options as
   `preflightTimeout` when one is set, and `createVitestRunner` reads it.
   `--retest` takes the flag too
+- A run in which a file's tests fail, or don't finish, on the original
+  source, so that mutagen aborts the file before any of its mutants runs,
+  exits 1 with `--min-score` too, whatever the score, as it does without:
+  in a single run, `--all` and `--incremental`, with `--parallel` too.
+  `--min-score` used to score only the files that ran, so a run in which
+  every file aborted scored 100% (0/0) and exited 0. The score still counts
+  only the mutants that ran, and the `--quiet` and `--progress` summaries
+  and the score line printed with a `--json` report now say how many files
+  aborted (`| 1 aborted (not tested)`), a retest's too. `--incremental`
+  runs again a file the last report has a hash of but no entry for, as one
+  that aborted has: it took such a file as cached, so it went untested, and
+  the run could exit 0, until the file changed. A file the last run ended
+  before it reached is run again the same way
 
 Other changes:
 - The Jest runner reads each test file from `name`, where Jest's `--json`

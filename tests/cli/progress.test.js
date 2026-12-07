@@ -151,6 +151,13 @@ describe('formatProgressSummary', () => {
     })
     expect(result).toBe('\n  1 files | 0 mutations | 0 killed | 0 survived | 100.0%')
   })
+
+  it('names the files whose tests failed on the original source', () => {
+    const result = formatProgressSummary({
+      killed: 0, survived: 0, timedOut: 0, aborted: 2, fileCount: 2
+    })
+    expect(result).toBe('\n  2 files | 0 mutations | 0 killed | 0 survived | 2 aborted (not tested) | 100.0%')
+  })
 })
 
 describe('createOrderedBuffer', () => {
