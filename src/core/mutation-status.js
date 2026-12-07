@@ -38,3 +38,8 @@ export function undecidedCounts({ inconclusive, errored }) {
     ...(errored ? [`${errored} errored`] : [])
   ].map(count => ` | ${count}`).join('')
 }
+
+/** The files that did not parse, as text to follow the other counts. */
+export function unparsedCount({ unparsed }) {
+  return unparsed ? ` | ${unparsed} not parsed (not tested)` : ''
+}

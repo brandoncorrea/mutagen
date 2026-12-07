@@ -625,3 +625,52 @@ describe('a runner that never finishes closing', () => {
     expect(wt.cleanup).toHaveBeenCalled()
   })
 })
+
+describe('runSingle with a file that does not parse', () => {
+  let result
+  let logs
+  let errors
+
+  beforeEach(async () => {
+    mockFs({ [resolve('src/bad.js')]: 'const a = ;' })
+    logs = []
+    errors = []
+    result = await runSingle({
+      sourceFile: resolve('src/bad.js'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue({ run: vi.fn().mockResolvedValue({ passed: true }), close: vi.fn().mockResolvedValue() }),
+      out: { log: msg => logs.push(msg), error: msg => errors.push(msg) }
+    })
+  })
+
+  it('warns which file it could not parse', () => {
+    expect(errors.join('')).toMatch(/Warning: could not parse src\/bad\.js: Unexpected token/)
+  })
+
+  it('puts the parse error in the file\'s report entry', () => {
+    expect(result.jsonData.parseError).toMatch(/^Unexpected token/)
+  })
+
+  it('says the file is not tested, not that all mutations were killed', () => {
+    expect(logs.join('\n')).toContain('NOT PARSED: Unexpected token')
+    expect(logs.join('\n')).not.toContain('ALL mutations killed')
+  })
+})
+
+describe('runSingle with mutations handed to it', () => {
+  it('runs those mutations, not the ones it would generate', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const handed = { line: 1, name: 'handed', original: 'x', mutated: 'y', source: 'handed source' }
+
+    await runSingle({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      retestMutations: [handed],
+      createRunner: vi.fn().mockResolvedValue({ run: vi.fn().mockResolvedValue({ passed: true }), close: vi.fn().mockResolvedValue() }),
+      out: noop
+    })
+
+    expect(writeFileSync).toHaveBeenCalledTimes(1)
+    expect(writeFileSync).toHaveBeenCalledWith(expect.anything(), 'handed source')
+  })
+})

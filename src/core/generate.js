@@ -19,12 +19,16 @@ import { generateMutations as astGenerate } from './ast-engine.js'
  *   included, as TypeScript with JSX. Without it, the source is read as
  *   TypeScript with JSX.
  * @param {number} [options.targetLine] - line to restrict mutations to
+ * @param {(error: Error) => void} [options.onParseError] - called with the
+ *   parser's error when the source doesn't parse, in which case no
+ *   mutations are returned
  * @returns {Array} mutations { line, original, mutated, name, source }
  */
-export function generateMutations(source, config, { sourceFile, targetLine } = {}) {
+export function generateMutations(source, config, options = {}) {
   if (!config.mutators?.length) return []
+  const { sourceFile, targetLine, onParseError } = options
   return astGenerate(source, config.mutators, {
-    sourceFile, targetLine, skipNodes: config.skipNodes
+    sourceFile, targetLine, onParseError, skipNodes: config.skipNodes
   })
 }
 

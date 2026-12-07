@@ -8,7 +8,6 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
 import { closeRunner } from '../../core/close-runner.js'
-import { generateMutations } from '../../core/generate.js'
 import { judgeMutant } from '../../core/judge-mutant.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
 import { STATUS } from '../../core/mutation-status.js'
@@ -19,7 +18,9 @@ import { toJsonMutants } from '../../core/report-data.js'
 import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
 import { createTempCopy } from '../../core/temp-copy.js'
 import { printRunReport } from '../report.js'
-import { runPreflightTests, reportMutation, printBanner } from './shared.js'
+import {
+  generateMutationsOrWarn, runPreflightTests, reportMutation, printBanner
+} from './shared.js'
 
 /**
  * @returns {{
@@ -83,8 +84,11 @@ async function runMutations(runOptions) {
   if (preflight.error) return preflight
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 
-  const mutations = retestMutations
-    || generateMutations(original, mutationConfig, { sourceFile, targetLine })
+  const { mutations, parseError } = retestMutations
+    ? { mutations: retestMutations }
+    : generateMutationsOrWarn(
+        out, original, mutationConfig, { sourceFile, targetLine }
+      )
   const relPath = relative(process.cwd(), sourceFile)
   assignMutationIds(mutations, relPath)
   out.log(`Found ${mutations.length} mutation(s) to run.\n`)
@@ -97,11 +101,13 @@ async function runMutations(runOptions) {
       ...mutations[i]
     })
 
-  printRunReport(mutations, outcomes, out)
+  printRunReport(mutations, outcomes, out, { parseError })
 
   return {
     ...countOutcomes(outcomes),
-    jsonData: toJsonMutants(sourceFile, outcomes, { survivorsOnly })
+    jsonData: toJsonMutants(sourceFile, outcomes, {
+      survivorsOnly, parseError
+    })
   }
 }
 

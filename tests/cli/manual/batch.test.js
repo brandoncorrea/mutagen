@@ -362,3 +362,46 @@ describe('createManualRunner', () => {
     })
   })
 })
+
+describe('createManualRunner with a file that does not parse', () => {
+  const reportPath = 'reports/mutation/manual-report.json'
+
+  async function runBatchOver(sources, { jsonOutput = false } = {}) {
+    const logs = []
+    const errors = []
+    const manual = createTestRunner({
+      mutators: testMutators,
+      sources: Object.keys(sources),
+      createRunner: vi.fn().mockResolvedValue(fakeRunner([{ passed: true }, { passed: false }])),
+      out: { log: msg => logs.push(msg), error: msg => errors.push(msg) }
+    })
+    mockFs(Object.fromEntries(
+      Object.entries(sources).map(([path, source]) => [resolve(path), source])
+    ))
+    const result = await manual.runBatch(jsonOutput, null)
+    return { result, logs: logs.join('\n'), errors: errors.join('') }
+  }
+
+  it('counts it, and says so in the batch summary', async () => {
+    const { result, logs } = await runBatchOver({ 'src/bad.js': 'const a = ;' })
+
+    expect(result.totalUnparsed).toBe(1)
+    expect(logs).toContain('Not parsed: 1 (no mutants, not tested)')
+  })
+
+  it('has no such line, and no parseError in the entry, when every file parses', async () => {
+    const { result, logs } = await runBatchOver({ 'src/a.js': sourceCode })
+
+    expect(result.totalUnparsed).toBe(0)
+    expect(result.fileResults['src/a.js']).not.toHaveProperty('parseError')
+    expect(logs).not.toContain('Not parsed')
+  })
+
+  it('puts the parse error in the file entry of its report, and the count in the score line', async () => {
+    const { errors } = await runBatchOver({ 'src/bad.js': 'const a = ;' }, { jsonOutput: reportPath })
+
+    const [, json] = writeFileSync.mock.calls.find(([path]) => String(path).endsWith('manual-report.json'))
+    expect(JSON.parse(json).files['src/bad.js'].parseError).toMatch(/^Unexpected token/)
+    expect(errors).toContain('1 not parsed (not tested)')
+  })
+})

@@ -36,14 +36,20 @@ const STATUS_OF_OUTCOME = {
  */
 const NOT_SHOWN_KILLED = ['survived', 'inconclusive', 'errored']
 
-export function toJsonMutants(sourceFile, results, { survivorsOnly } = {}) {
+export function toJsonMutants(
+  sourceFile, results, { survivorsOnly, parseError } = {}
+) {
   const relPath = relative(process.cwd(), sourceFile)
   const toMutants = outcome => (results[outcome] ?? [])
     .map(mutation => toMutant(relPath, mutation, STATUS_OF_OUTCOME[outcome]))
   const outcomesKept =
     survivorsOnly ? NOT_SHOWN_KILLED : Object.keys(STATUS_OF_OUTCOME)
 
-  return { path: relPath, mutants: outcomesKept.flatMap(toMutants) }
+  return {
+    path: relPath,
+    mutants: outcomesKept.flatMap(toMutants),
+    ...(parseError && { parseError })
+  }
 }
 
 /**
@@ -57,7 +63,7 @@ export function toJsonMutants(sourceFile, results, { survivorsOnly } = {}) {
 export function buildStructuredReport(fileResults, deltas) {
   const {
     files, survivors, totalKilled, totalSurvived, totalTimedOut,
-    totalInconclusive, totalErrored
+    totalInconclusive, totalErrored, unparsed
   } = collectStats(fileResults)
   const total =
     totalKilled + totalSurvived + totalInconclusive + totalErrored
@@ -79,7 +85,7 @@ export function buildStructuredReport(fileResults, deltas) {
       survivors,
       ...(deltas && { deltas })
     },
-    stats
+    stats: { ...stats, ...(unparsed && { unparsed }) }
   }
 }
 
@@ -110,6 +116,7 @@ function collectStats(fileResults) {
     totalTimedOut: 0,
     totalInconclusive: 0,
     totalErrored: 0,
+    unparsed: 0,
     files: {},
     survivors: []
   }
@@ -141,8 +148,10 @@ function collectStat(stats, [path, fileData]) {
     score: tally.score,
     killed: tally.killed,
     total: tally.total,
-    mutants: fileData.mutants
+    mutants: fileData.mutants,
+    ...(fileData.parseError && { parseError: fileData.parseError })
   }
+  if (fileData.parseError) stats.unparsed++
 }
 
 function tallyFileMutants(path, mutants) {

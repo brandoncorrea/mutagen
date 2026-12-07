@@ -16,7 +16,7 @@ vi.mock('../../src/core/temp-copy.js')
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { createTempCopy } from '../../src/core/temp-copy.js'
-import { loadRetestTargets, filterMutationsToSurvivors } from '../../src/cli/retest.js'
+import { loadRetestTargets, filterMutationsToSurvivors, runRetest } from '../../src/cli/retest.js'
 import { mutationId } from '../../src/core/mutation-id.js'
 import { prepareMutationConfig } from '../../src/core/generate.js'
 import { testMutators, sourceCode, noop } from './helpers.js'
@@ -133,5 +133,25 @@ describe('filterMutationsToSurvivors', () => {
     const survivorIds = new Set(['id1', 'id2'])
     const result = filterMutationsToSurvivors(mutations, survivorIds)
     expect(result.skipped).toBe(2)
+  })
+})
+
+describe('runRetest with a source file that does not parse', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('warns which file it could not parse', async () => {
+    mockFs({
+      'report.json': JSON.stringify(sampleReport),
+      [resolve('src/a.js')]: 'const a = ;'
+    })
+    const errors = []
+
+    await runRetest({
+      mutationConfig: prepareMutationConfig({ mutators: testMutators }),
+      createRunner: vi.fn(),
+      out: { log: () => {}, error: msg => errors.push(msg) }
+    }, { retestReport: 'report.json', parallel: 1 })
+
+    expect(errors.join('')).toMatch(/Warning: could not parse src\/a\.js: Unexpected token/)
   })
 })

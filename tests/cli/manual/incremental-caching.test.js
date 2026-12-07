@@ -664,5 +664,56 @@ describe('createManualRunner', () => {
       // Source unchanged + cache hit from --json path → no runner created
       expect(createRunner).not.toHaveBeenCalled()
     })
+
+    describe('a cached file that did not parse', () => {
+      function cachedEntry(source, entry) {
+        existsSync.mockReturnValue(true)
+        mockFs({
+          [resolve('src/a.js')]: source,
+          [reportPath]: JSON.stringify({
+            files: { 'src/a.js': entry },
+            sourceHashes: { 'src/a.js': hashOf(source) },
+            testHashes: {}
+          })
+        })
+      }
+
+      async function runUnchanged(source, entry) {
+        const errors = []
+        const logs = []
+        cachedEntry(source, entry)
+        const createRunner = vi.fn().mockResolvedValue(fakeRunner([{ passed: true }]))
+        const manual = createTestRunner({
+          mutators: testMutators, sources: ['src/a.js'], createRunner,
+          out: { log: msg => logs.push(msg), error: msg => errors.push(msg) }
+        })
+        const result = await manual.runIncremental(false, null)
+        return { result, createRunner, errors: errors.join(''), logs: logs.join('\n') }
+      }
+
+      it('parses it again, and warns again, though its source did not change', async () => {
+        const { createRunner, errors } = await runUnchanged(
+          'const a = ;', { mutants: [], parseError: 'Unexpected token (1:10)' }
+        )
+
+        expect(createRunner).toHaveBeenCalled()
+        expect(errors).toMatch(/^Warning: could not parse src\/a\.js: Unexpected token/)
+      })
+
+      it('does not run again a cached file with no mutants that parses', async () => {
+        const { createRunner, errors } = await runUnchanged('const a = 1', { mutants: [] })
+
+        expect(createRunner).not.toHaveBeenCalled()
+        expect(errors).toBe('')
+      })
+
+      it('says in the summary how many files were not parsed', async () => {
+        const { logs } = await runUnchanged(
+          'const a = ;', { mutants: [], parseError: 'Unexpected token (1:10)' }
+        )
+
+        expect(logs).toContain('Not parsed: 1 (no mutants, not tested)')
+      })
+    })
   })
 })

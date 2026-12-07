@@ -166,6 +166,24 @@ describe('ast-engine generateMutations', () => {
     expect(mutations).toEqual([])
   })
 
+  it('hands the parse error to onParseError, with the line and column it failed at', () => {
+    const errors = []
+    generateMutations('const a = 1\nif (a ===) {}', [equalityMutator], {
+      onParseError: error => errors.push(error)
+    })
+    expect(errors).toHaveLength(1)
+    expect(errors[0].message).toMatch(/Unexpected token/)
+    expect(errors[0].loc).toMatchObject({ line: 2, column: 9 })
+  })
+
+  it('does not call onParseError for a source that parses', () => {
+    const errors = []
+    generateMutations('if (a === b) {}', [equalityMutator], {
+      onParseError: error => errors.push(error)
+    })
+    expect(errors).toEqual([])
+  })
+
   it('trims whitespace from original and mutated fields', () => {
     const source = '  if (a === b) {}'
     const mutations = generateMutations(source, [equalityMutator])

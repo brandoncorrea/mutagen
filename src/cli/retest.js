@@ -6,10 +6,10 @@
 import { readFileSync } from 'node:fs'
 import { resolve, relative } from 'node:path'
 
-import { generateMutations } from '../core/generate.js'
 import { assignMutationIds } from '../core/mutation-id.js'
 import { tryLoadJson, writeStructuredReportFile } from '../core/report-data.js'
 import { runSingle, runParallel } from './runner/index.js'
+import { generateMutationsOrWarn } from './runner/shared.js'
 import { printScoreLine } from './report.js'
 import { isString, HEADER_SEPARATOR } from './shared.js'
 
@@ -84,9 +84,7 @@ export async function runRetest(runContext, parsed) {
     survivorIds, parallel: parsed.parallel, out
   })
 
-  writeRetestReport(
-    out, parsed, files.length, result.fileResults
-  )
+  writeRetestReport(out, parsed, files.length, result)
   printRetestSummary(out, result)
 
   const { totalSurvived, totalInconclusive, totalErrored, failures } = result
@@ -100,6 +98,7 @@ export async function runRetest(runContext, parsed) {
       inconclusive: totalInconclusive,
       errored: totalErrored,
       skipped: result.totalSkipped,
+      unparsed: result.totalUnparsed,
       fileCount: files.length
     }
   }
@@ -111,11 +110,13 @@ async function retestFiles(files, options) {
   const totals = Object.fromEntries(COUNTED.map(count => [count, 0]))
   let totalSkipped = 0
   let failures = 0
+  let unparsed = 0
   const fileResults = {}
 
   for (const file of files) {
     const result = await retestOneFile(file, options)
     totalSkipped += result.skipped
+    if (result.unparsed) unparsed++
     if (result.error) {
       failures++
     } else if (result.fileResult) {
@@ -133,6 +134,7 @@ async function retestFiles(files, options) {
     totalInconclusive: totals.inconclusive,
     totalErrored: totals.errored,
     totalSkipped,
+    totalUnparsed: unparsed,
     failures,
     fileResults
   }
@@ -172,7 +174,12 @@ function loadRetestMutations(file, { mutationConfig, survivorIds, out }) {
     return { done: true, result: toEmptyResult(0) }
   }
 
-  const allMutations = generateMutations(source, mutationConfig, { sourceFile: absPath })
+  const { mutations: allMutations, parseError } = generateMutationsOrWarn(
+    out, source, mutationConfig, { sourceFile: absPath }
+  )
+  if (parseError)
+    return { done: true, result: { ...toEmptyResult(0), unparsed: true } }
+
   const relPath = relative(process.cwd(), absPath)
   assignMutationIds(allMutations, relPath)
   const { matched, skipped } = filterMutationsToSurvivors(
@@ -239,20 +246,23 @@ async function runResult(parallel, options) {
     : await runSingle(options)
 }
 
-function writeRetestReport(out, parsed, fileCount, fileResults) {
+function writeRetestReport(out, parsed, fileCount, result) {
   if (!parsed.jsonOutput) return
   const outputPath = isString(parsed.jsonOutput)
     ? parsed.jsonOutput
     : 'reports/mutation/retest-report.json'
   const stats = writeStructuredReportFile(
-    outputPath, fileResults
+    outputPath, result.fileResults
   )
-  printScoreLine(out, stats, fileCount, outputPath)
+  printScoreLine(
+    out, { ...stats, unparsed: result.totalUnparsed }, fileCount, outputPath
+  )
 }
 
 function printRetestSummary(out, result) {
   const { totalKilled, totalSurvived, totalTimedOut } = result
   const { totalInconclusive, totalErrored, totalSkipped, failures } = result
+  const { totalUnparsed } = result
   const undecided = totalInconclusive + totalErrored
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`RETEST SUMMARY`)
@@ -270,9 +280,12 @@ function printRetestSummary(out, result) {
     out.log(`Inconclusive: ${totalInconclusive} (not shown killed)`)
   if (totalErrored)
     out.log(`Errored: ${totalErrored} (runs that broke down)`)
+  if (totalUnparsed)
+    out.log(`Not parsed: ${totalUnparsed} (no mutants, not tested)`)
   out.log(HEADER_SEPARATOR)
 
-  const allKilled = !totalSurvived && !undecided && !failures
+  const allKilled =
+    !totalSurvived && !undecided && !failures && !totalUnparsed
   if (allKilled && !totalSkipped)
     out.log(`\nAll previous survivors are now killed!`)
   else if (allKilled)

@@ -3,10 +3,12 @@
  * Data utilities live in core/report-data.js.
  */
 
-import { calculateScore, undecidedCounts } from '../core/mutation-status.js'
+import {
+  calculateScore, undecidedCounts, unparsedCount
+} from '../core/mutation-status.js'
 import { HEADER_SEPARATOR, SECTION_SEPARATOR } from './shared.js'
 
-export function printRunReport(mutations, results, out) {
+export function printRunReport(mutations, results, out, { parseError } = {}) {
   const { killed, survived, timedOut = [] } = results
   const { inconclusive = [], errored = [] } = results
   const allKilled = [...killed, ...timedOut]
@@ -16,10 +18,17 @@ export function printRunReport(mutations, results, out) {
   if (survived.length)
     writeSurvivors(out, survived)
   writeUndecided(out, inconclusive, errored)
-  if (allKilled.length === mutations.length)
+  if (parseError)
+    writeNotParsed(out, parseError)
+  else if (allKilled.length === mutations.length)
     out.log(`\nALL mutations killed. Tests are strong.`)
 
   out.log(`\n${SECTION_SEPARATOR}\n`)
+}
+
+function writeNotParsed(out, parseError) {
+  out.log(`\nNOT PARSED: ${parseError}`)
+  out.log(`  The file has no mutants, so it is not tested.`)
 }
 
 function writeSummary(out, mutations, killed, results) {
@@ -79,7 +88,7 @@ export function formatQuietSummary(stats) {
   const total = effectiveKilled + survived + inconclusive + errored
   const score = calculateScore(effectiveKilled, total).toFixed(1)
   return `Score: ${score}% (${effectiveKilled}/${total})`
-    + ` | ${survived} survivors${undecidedCounts(stats)}`
+    + ` | ${survived} survivors${undecidedCounts(stats)}${unparsedCount(stats)}`
     + ` | ${fileCount} files`
 }
 
@@ -88,7 +97,7 @@ export function printScoreLine(out, stats, fileCount, outputPath) {
   const dest = outputPath === '-' ? 'stdout' : outputPath
   out.error(
     `Score: ${score}% (${killed}/${total})`
-    + ` | ${survived} survivors${undecidedCounts(stats)}`
+    + ` | ${survived} survivors${undecidedCounts(stats)}${unparsedCount(stats)}`
     + ` | ${fileCount} files → ${dest}\n`
   )
 }

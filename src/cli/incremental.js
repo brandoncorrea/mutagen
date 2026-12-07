@@ -214,15 +214,18 @@ function isInvalidatedMutant({ killedBy, status }, changedTestAbs) {
 }
 
 /**
- * The sources with a mutant that got no verdict, inconclusive or errored.
- * Neither says anything of the tests: a run that broke down, or a test
- * file that didn't finish, may well go otherwise the next time, so they
- * are run again on every incremental run, changed or not.
+ * The sources with a mutant that got no verdict, inconclusive or errored,
+ * and those that did not parse. Neither says anything of the tests: a run
+ * that broke down, or a test file that didn't finish, may well go
+ * otherwise the next time, and a file with no mutants because it did not
+ * parse is tested by none. They are run again on every incremental run,
+ * changed or not, so a file that doesn't parse is warned of every time.
  */
 function findUndecidedSources(previousReport) {
   const files = Object.entries(previousReport?.files ?? {})
   return new Set(files
-    .filter(([, { mutants }]) => mutants?.some(isUndecided))
+    .filter(([, { mutants, parseError }]) =>
+      parseError || mutants?.some(isUndecided))
     .map(([sourcePath]) => sourcePath))
 }
 

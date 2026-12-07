@@ -5,11 +5,13 @@
 import { readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
-import { generateMutations } from '../../core/generate.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
+import { generateMutationsOrWarn } from './shared.js'
 
 export function dryRun(sourceFile, mutationConfig, targetLine, out) {
-  const mutations = loadMutationsFromSource(sourceFile, mutationConfig, targetLine)
+  const { mutations } = loadMutationsFromSource(
+    sourceFile, mutationConfig, targetLine, out
+  )
   const relPath = relative(process.cwd(), sourceFile)
   assignMutationIds(mutations, relPath)
 
@@ -24,9 +26,11 @@ export function dryRun(sourceFile, mutationConfig, targetLine, out) {
   return mutations.length
 }
 
-function loadMutationsFromSource(sourceFile, mutationConfig, targetLine) {
+function loadMutationsFromSource(sourceFile, mutationConfig, targetLine, out) {
   const source = readFileSync(sourceFile, 'utf-8')
-  return generateMutations(source, mutationConfig, { sourceFile, targetLine })
+  return generateMutationsOrWarn(
+    out, source, mutationConfig, { sourceFile, targetLine }
+  )
 }
 
 function formatEntry(entry) {

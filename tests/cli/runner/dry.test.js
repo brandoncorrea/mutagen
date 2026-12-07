@@ -43,3 +43,13 @@ describe('dryRun', () => {
     expect(count).toBe(1)
   })
 })
+
+describe('dryRun with a file that does not parse', () => {
+  it('warns which file it could not parse instead of staying silent', () => {
+    mockFs({ [resolve('src/bad.js')]: 'const a = ;' })
+    const errors = []
+    dryRun(resolve('src/bad.js'), mutationConfig, null, { log: () => {}, error: msg => errors.push(msg) })
+
+    expect(errors.join('')).toMatch(/Warning: could not parse src\/bad\.js: Unexpected token/)
+  })
+})

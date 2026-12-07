@@ -140,6 +140,7 @@ async function runIncrementalMode(runContext, jsonOutput, timeout) {
       timedOut: 0,
       inconclusive: result.totalInconclusive,
       errored: result.totalErrored,
+      unparsed: result.totalUnparsed,
       fileCount: runContext.sources.length
     }
   }
@@ -155,6 +156,7 @@ async function runBatchMode(runContext, jsonOutput, timeout) {
       timedOut: result.totalTimedOut,
       inconclusive: result.totalInconclusive,
       errored: result.totalErrored,
+      unparsed: result.totalUnparsed,
       fileCount: Object.keys(result.fileResults).length
     }
   }
@@ -198,6 +200,7 @@ async function runSingleMode(runContext, parsed, timeout) {
       timedOut: timedOut || 0,
       inconclusive,
       errored,
+      unparsed: result.jsonData?.parseError ? 1 : 0,
       fileCount: 1
     }
   }

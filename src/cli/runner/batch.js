@@ -57,7 +57,7 @@ async function accumulateResults(filesToRun, options) {
   const { parallel, createRunner, progress, out } = options
   const totals = {
     survived: 0, killed: 0, timedOut: 0, inconclusive: 0, errored: 0,
-    failures: 0
+    failures: 0, unparsed: 0
   }
   const fileResults = {}
 
@@ -85,6 +85,7 @@ async function accumulateResults(filesToRun, options) {
     totalTimedOut: totals.timedOut,
     totalInconclusive: totals.inconclusive,
     totalErrored: totals.errored,
+    totalUnparsed: totals.unparsed,
     failures: totals.failures,
     fileResults
   }
@@ -116,8 +117,13 @@ async function processOneFile(
   } else {
     for (const [verdict, count] of Object.entries(counts))
       totals[verdict] += count
-    fileResults[jsonData.path] = { mutants: jsonData.mutants }
+    fileResults[jsonData.path] = fileEntry(jsonData)
+    if (jsonData.parseError) totals.unparsed++
   }
+}
+
+function fileEntry({ mutants, parseError }) {
+  return { mutants, ...(parseError && { parseError }) }
 }
 
 function createBatchReporter(filesToRun, progress, out) {
@@ -143,7 +149,7 @@ function createBatchReporter(filesToRun, progress, out) {
 
 function printBatchSummary(out, fileCount, result) {
   const { totalKilled, totalSurvived, totalTimedOut, failures } = result
-  const { totalInconclusive, totalErrored } = result
+  const { totalInconclusive, totalErrored, totalUnparsed } = result
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`BATCH SUMMARY`)
   out.log(HEADER_SEPARATOR)
@@ -157,5 +163,7 @@ function printBatchSummary(out, fileCount, result) {
     out.log(`Inconclusive: ${totalInconclusive} (not shown killed)`)
   if (totalErrored)
     out.log(`Errored: ${totalErrored} (runs that broke down)`)
+  if (totalUnparsed)
+    out.log(`Not parsed: ${totalUnparsed} (no mutants, not tested)`)
   out.log(`${HEADER_SEPARATOR}\n`)
 }

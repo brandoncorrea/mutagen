@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { printRunReport, formatQuietSummary, printScoreLine } from '../../src/cli/report.js'
+import { capture } from './helpers.js'
 
 describe('formatQuietSummary', () => {
   it('formats single-line score summary', () => {
@@ -241,5 +242,42 @@ describe('printRunReport', () => {
 
     const output = lines.join('\n')
     expect(output).toContain('100.0%')
+  })
+})
+
+describe('a run that did not parse its file', () => {
+  it('says the file is not tested, not that all mutations were killed', () => {
+    const { out, lines } = capture()
+
+    printRunReport([], { killed: [], survived: [] }, out, { parseError: 'Unexpected token (1:10)' })
+
+    expect(lines.join('\n')).toContain('NOT PARSED: Unexpected token (1:10)')
+    expect(lines.join('\n')).toContain('no mutants, so it is not tested')
+    expect(lines.join('\n')).not.toContain('ALL mutations killed')
+  })
+
+  it('still says all mutations were killed for a file with none that parses', () => {
+    const { out, lines } = capture()
+
+    printRunReport([], { killed: [], survived: [] }, out)
+
+    expect(lines.join('\n')).toContain('ALL mutations killed')
+  })
+
+  it('names the files it could not parse in the score line', () => {
+    const errors = []
+    const out = { log: () => {}, error: msg => errors.push(msg) }
+
+    printScoreLine(out, { score: 100, killed: 5, total: 5, survived: 0, unparsed: 2 }, 4, 'r.json')
+
+    expect(errors.join('')).toContain('| 2 not parsed (not tested)')
+  })
+
+  it('names the files it could not parse in the quiet summary', () => {
+    const result = formatQuietSummary({
+      killed: 5, survived: 0, timedOut: 0, fileCount: 4, unparsed: 1
+    })
+
+    expect(result).toBe('Score: 100.0% (5/5) | 0 survivors | 1 not parsed (not tested) | 4 files')
   })
 })

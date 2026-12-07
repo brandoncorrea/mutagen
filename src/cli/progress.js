@@ -6,7 +6,7 @@
  */
 
 import {
-  calculateScore, STATUS, undecidedCounts
+  calculateScore, STATUS, undecidedCounts, unparsedCount
 } from '../core/mutation-status.js'
 
 export function createProgressReporter(files, { write } = {}) {
@@ -33,7 +33,8 @@ export function formatProgressSummary(stats) {
   const score = calculateScore(effectiveKilled, total).toFixed(1)
   return `\n  ${fileCount} files | ${total} mutations`
     + ` | ${effectiveKilled} killed`
-    + ` | ${survived} survived${undecidedCounts(stats)} | ${score}%`
+    + ` | ${survived} survived${undecidedCounts(stats)}`
+    + `${unparsedCount(stats)} | ${score}%`
 }
 
 export function createOrderedBuffer(onDot) {

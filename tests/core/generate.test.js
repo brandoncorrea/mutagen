@@ -106,3 +106,15 @@ describe('generateMutations with skipNodes', () => {
     expect(mutations).toHaveLength(1)
   })
 })
+
+describe('generateMutations parse failures', () => {
+  it('hands the parse error to onParseError', () => {
+    const errors = []
+    const mutations = generateMutations('if (a ===) {}', { mutators: [equalityMutator] }, {
+      onParseError: error => errors.push(error)
+    })
+    expect(mutations).toEqual([])
+    expect(errors).toHaveLength(1)
+    expect(errors[0].message).toMatch(/Unexpected token/)
+  })
+})

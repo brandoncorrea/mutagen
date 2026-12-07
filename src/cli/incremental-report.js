@@ -23,7 +23,7 @@ export function printIncrementalSummary(
   )
   const grandKilled = totalKilled + cachedCounts.killed
   const grandSurvived = totalSurvived + cachedCounts.survived
-  const { totalInconclusive, totalErrored } = batchResult
+  const { totalInconclusive, totalErrored, totalUnparsed } = batchResult
 
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`INCREMENTAL SUMMARY`)
@@ -45,6 +45,8 @@ export function printIncrementalSummary(
     `  |  Survived: ${grandSurvived}` +
     undecidedColumns(totalInconclusive, totalErrored)
   )
+  if (totalUnparsed)
+    out.log(`Not parsed: ${totalUnparsed} (no mutants, not tested)`)
   out.log(`${HEADER_SEPARATOR}\n`)
 
   return {
@@ -52,6 +54,7 @@ export function printIncrementalSummary(
     totalKilled: grandKilled,
     totalInconclusive,
     totalErrored,
+    totalUnparsed,
     failures
   }
 }

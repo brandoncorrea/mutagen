@@ -58,6 +58,31 @@ describe('printIncrementalSummary', () => {
     expect(rerunLine).toContain('Errors: 1')
   })
 
+  it('says how many files were not parsed, and that they are not tested', () => {
+    const { out, lines } = capture()
+    const batchResult = { totalSurvived: 0, totalKilled: 5, totalUnparsed: 2, failures: 0 }
+    const classification = { unchangedSources: [], changedSources: ['a.js'] }
+
+    const result = printIncrementalSummary(
+      out, batchResult, ['a.js'], { previousReport: null }, classification
+    )
+
+    expect(lines).toContain('Not parsed: 2 (no mutants, not tested)')
+    expect(result.totalUnparsed).toBe(2)
+  })
+
+  it('has no line about files not parsed when there are none', () => {
+    const { out, lines } = capture()
+    const batchResult = { totalSurvived: 0, totalKilled: 5, totalUnparsed: 0, failures: 0 }
+    const classification = { unchangedSources: [], changedSources: ['a.js'] }
+
+    printIncrementalSummary(
+      out, batchResult, ['a.js'], { previousReport: null }, classification
+    )
+
+    expect(lines.join('\n')).not.toContain('Not parsed')
+  })
+
   it('totals the rerun mutants that got no verdict', () => {
     const { out, lines } = capture()
     const batchResult = {

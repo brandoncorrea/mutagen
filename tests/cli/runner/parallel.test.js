@@ -779,3 +779,57 @@ describe('runners that never finish closing', () => {
   })
 })
 
+describe('runParallel with a file that does not parse', () => {
+  let result
+  let logs
+  let errors
+
+  beforeEach(async () => {
+    mockFs({ [resolve('src/bad.js')]: 'const a = ;' })
+    createPool.mockReturnValue({
+      run: vi.fn().mockResolvedValue(outcomes()), close: vi.fn().mockResolvedValue()
+    })
+    logs = []
+    errors = []
+    result = await runParallel({
+      sourceFile: resolve('src/bad.js'),
+      mutationConfig,
+      createRunner: vi.fn().mockResolvedValue(fakePoolRunner([{ passed: true }])),
+      workerCount: 2,
+      out: { log: msg => logs.push(msg), error: msg => errors.push(msg) }
+    })
+  })
+
+  it('warns which file it could not parse', () => {
+    expect(errors.join('')).toMatch(/Warning: could not parse src\/bad\.js: Unexpected token/)
+  })
+
+  it('puts the parse error in the file\'s report entry', () => {
+    expect(result.jsonData.parseError).toMatch(/^Unexpected token/)
+  })
+
+  it('says the file is not tested, not that all mutations were killed', () => {
+    expect(logs.join('\n')).toContain('NOT PARSED: Unexpected token')
+    expect(logs.join('\n')).not.toContain('ALL mutations killed')
+  })
+})
+
+describe('runParallel with mutations handed to it', () => {
+  it('runs those mutations, not the ones it would generate', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const poolRun = vi.fn().mockResolvedValue(outcomes())
+    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    const handed = { line: 1, name: 'handed', original: 'x', mutated: 'y', source: 'handed source' }
+
+    await runParallel({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      retestMutations: [handed],
+      createRunner: vi.fn().mockResolvedValue(fakePoolRunner([{ passed: true }])),
+      workerCount: 2,
+      out: noop
+    })
+
+    expect(poolRun).toHaveBeenCalledWith([expect.objectContaining({ name: 'handed' })], expect.anything())
+  })
+})

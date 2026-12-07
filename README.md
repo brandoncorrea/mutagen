@@ -26,7 +26,8 @@ Breaking changes:
   (`` `key-${string}` ``): they are types, which running tests doesn't
   exercise. And Babel 8 rejects JSX that the JSX spec forbids (`>` or `}`
   in JSX text, a sequence expression directly inside a JSX attribute), so a
-  file with it gets no mutants, as any file mutagen can't parse.
+  file with it gets no mutants, as any file mutagen can't parse. Mutagen
+  now says so: it warns, on stderr, which file it couldn't parse and why.
 - Each source is read by its file extension, as TypeScript reads it: `.ts`,
   `.mts` and `.cts` as TypeScript, `.tsx` as TypeScript with JSX, and
   `.js`, `.mjs`, `.cjs` and `.jsx` as JavaScript with JSX. 0.1 read every
@@ -194,7 +195,7 @@ When `--json [path]` is used, a structured report is written:
 }
 ```
 
-Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, original, mutated, killedBy/coveredBy). A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. With `--survivors-only`, the `mutants` arrays hold the survived, inconclusive and errored mutants only, the ones the tests were not shown to kill: `--incremental` reads the inconclusive and errored ones back to run their sources again. Survivors are collected into the top-level `survivors` array for quick access. The `deltas` field is only present in incremental mode.
+Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, original, mutated, killedBy/coveredBy). A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. With `--survivors-only`, the `mutants` arrays hold the survived, inconclusive and errored mutants only, the ones the tests were not shown to kill: `--incremental` reads the inconclusive and errored ones back to run their sources again. Survivors are collected into the top-level `survivors` array for quick access. A file mutagen could not parse has an empty `mutants` array and a `parseError` field with the parser's message: it has no mutants, so it is not tested, and its score is not a result. Files that parse have no such field. `--incremental` runs such a file again every time, and warns again. The `deltas` field is only present in incremental mode.
 
 ## Config file
 

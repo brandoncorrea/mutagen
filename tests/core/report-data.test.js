@@ -639,3 +639,34 @@ describe('writeStructuredReportFile', () => {
     stdoutSpy.mockRestore()
   })
 })
+
+describe('a file that does not parse, in a report', () => {
+  it('toJsonMutants gives its entry the parse error', () => {
+    const output = toJsonMutants('/project/src/foo.js', {}, { parseError: 'Unexpected token (1:10)' })
+
+    expect(output.mutants).toEqual([])
+    expect(output.parseError).toBe('Unexpected token (1:10)')
+  })
+
+  it('toJsonMutants gives a file that parses no parseError field', () => {
+    expect(toJsonMutants('/project/src/foo.js', {})).not.toHaveProperty('parseError')
+  })
+
+  it('buildStructuredReport keeps the parse error in the file entry, and counts the files', () => {
+    const { report, stats } = buildStructuredReport({
+      'src/bad.js': { mutants: [], parseError: 'Unexpected token (1:10)' },
+      'src/empty.js': { mutants: [] }
+    })
+
+    expect(report.files['src/bad.js'].parseError).toBe('Unexpected token (1:10)')
+    expect(report.files['src/empty.js']).not.toHaveProperty('parseError')
+    expect(stats.unparsed).toBe(1)
+    expect(report).not.toHaveProperty('unparsed')
+  })
+
+  it('buildStructuredReport has no unparsed count when every file parses', () => {
+    const { stats } = buildStructuredReport({ 'src/empty.js': { mutants: [] } })
+
+    expect(stats).not.toHaveProperty('unparsed')
+  })
+})

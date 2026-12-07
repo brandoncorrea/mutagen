@@ -2,6 +2,9 @@
  * Shared helpers for mutation runners.
  */
 
+import { relative } from 'node:path'
+
+import { generateMutations } from '../../core/generate.js'
 import {
   PREFLIGHT_LIMIT_MS, PREFLIGHT_TIMED_OUT
 } from '../../core/preflight-limit.js'
@@ -39,6 +42,29 @@ async function runLivePreflight(out, runner) {
   const run = runner.run()
   if (await resolvesWithin(run, PREFLIGHT_LIMIT_MS)) return run
   return PREFLIGHT_TIMED_OUT
+}
+
+/**
+ * Generates the mutations of a source, with the parser's message when it
+ * doesn't parse. A source that doesn't parse has none, which looks like a
+ * file with nothing to mutate, so it says which file it couldn't parse
+ * and why.
+ */
+export function generateMutationsOrWarn(out, source, config, options) {
+  const { sourceFile } = options
+  let parseError
+  const mutations = generateMutations(source, config, {
+    ...options,
+    onParseError: error => {
+      parseError = error.message
+      out.error(
+        `Warning: could not parse ${relative(process.cwd(), sourceFile)}: `
+        + `${parseError}\n`
+        + `  No mutants were generated for it, so it is not tested.\n`
+      )
+    }
+  })
+  return { mutations, parseError }
 }
 
 export function reportMutation(out, total, { number, id, line, name }, status) {

@@ -14,7 +14,8 @@ import { extname } from 'node:path'
 
 import { parse } from '@babel/parser'
 
-export function generateMutations(source, mutators, { targetLine, skipNodes, sourceFile } = {}) {
+export function generateMutations(source, mutators, options = {}) {
+  const { targetLine, skipNodes, sourceFile, onParseError } = options
   if (!mutators.length) return []
 
   let ast
@@ -24,7 +25,8 @@ export function generateMutations(source, mutators, { targetLine, skipNodes, sou
       plugins: parserPlugins(sourceFile),
       ranges: true
     })
-  } catch {
+  } catch (error) {
+    onParseError?.(error)
     return []
   }
 

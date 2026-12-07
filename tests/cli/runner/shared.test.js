@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PREFLIGHT_LIMIT_MS } from '../../../src/core/preflight-limit.js'
 import {
-  PREFLIGHT_ABORT_MSG, PREFLIGHT_TIMEOUT_MSG, runPreflightTests
+  PREFLIGHT_ABORT_MSG, PREFLIGHT_TIMEOUT_MSG, generateMutationsOrWarn,
+  runPreflightTests
 } from '../../../src/cli/runner/shared.js'
 
 describe('shared constants', () => {
@@ -126,3 +127,44 @@ describe('a live preflight', () => {
   })
 })
 
+describe('generateMutationsOrWarn', () => {
+  const config = { mutators: [{
+    name: 'true → false',
+    types: ['BooleanLiteral'],
+    mutate: node => ({ start: node.start, end: node.end, replacement: 'false' })
+  }] }
+
+  it('says which file it could not parse, why, and that nothing was mutated', () => {
+    const { out, text } = capture()
+
+    const { mutations, parseError } = generateMutationsOrWarn(out, 'const a = ;', config, {
+      sourceFile: `${process.cwd()}/src/a.js`
+    })
+
+    expect(mutations).toEqual([])
+    expect(parseError).toMatch(/^Unexpected token.*\(1:10\)$/)
+    expect(text()).toMatch(
+      /^Warning: could not parse src\/a\.js: Unexpected token.*\(1:10\)\n  No mutants were generated for it, so it is not tested\.\n$/
+    )
+  })
+
+  it('stays silent for a source that parses', () => {
+    const { out, text } = capture()
+
+    const { mutations, parseError } = generateMutationsOrWarn(out, 'const a = true', config, {
+      sourceFile: `${process.cwd()}/src/a.js`
+    })
+
+    expect(mutations).toHaveLength(1)
+    expect(parseError).toBeUndefined()
+    expect(text()).toBe('')
+  })
+
+  it('stays silent for a file that parses and has nothing to mutate', () => {
+    const { out, text } = capture()
+
+    generateMutationsOrWarn(out, 'const a = 1', config, { sourceFile: 'a.js' })
+
+    expect(text()).toBe('')
+  })
+})

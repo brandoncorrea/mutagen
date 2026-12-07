@@ -12,6 +12,16 @@ Breaking changes:
   one). Template literal types are no longer mutated, and a file with JSX
   that the JSX spec forbids and Babel 8 rejects (`>` or `}` in JSX text, a
   sequence expression directly inside a JSX attribute) gets no mutants
+- A file mutagen can't parse still gets no mutants, but no longer silently:
+  it warns, on stderr, which file it couldn't parse and why, in a single
+  run, a batch, a dry run and a retest. Its report entry has a `parseError`
+  field with the parser's message (files that parse have none), and
+  `--incremental` runs it again every time, so the warning is not given
+  once only. The run's summary says how many files were not parsed and
+  are not tested, and no longer says "ALL mutations killed" of a file with
+  none. The exit code is unchanged: whether a file that can't be parsed
+  should fail a run is a separate decision. `generateMutations` takes an
+  `onParseError` option, called with the parser's error
 - Each source is read by its file extension, as TypeScript reads it: `.ts`,
   `.mts` and `.cts` as TypeScript, `.tsx` as TypeScript with JSX, `.js`,
   `.mjs`, `.cjs` and `.jsx` as JavaScript with JSX. 0.1 read every file as
