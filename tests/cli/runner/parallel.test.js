@@ -683,6 +683,24 @@ describe('a pool worker closing its runner', () => {
   })
 })
 
+describe('a pool worker moving to another source', () => {
+  it('writes the original of the source it leaves back before its runner switches', async () => {
+    let sourceLeftAtSwitch
+    const runner = { ...fakePoolRunner(), switchFile: vi.fn() }
+    const worker = await workerOver(vi.fn().mockResolvedValue(runner))
+    worker.applyMutation('if (a !== b) {}')
+    const [sourceLeft] = writeFileSync.mock.lastCall
+    runner.switchFile.mockImplementation(async () => {
+      sourceLeftAtSwitch = writeFileSync.mock.calls
+        .filter(([path]) => path === sourceLeft).at(-1)[1]
+    })
+
+    await worker.switchFile(resolve('src/b.js'))
+
+    expect(sourceLeftAtSwitch).toBe(sourceCode)
+  })
+})
+
 describe('a pool worker after a timed-out run', () => {
   it('stops the run with its runner\'s abort(), and goes on with the runner', async () => {
     const runner = { ...fakePoolRunner([]), abort: vi.fn().mockResolvedValue() }

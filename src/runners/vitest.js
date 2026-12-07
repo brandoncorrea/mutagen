@@ -73,6 +73,11 @@ async function buildWarmRunner(session, selection, sourceFile) {
   return {
     preflight,
     async switchFile(newSourceFile) {
+      // The source left has its original back, but Vitest's module cache
+      // holds its last mutant until the file itself is invalidated: the
+      // flush below doesn't reach that cache, and the related lookup and
+      // the runs read from it
+      vitest.invalidateFile(currentSourceFile)
       flushModuleState(vitest)
       currentSourceFile = realPathOf(newSourceFile)
       specs = await specsFor(newSourceFile)

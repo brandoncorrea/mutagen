@@ -97,6 +97,13 @@ Other changes:
   had them written over the first source in the temp copy and judged by
   the first source's tests, which could kill them falsely. Each source's
   mutants are now written to it and judged by its own tests
+- With `--all --parallel`, a Vitest runner moved on to the next source
+  kept the last mutant of the source it left in Vitest's module cache,
+  though the original was back. A test of the next source that imported
+  the source left ran against that mutant, which could kill the next
+  source's mutants falsely, and Vitest's related lookup followed that
+  mutant's imports. The runner now invalidates the source it leaves, so
+  every mutant is judged against the original of every other source
 - `--retest` matched each file's mutants against the survivors of every
   file in the report, so a retest of more than one file said of each file
   that the other files' survivors no longer existed in it, counted them as

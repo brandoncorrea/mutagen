@@ -311,7 +311,7 @@ Mutagen creates a temporary worktree (project copy) and writes mutations there. 
 | `unfinished` | The test files that did not finish (optional) |
 | `errors` | Errors from outside any test (optional) |
 
-A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them) and `switchFile(sourceFile)` (move on to another source without being created again). A failed run of `run()` that is not `inconclusive` counts as a kill. A `run()` that throws, other than by timing out, is an `error`.
+A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them) and `switchFile(sourceFile)` (move on to another source without being created again). Mutagen puts the original of the source a runner leaves back before it calls `switchFile`, so a runner that caches modules should read that source again. A failed run of `run()` that is not `inconclusive` counts as a kill. A `run()` that throws, other than by timing out, is an `error`.
 
 A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is stopped before the next mutant, which gets a run of its own. A runner may have `abort()` for that: it stops the run going, so the same runner can run the next mutant. Mutagen gives it 15 seconds. A runner with no `abort()`, or whose `abort()` fails or runs out of time, is closed and created again, on the original source.
 

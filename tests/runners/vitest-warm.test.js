@@ -486,6 +486,33 @@ describe('createVitestRunner', () => {
       expect(mock.invalidateFile).toHaveBeenCalledWith('src/b.js')
     })
 
+    it('invalidates the source it leaves, whose last mutant Vitest still holds', async () => {
+      const mock = createMockVitest()
+      useMockVitest(mock)
+
+      const runner = await createVitestRunner('src/a.js')
+      await runner.switchFile('src/b.js')
+
+      expect(mock.invalidateFile).toHaveBeenCalledWith('src/a.js')
+    })
+
+    it('invalidates the source it leaves before it looks up the related specs', async () => {
+      const mock = createMockVitest()
+      useMockVitest(mock)
+      const callOrder = []
+      mock.invalidateFile.mockImplementation(file => callOrder.push(file))
+      mock.getRelevantTestSpecifications.mockImplementation(async () => {
+        callOrder.push('lookup')
+        return []
+      })
+
+      const runner = await createVitestRunner('src/a.js')
+      callOrder.length = 0
+      await runner.switchFile('src/b.js')
+
+      expect(callOrder).toEqual(['src/a.js', 'lookup'])
+    })
+
     it('recomputes related specs for the new source file', async () => {
       const specs = [
         { moduleId: 'test/a.test.js' },

@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createFixtureProject, ON_WINDOWS } from './real-vitest/fixture-project.js'
-import { MATH_MUTANTS, TOTAL_STARTING_AT_ONE, mathProject, mathProjectBailingOnFirstFailure, mathProjectCallingAndNotWaiting, mathProjectNotWatchingSources, mathProjectWithIndirectTests, mathProjectWithOnly, mathProjectWithTwoMathTests } from './real-vitest/fixtures.js'
+import { MATH_MUTANTS, ORIGINAL_MATH, ORIGINAL_TOTAL, TOTAL_ADDING_BY_ITSELF, TOTAL_STARTING_AT_ONE, mathProject, mathProjectBailingOnFirstFailure, mathProjectCallingAndNotWaiting, mathProjectNotWatchingSources, mathProjectWithIndirectTests, mathProjectWithOnly, mathProjectWithTwoMathTests } from './real-vitest/fixtures.js'
 import { REAL_VITEST_TIMEOUT, RUNNER_MODES, startRunnerProcess } from './real-vitest/runner-process.js'
 
 const CLOSE_LIMIT_MS = 10_000
@@ -235,6 +235,33 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest, with a test file
     const result = await runner.run()
 
     expect(project.testFilesRun()).toEqual(['total'])
+    expect(result).toMatchObject({
+      passed: false,
+      killedBy: [project.resolve('tests/total.test.js')]
+    })
+  })
+
+  it('runs the source it switched to against the original of the source it left', async () => {
+    project.writeSource(MATH_MUTANTS.subtracting)
+    await runner.run()
+    project.writeSource(ORIGINAL_MATH)
+    await runner.switchFile(project.resolve('src/total.js'))
+
+    const result = await runner.run()
+
+    expect(result).toMatchObject({ passed: true, killedBy: [] })
+  })
+
+  it('finds the tests of the source it switched to through the original of the source it left', async () => {
+    await runner.switchFile(project.resolve('src/total.js'))
+    project.writeFile('src/total.js', TOTAL_ADDING_BY_ITSELF)
+    await runner.run()
+    project.writeFile('src/total.js', ORIGINAL_TOTAL)
+    await runner.switchFile(project.sourceFile)
+    project.writeSource(MATH_MUTANTS.rightOnlyForTwoAndThree)
+
+    const result = await runner.run()
+
     expect(result).toMatchObject({
       passed: false,
       killedBy: [project.resolve('tests/total.test.js')]

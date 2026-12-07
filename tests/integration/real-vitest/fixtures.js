@@ -15,13 +15,27 @@ export const MATH_MUTANTS = {
   throwing: "export const add = () => {\n  throw new Error('mutant threw')\n}\n"
 }
 
+export const ORIGINAL_MATH = 'export const add = (a, b) => a + b\n'
+
+/** src/total.js in mathProjectWithIndirectTests, which imports src/math.js. */
+export const ORIGINAL_TOTAL = `import { add } from './math.js'
+
+export const total = numbers => numbers.reduce(add, 0)
+`
+
 /** A mutant of src/total.js in mathProjectWithIndirectTests. */
 export const TOTAL_STARTING_AT_ONE = `import { add } from './math.js'
 
 export const total = numbers => numbers.reduce(add, 1)
 `
 
-const ORIGINAL_MATH = 'export const add = (a, b) => a + b\n'
+/**
+ * A mutant of src/total.js in mathProjectWithIndirectTests that no longer
+ * imports src/math.js, and still totals right.
+ */
+export const TOTAL_ADDING_BY_ITSELF =
+  'export const total = numbers => numbers.reduce((a, b) => a + b, 0)\n'
+
 const DEFAULT_CONFIG = 'export default { test: {} }\n'
 
 // Vite's file watcher ignores src/ here, so writing a mutant starts no test
@@ -116,10 +130,7 @@ export function mathProjectWithIndirectTests() {
     files: {
       'vitest.config.js': CONFIG_NOT_WATCHING_SOURCES,
       'src/math.js': ORIGINAL_MATH,
-      'src/total.js': `import { add } from './math.js'
-
-export const total = numbers => numbers.reduce(add, 0)
-`,
+      'src/total.js': ORIGINAL_TOTAL,
       'tests/math.test.js': MATH_TEST,
       'tests/total.test.js': testFile('total', `import { total } from '../src/total.js'
 
@@ -235,6 +246,47 @@ it('greets', () => expect(greet('you')).toBe('hello you'))
 
 it('adds', () => expect(add(2, 3)).toBe(5))
 it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
+`)
+    }
+  }
+}
+
+/**
+ * A project to run mutagen on with --all, whose second source's test file
+ * imports the first source too: tests/math.test.js checks src/double.js
+ * as well as src/math.js. Its config gives src/double.js one mutant
+ * (* → /), which tests/double.test.js catches, and src/math.js two: one
+ * that tests/math.test.js catches (+ → -) and one that no test does
+ * (> → >=).
+ */
+export function projectWhoseTestImportsAnEarlierSource() {
+  return {
+    sourceFile: 'src/math.js',
+    files: {
+      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+
+const NAMES = ['* → /', '+ → -', '> → >=']
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
+  include: ['src/**/*.js'],
+  createRunner: createVitestRunner
+}
+`,
+      'vitest.config.js': DEFAULT_CONFIG,
+      'src/double.js': 'export const double = n => n * 2\n',
+      'tests/double.test.js': testFile('double', `import { double } from '../src/double.js'
+
+it('doubles', () => expect(double(2)).toBe(4))
+`),
+      'src/math.js': `${ORIGINAL_MATH}export const isPositive = n => n > 0
+`,
+      'tests/math.test.js': testFile('math', `import { double } from '../src/double.js'
+import { add, isPositive } from '../src/math.js'
+
+it('adds', () => expect(add(2, 3)).toBe(5))
+it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
+it('doubles too', () => expect(double(3)).toBe(6))
 `)
     }
   }
