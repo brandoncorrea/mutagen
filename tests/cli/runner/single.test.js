@@ -20,7 +20,7 @@ import { prepareMutationConfig } from '../../../src/core/generate.js'
 import { CLOSE_LIMIT_MS } from '../../../src/core/close-runner.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { testMutators, sourceCode, twoMutantSource, genericArrowSource, mockFs as _mockFs, noop, LOOPS, runnerWithLoopingRuns } from '../helpers.js'
+import { testMutators, sourceCode, twoMutantSource, threeMutantSource, genericArrowSource, mockFs as _mockFs, noop, LOOPS, runnerWithLoopingRuns } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -588,6 +588,128 @@ describe('a run that times out', () => {
     await runWith(stuck, createRunner)
 
     expect(sourceAtRestart).toBe(twoMutantSource)
+  })
+
+  describe('when the runner started again ran the tests on the original source as it started', () => {
+    const FAILED_ON_ORIGINAL = { passed: false, killedBy: ['tests/a.test.js'] }
+
+    let warn
+
+    beforeEach(() => {
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    })
+
+    afterEach(() => warn.mockRestore())
+
+    /** A runner that kills every mutant, and ran its tests as it started. */
+    const restartedRunner = preflight => ({
+      preflight,
+      run: vi.fn().mockResolvedValue(FAILED_ON_ORIGINAL),
+      close: vi.fn().mockResolvedValue(undefined)
+    })
+
+    /** Runs a source whose first mutant loops, on a runner with no abort(). */
+    function runRestartingOn(restarted, source = threeMutantSource) {
+      mockFs({ [resolve('src/a.js')]: source })
+      const stuck = withoutAbort(runnerWithLoopingRuns([{ passed: true }, LOOPS]))
+      const createRunner = vi.fn()
+        .mockResolvedValueOnce(stuck)
+        .mockResolvedValueOnce(restarted)
+      return runSingle({
+        sourceFile: resolve('src/a.js'),
+        mutationConfig,
+        createRunner,
+        timeout: TIMEOUT_MS,
+        out: noop
+      })
+    }
+
+    it('runs none of the mutants after it when they failed: each is an error, not a kill', async () => {
+      const restarted = restartedRunner(FAILED_ON_ORIGINAL)
+
+      const result = await runRestartingOn(restarted)
+
+      expect(statusesOf(result)).toEqual(['error', 'error', 'timeout'])
+      expect(restarted.run).not.toHaveBeenCalled()
+    })
+
+    it('warns once that it runs no more mutants of the source, naming the failing tests by their paths in the project', async () => {
+      const restarted = restartedRunner({
+        passed: false,
+        killedBy: ['/tmp/mutagen-test/tests/a.test.js'],
+        failures: [{
+          file: '/tmp/mutagen-test/tests/a.test.js',
+          test: 'adds',
+          errors: ['Error: a.lock is held']
+        }]
+      })
+
+      await runRestartingOn(restarted)
+
+      expect(warn.mock.calls).toEqual([[
+        'Warning: the runner started again after a timed-out run failed the '
+        + 'tests on the original source, so no more mutants of src/a.js are '
+        + 'run: those left are errors.\n'
+        + 'Failing tests:\n'
+        + '  tests/a.test.js › adds\n'
+        + '    Error: a.lock is held'
+      ]])
+    })
+
+    it('says why each mutant after it was not run', async () => {
+      const result = await runRestartingOn(restartedRunner(FAILED_ON_ORIGINAL))
+
+      const errors = result.jsonData.mutants
+        .filter(({ status }) => status === 'error')
+        .map(({ error }) => error)
+      expect(errors).toEqual(Array(2).fill(
+        'not run: the runner started again after a timed-out run failed the '
+        + 'tests on the original source'))
+    })
+
+    it('runs none of the mutants after it when they did not finish in time, saying so', async () => {
+      const restarted = restartedRunner({ passed: false, timedOut: true })
+
+      const result = await runRestartingOn(restarted)
+
+      const errors = result.jsonData.mutants
+        .filter(({ status }) => status === 'error')
+        .map(({ error }) => error)
+      expect(errors).toEqual(Array(2).fill(
+        'not run: the runner started again after a timed-out run did not '
+        + 'finish the tests on the original source within the preflight time '
+        + 'limit'))
+      expect(restarted.run).not.toHaveBeenCalled()
+      expect(warn).toHaveBeenCalledWith(
+        'Warning: the runner started again after a timed-out run did not '
+        + 'finish the tests on the original source within the preflight time '
+        + 'limit, so no more mutants of src/a.js are run: those left are '
+        + 'errors.')
+    })
+
+    it('closes it once the run ends, having run nothing on it, when they failed', async () => {
+      const restarted = restartedRunner(FAILED_ON_ORIGINAL)
+
+      await runRestartingOn(restarted)
+
+      expect(restarted.close).toHaveBeenCalled()
+    })
+
+    it('leaves no mutant unjudged when it was started again on the last mutant: only warns', async () => {
+      const result = await runRestartingOn(
+        restartedRunner(FAILED_ON_ORIGINAL), sourceCode)
+
+      expect(statusesOf(result)).toEqual(['timeout'])
+      expect(warn).toHaveBeenCalledTimes(1)
+    })
+
+    it('goes on judging the mutants after it on that runner when they passed', async () => {
+      const restarted = restartedRunner({ passed: true, killedBy: [] })
+
+      const result = await runRestartingOn(restarted)
+
+      expect(statusesOf(result)).toEqual(['killed', 'killed', 'timeout'])
+    })
   })
 })
 

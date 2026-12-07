@@ -340,3 +340,82 @@ it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
     }
   }
 }
+
+/**
+ * A project to run mutagen on, whose config gives src/count.js the three
+ * mutants of projectWithALoopingMutant, in the same order: one that loops
+ * forever (n-- → n++), one that a test catches (* → /) and one that no
+ * test does (+ → -). Its test of src/count.js holds a lock file,
+ * count.lock, while it runs, and fails if the lock is already there,
+ * leaving it there: a run stopped mid-test, as the looping mutant's is,
+ * leaves it held, and the tests then fail on the original source, and on
+ * every mutant, from then on. Its next source,
+ * src/square.js, gets one mutant its test catches (* → /) and one no test
+ * does (+ → -), and its test fails while the lock is there. Its Vitest
+ * runs one test file at a time, so the two tests never see each other's
+ * lock, and its runner has no abort(): mutagen closes it after the
+ * timed-out run and starts another, whose preflight then fails.
+ */
+export function projectWhoseLoopingMutantLeavesALockBehind() {
+  return {
+    sourceFile: 'src/count.js',
+    files: {
+      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+
+const NAMES = ['-- → ++', '* → /', '+ → -']
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
+  include: ['src/**/*.js'],
+  createRunner: async (sourceFile, options) => {
+    const { abort, ...runner } = await createVitestRunner(sourceFile, options)
+    return runner
+  },
+  timeout: ${LOOPING_MUTANT_TIMEOUT_MS}
+}
+`,
+      'vitest.config.js': 'export default { test: { fileParallelism: false } }\n',
+      'src/count.js': `export function countDown(from) {
+  let steps = 0
+  for (let n = from; n > 0; n--) steps++
+  return steps
+}
+
+export const double = value => value * 2
+
+export const increment = value => value + 1
+`,
+      'tests/count.test.js': testFile('count', `import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, beforeAll } from 'vitest'
+import { countDown, double } from '../src/count.js'
+
+const LOCK = new URL('../count.lock', import.meta.url)
+let holdsLock = false
+
+beforeAll(() => {
+  if (existsSync(LOCK)) throw new Error('count.lock is held')
+  writeFileSync(LOCK, '')
+  holdsLock = true
+})
+afterAll(() => {
+  if (holdsLock) rmSync(LOCK)
+})
+
+it('counts down', () => expect(countDown(3)).toBe(3))
+it('doubles', () => expect(double(2)).toBe(4))
+`),
+      'src/square.js': `export const square = n => n * n
+
+export const plusOne = n => n + 1
+`,
+      'tests/square.test.js': testFile('square', `import { existsSync } from 'node:fs'
+import { square } from '../src/square.js'
+
+it('squares, with count.lock not held', () => {
+  expect(existsSync(new URL('../count.lock', import.meta.url))).toBe(false)
+  expect(square(3)).toBe(9)
+})
+`)
+    }
+  }
+}

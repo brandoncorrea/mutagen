@@ -250,11 +250,12 @@ function getSingleRunResult(runContext, runOptions) {
 
 /**
  * The exit code under --min-score: 1 when a mutant errored, as a run that
- * broke down shows nothing of the tests, or when a file could not be
- * parsed, as it has no mutants and is not tested. Else 1 when the score is
- * below minScore. Survived and inconclusive mutants lower the score.
- * Inconclusive and errored counts may be missing, as in a run whose tests
- * failed before any mutant: like the summaries, it reads them as none.
+ * broke down, or a mutant not run, shows nothing of the tests, or when a
+ * file could not be parsed, as it has no mutants and is not tested. Else 1
+ * when the score is below minScore. Survived and inconclusive mutants lower
+ * the score. Inconclusive and errored counts may be missing, as in a run
+ * whose tests failed before any mutant: like the summaries, it reads them
+ * as none.
  */
 export function scoreExitCode(stats, minScore) {
   const { errored, unparsed } = stats

@@ -81,6 +81,7 @@ tests/
     vitest-workers-real.test.js ← the worker tracker on real processes
     mutagen-timeout.test.js     ← mutagen's command line on a looping mutant
     mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests
+    mutagen-failed-restart.test.js ← a runner started again failing on the original
     real-vitest/                ← fixture projects and the runner process
 ```
 
@@ -189,6 +190,7 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | `capture()` | Returns `{ out, lines }` for capturing log output |
 | `hashOf(content)` | SHA-256 hash prefix for incremental mode tests |
 | `twoMutantSource` | A source with two mutants: `'if (a === b && c === d) {}'` |
+| `threeMutantSource` | A source with three mutants: `'if (a === b && c === d && e === f) {}'` |
 | `runnerWithLoopingRuns(results)` | A runner whose runs come to `results` in turn, `LOOPS` for one that never ends until the runner's `abort()`; each run waits for the one before it, as one Vitest's do |
 
 ### `tests/runners/vitest-helpers.js`
@@ -231,6 +233,7 @@ instead. They take a few seconds each, so they run apart from the unit tests
 | `projectWhoseFirstSourceHasNoMutant()` | A project whose first source, `src/greeting.js`, has no mutant, and whose next, `src/math.js`, has one its tests kill and one they don't, with a mutagen config that makes only those |
 | `projectWhoseTestImportsAnEarlierSource()` | A project whose second source's test file, `tests/math.test.js`, imports the first source, `src/double.js`, too; its config gives `src/double.js` one mutant (`* → /`), and `src/math.js` one its tests kill (`+ → -`) and one they don't (`> → >=`) |
 | `projectWhoseSourcesHaveTheirOwnTestFiles()` | A project of three sources, `src/double.js`, `src/half.js` and `src/math.js`, each with a test file of its own, whose config's `createRunner` gives each source only that test file (`testFiles`, built from the source's name); it gives `src/double.js` one mutant its tests kill (`* → /`), `src/half.js` one (`/ → *`), and `src/math.js` one they kill (`+ → -`) and one they don't (`> → >=`) |
+| `projectWhoseLoopingMutantLeavesALockBehind()` | A project whose `src/count.js` has the looping mutant of `projectWithALoopingMutant` and its two others, whose test holds a lock file while it runs and fails while the lock is held, so the looping mutant's run leaves the tests failing on the original source; its next source, `src/square.js`, has a mutant its test kills (`* → /`) and one it doesn't (`+ → -`), and a test that fails while the lock is held; its runner has no `abort()`, so mutagen starts another after the timeout |
 | `runMutagen(project, args)` | Runs mutagen's command line in the project, in a process group the project owns; resolves to `{ exitCode, stdout, stderr, leftRunning }` |
 | `looping-process.js` | A script stuck in a loop, for the worker tracker's test |
 | `ON_WINDOWS` | For `describe.skipIf`: the harness doesn't run on Windows |

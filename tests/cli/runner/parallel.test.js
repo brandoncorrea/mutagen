@@ -697,6 +697,97 @@ describe('a pool worker after a timed-out run', () => {
   })
 })
 
+describe('a pool worker whose runner, started again after a timed-out run, ran the tests on the original as it started', () => {
+  let warn
+
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => warn.mockRestore())
+
+  /** A worker over src/a.js whose runner has no abort(), and is started again as restarted. */
+  async function workerRestartingTo(restarted) {
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(fakePoolRunner([]))
+      .mockResolvedValueOnce(restarted)
+    return workerOver(createRunner)
+  }
+
+  it('says it can run no more mutants, with the error of those it leaves, when they failed', async () => {
+    const worker = await workerRestartingTo(
+      { ...fakePoolRunner([]), preflight: { passed: false, killedBy: [] } })
+
+    const lostBecause = await worker.stopTimedOutRun()
+
+    expect(lostBecause).toBe(
+      'not run: the runner started again after a timed-out run failed the '
+      + 'tests on the original source')
+  })
+
+  it('closes the runner it started again when it is closed, when they failed', async () => {
+    const restarted = { ...fakePoolRunner([]), preflight: { passed: false, killedBy: [] } }
+    const worker = await workerRestartingTo(restarted)
+
+    await worker.stopTimedOutRun()
+    await worker.close()
+
+    expect(restarted.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns that it runs no more mutants of its source, naming the failing tests by their paths in the project', async () => {
+    const worker = await workerRestartingTo({
+      ...fakePoolRunner([]),
+      preflight: {
+        passed: false,
+        killedBy: ['/tmp/mutagen-worker-0/tests/a.test.js'],
+        failures: [{
+          file: '/tmp/mutagen-worker-0/tests/a.test.js',
+          test: 'adds',
+          errors: ['Error: a.lock is held']
+        }]
+      }
+    })
+    createTempCopy.mock.results[0].value.mapPaths.mockImplementation(paths =>
+      paths.map(path => path.replace('/tmp/mutagen-worker-0', resolve('.'))))
+
+    await worker.stopTimedOutRun()
+
+    expect(warn).toHaveBeenCalledWith(
+      'Warning: the runner started again after a timed-out run failed the '
+      + 'tests on the original source, so no more mutants of src/a.js are '
+      + 'run: those left are errors.\n'
+      + 'Failing tests:\n'
+      + '  tests/a.test.js › adds\n'
+      + '    Error: a.lock is held')
+  })
+
+  it('names the source it moved on to in its warning', async () => {
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(fakePoolRunner([]))
+      .mockResolvedValueOnce(fakePoolRunner([]))
+      .mockResolvedValueOnce(
+        { ...fakePoolRunner([]), preflight: { passed: false, killedBy: [] } })
+    const worker = await workerOver(createRunner)
+    await worker.switchFile(resolve('src/b.js'))
+
+    await worker.stopTimedOutRun()
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('no more mutants of src/b.js are run'))
+  })
+
+  it('goes on when they passed', async () => {
+    const worker = await workerRestartingTo(
+      { ...fakePoolRunner([]), preflight: { passed: true, killedBy: [] } })
+
+    const lostBecause = await worker.stopTimedOutRun()
+
+    expect(lostBecause).toBeUndefined()
+    expect(warn).not.toHaveBeenCalled()
+  })
+})
+
 describe('runners that never finish closing', () => {
   let warn
 

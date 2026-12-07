@@ -30,7 +30,7 @@ describe('stopTimedOutRun', () => {
 
     const next = await stopTimedOutRun(aborting, restart)
 
-    expect(next).toBe(aborting)
+    expect(next).toEqual({ runner: aborting })
     expect(restart).not.toHaveBeenCalled()
   })
 
@@ -41,7 +41,7 @@ describe('stopTimedOutRun', () => {
     const next = await stopTimedOutRun(stuck, async () => fresh)
 
     expect(stuck.close).toHaveBeenCalled()
-    expect(next).toBe(fresh)
+    expect(next).toEqual({ runner: fresh })
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -68,7 +68,7 @@ describe('stopTimedOutRun', () => {
     const next = await stopTimedOutRun(failing, async () => fresh)
 
     expect(failing.close).toHaveBeenCalled()
-    expect(next).toBe(fresh)
+    expect(next.runner).toBe(fresh)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('workers left'))
   })
 
@@ -80,7 +80,7 @@ describe('stopTimedOutRun', () => {
     const stopping = stopTimedOutRun(hanging, async () => fresh)
     await vi.advanceTimersByTimeAsync(DOCUMENTED_ABORT_LIMIT_MS)
 
-    expect(await stopping).toBe(fresh)
+    expect((await stopping).runner).toBe(fresh)
     expect(hanging.close).toHaveBeenCalled()
     expect(warn).toHaveBeenCalledWith(
       'Warning: could not stop a timed-out run: timed out after 15000ms')
@@ -98,7 +98,7 @@ describe('stopTimedOutRun', () => {
     const stopping = stopTimedOutRun(slow, restart)
     await vi.advanceTimersByTimeAsync(DOCUMENTED_ABORT_LIMIT_MS)
 
-    expect(await stopping).toBe(slow)
+    expect((await stopping).runner).toBe(slow)
     expect(restart).not.toHaveBeenCalled()
   })
 
@@ -110,6 +110,45 @@ describe('stopTimedOutRun', () => {
     const stopping = stopTimedOutRun(stuck, async () => fresh)
     await vi.advanceTimersByTimeAsync(CLOSE_LIMIT_MS)
 
-    expect(await stopping).toBe(fresh)
+    expect((await stopping).runner).toBe(fresh)
+  })
+})
+
+describe('stopTimedOutRun, given a runner started again that ran the tests on the original source as it started', () => {
+  it('goes on with it when they passed', async () => {
+    const fresh = runner({ preflight: { passed: true, killedBy: [] } })
+
+    const next = await stopTimedOutRun(runner(), async () => fresh)
+
+    expect(next).toEqual({ runner: fresh })
+  })
+
+  it('gives it back with their result, to be closed and not run, when they failed', async () => {
+    const failed = { passed: false, killedBy: ['tests/a.test.js'] }
+    const fresh = runner({ preflight: failed })
+
+    const next = await stopTimedOutRun(runner(), async () => fresh)
+
+    expect(next).toEqual({ runner: fresh, failedPreflight: failed })
+  })
+
+  it('gives it back with their result when they did not finish in time', async () => {
+    const timedOut = { passed: false, timedOut: true }
+    const fresh = runner({ preflight: timedOut })
+
+    const next = await stopTimedOutRun(runner(), async () => fresh)
+
+    expect(next).toEqual({ runner: fresh, failedPreflight: timedOut })
+  })
+
+  it('does not look at the tests a runner whose abort() worked ran as it started', async () => {
+    const aborting = runner({
+      abort: vi.fn().mockResolvedValue(undefined),
+      preflight: { passed: false, killedBy: ['tests/a.test.js'] }
+    })
+
+    const next = await stopTimedOutRun(aborting, vi.fn())
+
+    expect(next).toEqual({ runner: aborting })
   })
 })

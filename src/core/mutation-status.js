@@ -5,8 +5,8 @@
 /**
  * A mutant is killed when a test fails against it, and survives when every
  * test passes. A timeout counts as a kill. An inconclusive mutant's runs
- * showed neither, and an error is a run that broke down: those are neither
- * killed nor survived.
+ * showed neither, and an error is a run that broke down, or a mutant not
+ * run: those are neither killed nor survived.
  */
 export const STATUS = {
   SURVIVED: 'survived',

@@ -16,6 +16,7 @@ import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
 import { createTempCopy } from '../../core/temp-copy.js'
 import { printRunReport } from '../report.js'
 import { createOrderedBuffer } from '../progress.js'
+import { giveUpOnRestartedRunner } from './failed-restart.js'
 import {
   generateMutationsOrWarn, runPreflightTests, reportMutation, printBanner
 } from './shared.js'
@@ -136,7 +137,14 @@ async function createRunnerWithOptions(options) {
     // the tests as it starts, runs them on the original
     async stopTimedOutRun() {
       restoreOriginal(state)
-      state.runner = await stopTimedOutRun(state.runner, startRunner)
+      const { runner, failedPreflight } =
+        await stopTimedOutRun(state.runner, startRunner)
+      state.runner = runner
+      if (failedPreflight) {
+        const { sourceFile } = state
+        return giveUpOnRestartedRunner(
+          failedPreflight, { sourceFile, copy: tempCopy })
+      }
     },
     async switchFile(newSourceFile) {
       await switchRunnerToFile(state, tempCopy, startRunner, newSourceFile)

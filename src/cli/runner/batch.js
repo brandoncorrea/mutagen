@@ -167,7 +167,7 @@ function printBatchSummary(out, fileCount, result) {
   if (totalInconclusive)
     out.log(`Inconclusive: ${totalInconclusive} (not shown killed)`)
   if (totalErrored)
-    out.log(`Errored: ${totalErrored} (runs that broke down)`)
+    out.log(`Errored: ${totalErrored} (runs that broke down, or not run)`)
   if (totalUnparsed)
     out.log(`Not parsed: ${totalUnparsed} (no mutants, not tested)`)
   out.log(`${HEADER_SEPARATOR}\n`)

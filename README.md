@@ -135,7 +135,8 @@ npx mutagen --all --survivors-only
 With `--min-score N`, the score decides instead: mutagen exits 1 when it
 is below N%. Survived and inconclusive mutants count only through the
 score, which they lower. An errored mutant still makes mutagen exit 1,
-whatever the score: its run broke down and showed nothing of the tests.
+whatever the score: its run broke down, or it was not run, so it showed
+nothing of the tests.
 So does a source file mutagen couldn't parse: it has no mutants, so it is
 not tested.
 
@@ -150,7 +151,7 @@ each file it couldn't parse.
 | `timeout` | The run outlasted `--timeout`; counted as killed |
 | `survived` | Every test passed against the mutant |
 | `inconclusive` | Two runs showed neither: no test failed, and a test file did not finish, an error came from outside any test, or no test ran (with the Vitest runner, no test file to run, or test files with only skipped or todo tests; with the Jest runner, a report that could not be read or showed no test run) |
-| `error` | The run threw (the runner broke down), so it showed nothing of the mutant |
+| `error` | The run threw (the runner broke down), so it showed nothing of the mutant; or the mutant was not run, because a runner created again after a timed-out run failed the tests on the original source, or didn't finish them within the preflight time limit (see [Runner interface](#runner-interface)) |
 
 A runner says a run is inconclusive with `inconclusive: true` (see
 [Runner interface](#runner-interface)); mutagen then runs it once more.
@@ -338,6 +339,8 @@ A runner may also have a `preflight` (a result of the tests run on the original 
 With `--all --parallel`, each worker goes on from source to source. For each source after its first, mutagen calls `createRunner` again, for that source, with the runner the worker has as `previousRunner` in the options, so that whatever `createRunner` builds from the source holds for every source. `createRunner` may move that runner on to the new source and give it back, rather than create another: it then runs as a runner created for the new source would, and has no `preflight` unless it ran one for that source. Any other runner it gives back takes its place, and mutagen then closes the one it had, so the two are open at once while `createRunner` makes the new one. A runner that holds something only one may hold at a time, such as a port or a lock, should move the runner it is given on. Mutagen puts the original of the source a runner leaves back before it calls `createRunner`, so a runner that caches modules should read that source again.
 
 A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is stopped before the next mutant, which gets a run of its own. A runner may have `abort()` for that: it stops the run going, so the same runner can run the next mutant. Mutagen gives it 15 seconds. A runner with no `abort()`, or whose `abort()` fails or runs out of time, is closed and created again, on the original source.
+
+A runner created again that ran the tests on the original source as it started (it has a `preflight`, as the warm Vitest runner does) is run on only if they passed. A suite that fails on the original fails on every mutant too, and the mutant that timed out may have left something behind that fails it, such as a lock file that a test stopped part-way never removed. So if they failed, or didn't finish within the preflight time limit, mutagen runs no more mutants of that source, on any worker: each is an `error`, saying why it was not run, and a warning names the tests that failed. Runs already going on other workers end as usual. As with any errored mutant, mutagen then exits 1, `--min-score` or not. With `--all`, the next source is run as any other; with `--all --parallel`, a new worker, with a copy of the project of its own, takes the place of the one given up on. A runner created again with no `preflight` runs no tests as it starts, and mutagen runs none on the original for it.
 
 `close()` should stop a run still going too. Mutagen gives it 5 seconds and then goes on without it.
 

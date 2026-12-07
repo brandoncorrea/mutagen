@@ -157,6 +157,23 @@ describe('createManualRunner', () => {
       })
     })
 
+    it('says in the batch summary how many errored: runs that broke down, or mutants not run', async () => {
+      mockFs({ [resolve('src/a.js')]: sourceCode })
+      const runner = fakeRunner([{ passed: true }])
+      runner.run.mockResolvedValueOnce({ passed: true }) // preflight
+        .mockRejectedValue(new Error('runner crashed'))
+      const logs = []
+
+      const manual = createTestRunner({
+        mutators: testMutators, sources: ['src/a.js'],
+        createRunner: vi.fn().mockResolvedValue(runner),
+        out: { log: msg => logs.push(msg), error: () => {} }
+      })
+      await manual.runBatch(false, null)
+
+      expect(logs).toContain('Errored: 1 (runs that broke down, or not run)')
+    })
+
     it('counts timeouts as killed', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
       const runner = fakeRunner([{ passed: true }])

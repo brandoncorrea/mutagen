@@ -6,7 +6,10 @@
  * Runner interface:
  *   { applyMutation(source), run(), stopTimedOutRun(), close() }
  * stopTimedOutRun() is called after a run that timed out, before the
- * runner's next mutant.
+ * runner's next mutant. It resolves to nothing when the runner can go on,
+ * or to why it can't, as the error of the mutants it leaves: the pool then
+ * closes the runner, runs none of the mutants left, which are errors, and
+ * makes another runner in its place for the next run.
  *
  * Usage:
  *   const pool = createPool({ workerCount: 4, createRunner })
@@ -88,7 +91,8 @@ export function _resetCleanupState() {
  * workers only yield at await, never during queue.pop().
  *
  * Runners are made on the first run with mutations, for the source last
- * given to switchFile; switchFile moves the runners already made.
+ * given to switchFile; switchFile moves the runners already made. A run
+ * makes any runner the pool is short of, one given up on, the same way.
  *
  * @param {Object} options
  * @param {number} options.workerCount - number of concurrent workers
@@ -113,12 +117,12 @@ export function createPool(poolOptions) {
   }
 }
 
-async function runPool(pool, mutations, poolOptions, runOptions) {
+async function runPool(pool, mutations, poolOptions, runOptions = {}) {
   const outcomes = emptyOutcomes()
 
   if (mutations.length) {
     await ensureRunners(pool, poolOptions)
-    await runMutationsParallel(pool.runners, mutations, outcomes, runOptions)
+    await runMutationsParallel(pool, mutations, outcomes, runOptions)
   }
 
   return outcomes
@@ -132,30 +136,51 @@ async function closePool(pool) {
 }
 
 async function ensureRunners(pool, { createRunner, workerCount }) {
-  if (pool.runners.length) return
+  const missing = workerCount - pool.runners.length
   const runners = Array.from(
-    { length: workerCount }, () => createRunner(pool.sourceFile))
+    { length: missing }, () => createRunner(pool.sourceFile))
   const created = await Promise.all(runners)
   pool.runners.push(...created)
 }
 
-async function runMutationsParallel(runners, mutations, outcomes, options) {
-  const queue = mutations.slice().reverse()
-  const workers = runners.map(runner =>
-    processQueue(runner, queue, outcomes, options))
+async function runMutationsParallel(pool, mutations, outcomes, options) {
+  const work = { pool, queue: mutations.slice().reverse(), outcomes, options }
+  const workers = pool.runners.map(runner => processQueue(runner, work))
   await Promise.all(workers)
 }
 
-async function processQueue(runner, queue, outcomes, options) {
-  while (queue.length)
-    await runOne(runner, queue.pop(), outcomes, options)
+// A runner given up on takes every mutant left off the queue, so its loop,
+// and every other runner's, ends with the runs going
+async function processQueue(runner, work) {
+  while (work.queue.length) {
+    const lostBecause = await runOne(runner, work.queue.pop(), work)
+    if (lostBecause) await giveUpOn(runner, lostBecause, work)
+  }
 }
 
-async function runOne(runner, mutation, outcomes, options = {}) {
-  const { timeout, onResult } = options
+/** Resolves to why the runner can run no more mutants, if it can't. */
+async function runOne(runner, mutation, { outcomes, options }) {
   runner.applyMutation(mutation.source)
-  const verdict = await judgeMutant(runner.run, timeout)
-  if (verdict.status === STATUS.TIMEOUT) await runner.stopTimedOutRun()
+  const verdict = await judgeMutant(runner.run, options.timeout)
+  const lostBecause =
+    verdict.status === STATUS.TIMEOUT && await runner.stopTimedOutRun()
+  record(outcomes, mutation, verdict, options)
+  return lostBecause
+}
+
+/**
+ * The mutants left are run by no runner: the runner given up on can't be
+ * trusted, and what failed it may fail the others too. Runs going on the
+ * others end as usual.
+ */
+async function giveUpOn(runner, error, { pool, queue, outcomes, options }) {
+  for (const mutation of queue.splice(0).reverse())
+    record(outcomes, mutation, { status: STATUS.ERROR, error }, options)
+  pool.runners = pool.runners.filter(other => other !== runner)
+  await closeRunner(runner)
+}
+
+function record(outcomes, mutation, verdict, { onResult }) {
   recordOutcome(outcomes, mutation, verdict)
   onResult?.({ mutation, status: verdict.status })
 }

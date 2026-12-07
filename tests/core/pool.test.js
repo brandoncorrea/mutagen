@@ -185,6 +185,27 @@ describe('createPool', () => {
       expect(runner.run).toHaveBeenCalledTimes(2)
     })
 
+    // As in single-file mode, where the restart and any warning it gives come
+    // before the mutant's progress line
+    it('reports a timed-out mutant only once its run has stopped', async () => {
+      const runner = fakeRunner()
+      runner.run.mockRejectedValueOnce(new Error('Mutation timed out after 5000ms'))
+      let stopped
+      runner.stopTimedOutRun.mockReturnValue(new Promise(resolve => { stopped = resolve }))
+      const onResult = vi.fn()
+      const pool = createPool({ workerCount: 1, createRunner: vi.fn().mockResolvedValue(runner) })
+
+      const running = pool.run([fakeMutation()], { timeout: 5000, onResult })
+      await vi.waitFor(() => expect(runner.stopTimedOutRun).toHaveBeenCalled())
+      const reportedWhileStopping = onResult.mock.calls.length
+      stopped()
+      await running
+      await pool.close()
+
+      expect(reportedWhileStopping).toBe(0)
+      expect(onResult).toHaveBeenCalledTimes(1)
+    })
+
     it('reads non-timeout errors as errors, with their message, not kills', async () => {
       const runner = fakeRunner()
       runner.run.mockRejectedValue(new Error('Worker crashed'))
@@ -279,6 +300,142 @@ describe('createPool', () => {
       expect(onResult).toHaveBeenCalledWith(expect.objectContaining({
         status: expect.stringMatching(/killed|survived|timeout/)
       }))
+    })
+  })
+
+  describe('a worker whose runner can run no more mutants after a timed-out run', () => {
+    const LOST = 'not run: the runner failed on the original'
+    const timesOut = () => Promise.reject(new Error('Mutation timed out after 5000ms'))
+
+    /** A runner whose first run times out, and whose stop says it can run no more. */
+    function runnerLostAfterItsFirstRun() {
+      const runner = fakeRunner()
+      runner.run.mockImplementationOnce(timesOut)
+      runner.stopTimedOutRun.mockResolvedValue(LOST)
+      return runner
+    }
+
+    const names = mutants => mutants.map(({ name }) => name)
+
+    it('runs none of the mutants left: each is an error, with the reason its runner gave', async () => {
+      const runner = runnerLostAfterItsFirstRun()
+      const pool = createPool({ workerCount: 1, createRunner: vi.fn().mockResolvedValue(runner) })
+      const onResult = vi.fn()
+
+      const results = await pool.run(
+        ['loops', 'second', 'third'].map(name => fakeMutation({ name })),
+        { onResult })
+      await pool.close()
+
+      expect(names(results.timedOut)).toEqual(['loops'])
+      expect(results.errored).toEqual([
+        expect.objectContaining({ name: 'second', error: LOST }),
+        expect.objectContaining({ name: 'third', error: LOST })
+      ])
+      expect(runner.run).toHaveBeenCalledTimes(1)
+      expect(onResult.mock.calls.map(([{ status }]) => status))
+        .toEqual(['timeout', 'error', 'error'])
+    })
+
+    it('closes that runner once, and runs nothing more on it', async () => {
+      const runner = runnerLostAfterItsFirstRun()
+      const pool = createPool({ workerCount: 1, createRunner: vi.fn().mockResolvedValue(runner) })
+
+      await pool.run([fakeMutation({ name: 'loops' })])
+      const before = runner.close.mock.calls.length
+      await pool.close()
+
+      expect(before).toBe(1)
+      expect(runner.close).toHaveBeenCalledTimes(1)
+    })
+
+    it('ends the run only once that runner has closed', async () => {
+      const runner = runnerLostAfterItsFirstRun()
+      let closed = false
+      runner.close.mockImplementation(() =>
+        new Promise(resolve => setTimeout(resolve, 10)).then(() => { closed = true }))
+      const pool = createPool({ workerCount: 1, createRunner: vi.fn().mockResolvedValue(runner) })
+
+      await pool.run([fakeMutation({ name: 'loops' })])
+      const closedAtEnd = closed
+      await pool.close()
+
+      expect(closedAtEnd).toBe(true)
+    })
+
+    it('makes only the runner it is short of for the next run, and runs on the others it has', async () => {
+      const lost = runnerLostAfterItsFirstRun()
+      const kept = fakeRunner()
+      kept.switchFile = vi.fn()
+      const createRunner = vi.fn()
+        .mockResolvedValueOnce(lost)
+        .mockResolvedValueOnce(kept)
+        .mockResolvedValue(fakeRunner())
+      const pool = createPool({ workerCount: 2, createRunner })
+
+      await pool.run([fakeMutation({ name: 'loops' })])
+      await pool.switchFile('/src/b.js')
+      await pool.run([fakeMutation(), fakeMutation()])
+      await pool.close()
+
+      expect(createRunner).toHaveBeenCalledTimes(3)
+      expect(kept.switchFile).toHaveBeenCalledWith('/src/b.js')
+    })
+
+    it('gives no more mutants to the other workers, from the moment it gives up, while their runs going end with their own verdicts', async () => {
+      const lost = runnerLostAfterItsFirstRun()
+      let finishClosing
+      lost.close.mockImplementation(() => new Promise(resolve => { finishClosing = resolve }))
+      const healthy = fakeRunner()
+      let endHealthyRun
+      healthy.run.mockImplementationOnce(() => new Promise(resolve => {
+        endHealthyRun = () => resolve({ passed: false, killedBy: ['test.js'] })
+      }))
+      const createRunner = vi.fn()
+        .mockResolvedValueOnce(lost)
+        .mockResolvedValueOnce(healthy)
+      const pool = createPool({ workerCount: 2, createRunner })
+
+      const running = pool.run(
+        ['loops', 'going', 'third', 'fourth'].map(name => fakeMutation({ name })))
+      await vi.waitFor(() => expect(lost.close).toHaveBeenCalled())
+      // The healthy run ends while the lost runner is still closing
+      endHealthyRun()
+      await new Promise(resolve => setImmediate(resolve))
+      finishClosing()
+      const results = await running
+      await pool.close()
+
+      expect(names(results.timedOut)).toEqual(['loops'])
+      expect(names(results.killed)).toEqual(['going'])
+      expect(names(results.errored)).toEqual(['third', 'fourth'])
+      expect(healthy.run).toHaveBeenCalledTimes(1)
+    })
+
+    it('ends the run only once the other workers\' runs going have ended, though the runner given up on has closed', async () => {
+      const lost = runnerLostAfterItsFirstRun()
+      const healthy = fakeRunner()
+      let endHealthyRun
+      healthy.run.mockImplementationOnce(() => new Promise(resolve => {
+        endHealthyRun = () => resolve({ passed: false, killedBy: ['test.js'] })
+      }))
+      const createRunner = vi.fn()
+        .mockResolvedValueOnce(lost)
+        .mockResolvedValueOnce(healthy)
+      const pool = createPool({ workerCount: 2, createRunner })
+      let ended = false
+
+      const running = pool.run(['loops', 'going'].map(name => fakeMutation({ name })))
+        .then(results => { ended = true; return results })
+      await vi.waitFor(() => expect(lost.close).toHaveBeenCalled())
+      await new Promise(resolve => setImmediate(resolve))
+      const endedWhileGoing = ended
+      endHealthyRun()
+      const results = await running
+      await pool.close()
+
+      expect(endedWhileGoing).toBe(false)
+      expect(names(results.killed)).toEqual(['going'])
     })
   })
 
@@ -518,6 +675,28 @@ describe('createPool', () => {
       await pool.close()
 
       expect(createRunner).not.toHaveBeenCalled()
+    })
+
+    it('moves on no runner it has given up on, and makes another in its place for the source switched to', async () => {
+      const lost = fakeRunner()
+      lost.run.mockRejectedValueOnce(new Error('Mutation timed out after 5000ms'))
+      lost.stopTimedOutRun.mockResolvedValue('not run: the runner failed on the original')
+      lost.switchFile = vi.fn()
+      const next = fakeRunner()
+      const createRunner = vi.fn()
+        .mockResolvedValueOnce(lost)
+        .mockResolvedValueOnce(next)
+      const pool = createPool({ workerCount: 1, createRunner })
+
+      await pool.switchFile('/src/a.js')
+      await pool.run([fakeMutation({ name: 'loops' })])
+      await pool.switchFile('/src/b.js')
+      const results = await pool.run([fakeMutation({ name: 'next' })])
+      await pool.close()
+
+      expect(lost.switchFile).not.toHaveBeenCalled()
+      expect(createRunner).toHaveBeenLastCalledWith('/src/b.js')
+      expect(results.killed.map(({ name }) => name)).toEqual(['next'])
     })
 
     it('makes the runners it has yet to make for the source last switched to', async () => {

@@ -18,6 +18,7 @@ export const testMutators = [{
 
 export const sourceCode = 'if (a === b) {}'
 export const twoMutantSource = 'if (a === b && c === d) {}'
+export const threeMutantSource = 'if (a === b && c === d && e === f) {}'
 // Parses only as TypeScript without JSX: in a .tsx file, <T> opens an element
 export const genericArrowSource = 'const same = <T>(a: T, b: T) => a === b'
 export const HASH_PREFIX_LENGTH = 16

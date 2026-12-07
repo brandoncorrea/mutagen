@@ -109,7 +109,16 @@ Other changes:
   `abort()` to stop it (15 seconds); one without, or whose `abort()` fails,
   is closed and created again on the original source. The Vitest runner's
   `abort()` cancels the run twice and kills its workers if that doesn't
-  end it. Closing a Vitest runner stops a run still going
+  end it. Closing a Vitest runner stops a run still going. A runner
+  created again that ran the tests on the original source as it started
+  (its `preflight`, as the warm Vitest runner's) is run on only if they
+  passed: if they failed, or didn't finish within the preflight time
+  limit, every mutant after it would be killed falsely. Mutagen then runs
+  no more mutants of that source, on any worker: each is an `error`,
+  saying why it was not run, so the run exits 1, `--min-score` or not,
+  and a warning names the tests that failed. With `--all --parallel`, a new
+  worker, with a copy of the project of its own, runs the next sources in
+  its place
 - `close()` has 5 seconds in single-file mode too, as it had with
   `--parallel`, so a runner that never finishes closing no longer keeps
   mutagen from ending

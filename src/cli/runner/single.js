@@ -18,6 +18,7 @@ import { toJsonMutants } from '../../core/report-data.js'
 import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
 import { createTempCopy } from '../../core/temp-copy.js'
 import { printRunReport } from '../report.js'
+import { giveUpOnRestartedRunner } from './failed-restart.js'
 import {
   generateMutationsOrWarn, runPreflightTests, reportMutation, printBanner
 } from './shared.js'
@@ -113,14 +114,26 @@ async function runMutations(runOptions) {
   }
 }
 
+/**
+ * Once a runner started again has failed its tests on the original, no
+ * mutant is run: each is an error, saying why.
+ */
 async function runMutation(runOptions, total, outcomes, mutation) {
+  const { mutantsLeftError } = runOptions
+  const verdict = mutantsLeftError
+    ? { status: STATUS.ERROR, error: mutantsLeftError }
+    : await judgeOnRunner(runOptions, mutation)
+  recordOutcome(outcomes, mutation, verdict)
+  maybeReportMutation(runOptions, total, mutation, verdict.status)
+}
+
+async function judgeOnRunner(runOptions, mutation) {
   const { runner, timeout, tempSourceFile, tempCopy } = runOptions
   writeFileSync(tempSourceFile, mutation.source)
   const run = async () => inOriginalPaths(await runner.run(), tempCopy)
   const verdict = await judgeMutant(run, timeout)
   if (verdict.status === STATUS.TIMEOUT) await restoreAfterTimeout(runOptions)
-  recordOutcome(outcomes, mutation, verdict)
-  maybeReportMutation(runOptions, total, mutation, verdict.status)
+  return verdict
 }
 
 /**
@@ -131,7 +144,14 @@ async function runMutation(runOptions, total, outcomes, mutation) {
 async function restoreAfterTimeout(runOptions) {
   const { runner, startRunner, tempSourceFile, original } = runOptions
   writeFileSync(tempSourceFile, original)
-  runOptions.runner = await stopTimedOutRun(runner, startRunner)
+  const { runner: next, failedPreflight } =
+    await stopTimedOutRun(runner, startRunner)
+  runOptions.runner = next
+  if (failedPreflight) {
+    const { sourceFile, tempCopy } = runOptions
+    runOptions.mutantsLeftError = giveUpOnRestartedRunner(
+      failedPreflight, { sourceFile, copy: tempCopy })
+  }
 }
 
 function maybeReportMutation(runOptions, total, mutation, status) {

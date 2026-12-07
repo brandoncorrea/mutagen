@@ -122,7 +122,7 @@ describe('the retest summary', () => {
     })
 
     expect(logs).toContain('Retested: 1  |  Killed: 0  |  Still surviving: 0  |  Skipped: 0  |  Errors: 0')
-    expect(logs).toContain('Errored: 1 (runs that broke down)')
+    expect(logs).toContain('Errored: 1 (runs that broke down, or not run)')
   })
 
   it('counts a file whose tests fail on the original as an error, and says none is killed', async () => {
