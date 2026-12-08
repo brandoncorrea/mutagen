@@ -40,6 +40,7 @@ describe('ast-engine generateMutations', () => {
     expect(mutations).toHaveLength(1)
     expect(mutations[0]).toEqual({
       line: 1,
+      column: 5,
       original: 'if (a === b) {}',
       mutated: 'if (a !== b) {}',
       name: '=== → !==',
@@ -55,6 +56,12 @@ describe('ast-engine generateMutations', () => {
     expect(mutations[0].original).toBe('if (a === b) {}')
     expect(mutations[0].mutated).toBe('if (a !== b) {}')
     expect(mutations[0].source).toBe('const x = 1\nif (a !== b) {}\nconst y = 2')
+  })
+
+  it('gives each mutation the column its node starts at, counting from 1', () => {
+    const source = 'const x = 1\n  if (a === b) {}'
+    const [mutation] = generateMutations(source, [equalityMutator])
+    expect(mutation).toMatchObject({ line: 2, column: 7 })
   })
 
   it('generates multiple mutations across different lines', () => {
@@ -92,6 +99,7 @@ describe('ast-engine generateMutations', () => {
     expect(mutations).toHaveLength(1)
     expect(mutations[0]).toEqual({
       line: 1,
+      column: 11,
       original: 'const x = true',
       mutated: 'const x = false',
       name: 'true → false',
@@ -370,6 +378,16 @@ describe('ast-engine generateMutations', () => {
     }
     const mutations = generateMutations('const x = true', [namelessMutator])
     expect(mutations[0].name).toBe('from result')
+  })
+
+  it('names a mutant by its patch, when the patch has a name, over its mutator\'s name', () => {
+    const namingMutator = {
+      name: 'true → false',
+      types: ['BooleanLiteral'],
+      mutate: node => ({ start: node.start, end: node.end, replacement: 'false', name: 'this one' })
+    }
+    const mutations = generateMutations('const x = true', [namingMutator])
+    expect(mutations[0].name).toBe('this one')
   })
 
   it('supports old-style mutators with singular type property', () => {

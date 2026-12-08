@@ -44,7 +44,8 @@ describe('ast-mutators', () => {
         'ForStatement', 'DoWhileStatement',
         'SwitchStatement', 'SwitchCase',
         'MethodDefinition', 'PropertyDefinition',
-        'ClassMethod', 'ClassProperty'
+        'ClassMethod', 'ClassProperty',
+        'ObjectProperty', 'ObjectMethod'
       ])
       for (const mutator of javascript)
         for (const type of mutator.types)

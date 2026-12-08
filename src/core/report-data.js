@@ -201,6 +201,7 @@ function toSurvivor(file, mutant) {
     id: mutationId(file, line, mutant.name),
     file,
     line,
+    column: mutant.column,
     name: mutant.name,
     original: mutant.original,
     mutated: mutant.mutated,
@@ -213,13 +214,14 @@ function roundToOneDecimal(n) {
 }
 
 function toMutant(relPath, mutation, status) {
-  const { line, name, original, mutated, killedBy, coveredBy } = mutation
-  const { failures, unfinished, errors, error } = mutation
+  const { line, column, name, original, mutated } = mutation
+  const { killedBy, coveredBy, failures, unfinished, errors, error } = mutation
   return {
     id: mutationId(relPath, line, name),
     name,
     status,
     line,
+    column,
     original,
     mutated,
     ...(killedBy?.length && { killedBy }),

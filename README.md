@@ -216,6 +216,7 @@ When `--json [path]` is used, a structured report is written:
         "name": "=== → !==",
         "status": "killed",
         "line": 10,
+        "column": 5,
         "original": "if (a === b) {}",
         "mutated": "if (a !== b) {}",
         "killedBy": ["tests/foo.test.js"],
@@ -234,6 +235,7 @@ When `--json [path]` is used, a structured report is written:
       "id": "e5f6a7b8",
       "file": "src/bar.js",
       "line": 42,
+      "column": 5,
       "name": "=== → !==",
       "original": "if (a === b) {}",
       "mutated": "if (a !== b) {}",
@@ -253,7 +255,7 @@ When `--json [path]` is used, a structured report is written:
 }
 ```
 
-Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, original, mutated, killedBy/coveredBy). A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. With `--survivors-only`, the `mutants` arrays hold the survived, inconclusive and errored mutants only, the ones the tests were not shown to kill: `--incremental` reads the inconclusive and errored ones back to run their sources again. Survivors are collected into the top-level `survivors` array for quick access. An entry's `baseline` is how long the source's tests took on the original source (the preflight), in ms: the `duration` of the runner's own `preflight`, or the time mutagen measured when it ran them itself. It is there when known: a runner's `preflight` with no `duration` gives none, and a retest's report has none. `--incremental` keeps it in a cached file's entry. A file mutagen could not parse has an empty `mutants` array and a `parseError` field with the parser's message: it has no mutants, so it is not tested, and its score is not a result. Files that parse have no such field. `--incremental` runs such a file again every time, and warns again. A file whose tests failed, or didn't finish, on the original source before any of its mutants ran has no entry in `files`, as none of them ran; `--incremental` runs it again. The `deltas` field is only present in incremental mode.
+Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, column, original, mutated, killedBy/coveredBy). `line` and `column`, counting from 1, are where the mutated syntax starts; a survivor has them too. A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. With `--survivors-only`, the `mutants` arrays hold the survived, inconclusive and errored mutants only, the ones the tests were not shown to kill: `--incremental` reads the inconclusive and errored ones back to run their sources again. Survivors are collected into the top-level `survivors` array for quick access. An entry's `baseline` is how long the source's tests took on the original source (the preflight), in ms: the `duration` of the runner's own `preflight`, or the time mutagen measured when it ran them itself. It is there when known: a runner's `preflight` with no `duration` gives none, and a retest's report has none. `--incremental` keeps it in a cached file's entry. A file mutagen could not parse has an empty `mutants` array and a `parseError` field with the parser's message: it has no mutants, so it is not tested, and its score is not a result. Files that parse have no such field. `--incremental` runs such a file again every time, and warns again. A file whose tests failed, or didn't finish, on the original source before any of its mutants ran has no entry in `files`, as none of them ran; `--incremental` runs it again. The `deltas` field is only present in incremental mode.
 
 ## Config file
 
@@ -558,7 +560,25 @@ AST mutators target specific node types in the parsed syntax tree:
 }
 ```
 
+A patch may also carry a `name`, which names that one mutant in place of the mutator's
+`name`, as the swap mutator below names each pair it swaps.
+
 The built-in `mutators.javascript` set covers equality, logical, arithmetic, boolean, conditional, method, string, array, object, bitwise, update, unary, async, optional chaining, nullish coalescing, spread, void, throw, and property access operators.
+
+It also covers the order of an object literal's members, which decides which of two that
+set the same key wins. `{ a, b } → { b, a } (swap)` swaps each adjacent pair with a
+spread in it where the later can set a key the earlier sets: two spreads, or a spread
+and a property (shorthand, computed key, string or number key, getter, setter or method)
+in either order. Two properties are never swapped, even of one key. Each mutant is named
+by its pair, a spread as written, as in
+`...DEFAULTS, quality → quality, ...DEFAULTS (swap)`, and its line and column are where
+the pair starts. Pairs that can't set the same key get no mutant: `__proto__: value` (it
+sets the prototype, not a key), and a spread of an object literal whose keys its
+neighbour doesn't set (`...(c && { a }), b`). The literal may stand alone, after `&&`,
+in both branches of a ternary or in one with `null` in the other, and behind
+TypeScript's `as`, `satisfies`, `!` or `<T>`. Nor do two identical spreads, whose swap
+changes nothing. Each nested literal is mutated on its own, as is a literal in a JSX
+expression such as `style={{ ...base, color }}`.
 
 AST mutations are precise — they understand syntax structure, so they never accidentally mutate inside strings, comments, or JSX attributes.
 

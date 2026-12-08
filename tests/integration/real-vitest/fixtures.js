@@ -544,3 +544,39 @@ it('squares, with count.lock not held', () => {
     }
   }
 }
+
+/**
+ * A project to run mutagen on, whose src/settings.js lays overrides over
+ * defaults with two spreads, and whose config makes only the member
+ * swap's mutants: one, which swaps the spreads. Its test checks that an
+ * override wins when `pinsTheOrder`, and otherwise only a default that no
+ * override sets.
+ */
+export function projectWithOverridesOverDefaults({ pinsTheOrder }) {
+  return {
+    sourceFile: 'src/settings.js',
+    files: {
+      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+
+const NAME = '{ a, b } → { b, a } (swap)'
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => name === NAME),
+  include: ['src/**/*.js'],
+  createRunner: createVitestRunner
+}
+`,
+      'vitest.config.js': DEFAULT_CONFIG,
+      'src/settings.js': `const DEFAULTS = { quality: 'low', shadows: false }
+
+export const settings = overrides => ({ ...DEFAULTS, ...overrides })
+`,
+      'tests/settings.test.js': testFile('settings', `import { settings } from '../src/settings.js'
+
+${pinsTheOrder
+    ? "it('lets an override win', () => expect(settings({ quality: 'high' }).quality).toBe('high'))"
+    : "it('keeps a default', () => expect(settings({ quality: 'high' }).shadows).toBe(false))"}
+`)
+    }
+  }
+}

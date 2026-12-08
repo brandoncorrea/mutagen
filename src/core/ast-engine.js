@@ -7,7 +7,8 @@
  *   { name, types: string[],
  *     test(node, source, parent) → boolean,
  *     mutate(node, source, parent) → patch|null }
- *   patch: { start, end, replacement }
+ *   patch: { start, end, replacement, name? }, where a name names this
+ *   one mutant in place of the mutator's
  */
 
 import { extname } from 'node:path'
@@ -56,9 +57,10 @@ export function generateMutations(source, mutators, options = {}) {
 
       mutations.push({
         line,
+        column: node.loc.start.column + 1,
         original: original.trim(),
         mutated: mutatedLine.trim(),
-        name: handler.name || result.name,
+        name: result.name || handler.name,
         source: mutatedSource
       })
     }

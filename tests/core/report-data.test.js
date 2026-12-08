@@ -128,6 +128,17 @@ describe('toJsonMutants', () => {
     expect(output.mutants[0].id).toMatch(/^[0-9a-f]{8}$/)
   })
 
+  it('gives each mutant the column it starts at', () => {
+    const results = {
+      killed: [{ line: 5, column: 9, name: '=== → !==', original: 'a', mutated: 'b' }],
+      survived: [{ line: 6, column: 3, name: '+ → -', original: 'c', mutated: 'd' }]
+    }
+
+    const { mutants } = toJsonMutants('/project/src/foo.js', results)
+    expect(mutants.map(({ line, column }) => [line, column]))
+      .toEqual([[5, 9], [6, 3]])
+  })
+
   it('excludes killedBy when it is an empty array', () => {
     const results = {
       killed: [{ line: 3, name: 'x', original: 'a', mutated: 'b', killedBy: [] }],
@@ -207,13 +218,13 @@ describe('toJsonMutants', () => {
   it('leaves out of a mutant what its run did not say', () => {
     const results = {
       killed: [],
-      survived: [{ line: 3, name: 'x', original: 'a', mutated: 'b', unfinished: [], errors: [] }]
+      survived: [{ line: 3, column: 1, name: 'x', original: 'a', mutated: 'b', unfinished: [], errors: [] }]
     }
 
     const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
 
     expect(Object.keys(mutant).sort())
-      .toEqual(['id', 'line', 'mutated', 'name', 'original', 'status'])
+      .toEqual(['column', 'id', 'line', 'mutated', 'name', 'original', 'status'])
   })
 
   it('includes coveredBy on survived mutations when present', () => {
@@ -423,6 +434,14 @@ describe('buildStructuredReport', () => {
 
     expect(report.survivors).toHaveLength(1)
     expect(report.survivors[0].id).toBe(mutationId('a.js', 5, 'x'))
+  })
+
+  it('gives each survivor its mutant\'s column', () => {
+    const { report } = buildStructuredReport({
+      'a.js': { mutants: [{ status: 'survived', name: 'x', line: 5, column: 12 }] }
+    })
+
+    expect(report.survivors[0]).toMatchObject({ line: 5, column: 12 })
   })
 
   it('counts timeout mutants as killed and tracks timedOut separately', () => {

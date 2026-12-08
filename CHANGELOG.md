@@ -136,6 +136,12 @@ Breaking changes:
   passed the whole of `process.argv`, node and script included, to the
   argument parser, which took the first of them for the source file; it now
   passes what follows them
+- A mutator's patch may carry a `name`, which names that one mutant in place
+  of the mutator's `name`. 0.1 used a patch's `name` only when its mutator had
+  none, so a custom mutator that sets both now names its mutants by the patch.
+  Their names change, and so do their ids, by which `--retest` finds the
+  survivors it reruns and `--incremental` and `--diff` compare two reports:
+  run the mutator's sources again before relying on either
 
 Other changes:
 - The `?. → .` mutator now fires. It looked for `MemberExpression` and
@@ -269,6 +275,23 @@ Other changes:
   justify. A comparison with `<`, `<=`, `>` or `>=` still gets the negation,
   because the relational mutator's flip (`>=` to `<`) differs from `!(a >= b)`
   when an operand is NaN, so the two are different mutants
+- A new mutator, `{ a, b } → { b, a } (swap)`, swaps two adjacent members of
+  an object literal, one of them a spread, where the later can set a key the
+  earlier sets, so a test that never checks which of the two wins lets the
+  mutant survive: two spreads, or a spread and a property (shorthand, computed
+  key, string or number key, getter, setter or method) in either order. Two
+  properties are never swapped, even of one key. Each mutant is named by the
+  pair it swaps, a spread as written, as in
+  `...DEFAULTS, quality → quality, ...DEFAULTS (swap)`. A pair that can't set
+  the same key gets none: `__proto__: value`, which sets the prototype, and a
+  spread of an object literal whose keys its neighbour doesn't set, the
+  literal alone, after `&&`, in both branches of a ternary or in one with
+  `null` in the other, and behind TypeScript's `as`, `satisfies`, `!` or
+  `<T>`; nor do two identical spreads. Expect more mutants, and so more
+  survivors to kill, wherever the code spreads objects
+- Each mutant has a `column`, counting from 1, beside its `line`: in what
+  `generateMutations` returns, and in the JSON report's mutants and survivors.
+  Mutant ids are unchanged
 
 # 0.1.0
 - Initial Release

@@ -13,7 +13,10 @@
  *   mutate(node, source, parent) → patch|null — { start, end, replacement }
  *
  * The engine splices `replacement` into source at [start, end) to produce
- * the mutated file, then derives { line, original, mutated, name, source }.
+ * the mutated file, then derives { line, column, original, mutated, name,
+ * source }, the line and column (from 1) being where the node starts.
+ * A patch may carry a `name` of its own, which names that one mutant in
+ * place of the mutator's.
  */
 
 import {
@@ -50,6 +53,8 @@ import {
 } from './mutators/values.js'
 
 import { regexMutations } from './mutators/regex.js'
+
+import { objectMemberSwaps } from './mutators/objects.js'
 
 export const javascript = [
   ...equalityOperators,
@@ -115,5 +120,6 @@ export const javascript = [
   ...promiseChainMutations,
   ...mapSetMethodSwaps,
   ...miscMethodMutations,
-  ...switchMutations
+  ...switchMutations,
+  ...objectMemberSwaps
 ]
