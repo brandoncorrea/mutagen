@@ -41,6 +41,9 @@ export const ON_WINDOWS = process.platform === 'win32'
 const MUTAGEN_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const RUNS_LOG = 'runs.log'
 const VITEST_STARTS_LOG = 'vitest-starts.log'
+const LOOP_ENTRIES_LOG = 'loop-entries.log'
+const LOOP_EXITS_LOG = 'loop-exits.log'
+const STUCK_WORKERS_LOG = 'stuck-workers.log'
 const PROCESS_GROUPS = 'process-groups'
 
 export async function createFixtureProject({ sourceFile, files }) {
@@ -58,6 +61,7 @@ export async function createFixtureProject({ sourceFile, files }) {
     writeFile: (path, text) => writeFiles(root, { [path]: text }),
     testFilesRun: () => readLog(caseDir, RUNS_LOG),
     vitestStarts: () => readLog(caseDir, VITEST_STARTS_LOG).length,
+    stuckWorkersFound: () => readLog(caseDir, STUCK_WORKERS_LOG),
     forgetRuns: () => rmSync(join(caseDir, RUNS_LOG), { force: true }),
     throughSymlink: () => linkToProject(caseDir, root),
     ownProcessGroup: processGroups.own,
@@ -80,6 +84,51 @@ appendFileSync(new URL('../${VITEST_STARTS_LOG}', import.meta.url), 'start\\n')
 export function recordRunOf(testName) {
   return `import { appendFileSync } from 'node:fs'
 appendFileSync(new URL('../../${RUNS_LOG}', import.meta.url), '${testName}\\n')
+`
+}
+
+/**
+ * Source lines for a fixture test file in tests/ whose test makes a call
+ * that a mutant can leave looping forever, as callThatMayLoop(call). A
+ * worker that began such a call and never ended it is stuck in the loop,
+ * and its run is to be stopped before the file runs again. So the file,
+ * as it loads, logs whether each worker stuck before it has ended or is
+ * still running: mutagen is still running then, so Vitest's watchdog,
+ * which kills a worker left running once mutagen has gone, hasn't stepped
+ * in. A worker that has ended but isn't reaped yet is still running here.
+ * The project's test files are to run one at a time.
+ */
+export function checkForStuckWorkers() {
+  return `import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+
+const loopEntries = new URL('../../${LOOP_ENTRIES_LOG}', import.meta.url)
+const loopExits = new URL('../../${LOOP_EXITS_LOG}', import.meta.url)
+const stuckWorkers = new URL('../../${STUCK_WORKERS_LOG}', import.meta.url)
+
+const exited = pidsIn(loopExits)
+for (const pid of pidsIn(loopEntries).filter(pid => !exited.includes(pid)))
+  appendFileSync(stuckWorkers, isRunning(pid) ? 'running\\n' : 'ended\\n')
+
+function callThatMayLoop(call) {
+  appendFileSync(loopEntries, process.pid + '\\n')
+  const result = call()
+  appendFileSync(loopExits, process.pid + '\\n')
+  return result
+}
+
+function pidsIn(log) {
+  if (!existsSync(log)) return []
+  return readFileSync(log, 'utf-8').split('\\n').filter(Boolean).map(Number)
+}
+
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
 `
 }
 
@@ -129,7 +178,7 @@ function killProcessGroup(group) {
  * the group is gone (ESRCH) or, on macOS, holds only processes that have
  * exited and are not reaped yet (EPERM).
  */
-export function isNothingRunningIn(error) {
+function isNothingRunningIn(error) {
   return error.code === 'ESRCH' || error.code === 'EPERM'
 }
 

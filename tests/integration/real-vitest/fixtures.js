@@ -4,7 +4,11 @@
  * (see recordRunOf).
  */
 
-import { recordRunOf, recordStartOfVitest } from './fixture-project.js'
+import {
+  checkForStuckWorkers,
+  recordRunOf,
+  recordStartOfVitest
+} from './fixture-project.js'
 
 export const MATH_MUTANTS = {
   subtracting: 'export const add = (a, b) => a - b\n',
@@ -168,6 +172,53 @@ it('adds, later', () => {
   }
 }
 
+/**
+ * A project whose mutagen config, as mutagen loads it, starts a Node
+ * process running the script given, in mutagen's process group. The
+ * process's input is a pipe from mutagen, which ends once mutagen has
+ * ended, as Vitest's watchdog reads its channel to the process that
+ * started it. The project has nothing to mutate.
+ */
+export function projectWhoseConfigStarts(script) {
+  return {
+    sourceFile: 'src/math.js',
+    files: {
+      'mutagen.config.js': `import { spawn } from 'node:child_process'
+
+spawn(process.execPath, ['started.js'], {
+  stdio: ['pipe', 'ignore', 'ignore']
+})
+
+export default { include: [] }
+`,
+      'started.js': script,
+      'src/math.js': ORIGINAL_MATH
+    }
+  }
+}
+
+/**
+ * A project with nothing to mutate, whose script tests/check.js begins
+ * with checkForStuckWorkers and makes its call through callThatMayLoop.
+ * Run with the argument 'loop', the call prints a line and loops forever;
+ * otherwise it returns at once.
+ */
+export function projectWithAScriptCheckingForStuckWorkers() {
+  return {
+    sourceFile: 'src/math.js',
+    files: {
+      'tests/check.js': `${checkForStuckWorkers()}
+callThatMayLoop(() => {
+  if (process.argv[2] !== 'loop') return
+  console.log('in the loop')
+  for (;;) {}
+})
+`,
+      'src/math.js': ORIGINAL_MATH
+    }
+  }
+}
+
 export const LOOPING_MUTANT_TIMEOUT_MS = 3000
 
 /**
@@ -175,7 +226,8 @@ export const LOOPING_MUTANT_TIMEOUT_MS = 3000
  * src/count.js, in this order: one that loops forever (n-- → n++), one
  * that a test catches (* → /) and one that no test does (+ → -). Its
  * timeout is short, as it needs to outlast only small test runs. Its
- * Vitest runner is warm unless warm is false.
+ * Vitest runner is warm unless warm is false. Its test file checks, as it
+ * loads, for workers stuck in the loop (checkForStuckWorkers).
  */
 export function projectWithALoopingMutant({ warm = true } = {}) {
   return {
@@ -204,10 +256,10 @@ export const double = value => value * 2
 
 export const increment = value => value + 1
 `,
-      'tests/count.test.js': `import { expect, it } from 'vitest'
+      'tests/count.test.js': `${checkForStuckWorkers()}import { expect, it } from 'vitest'
 import { countDown, double } from '../src/count.js'
 
-it('counts down', () => expect(countDown(3)).toBe(3))
+it('counts down', () => expect(callThatMayLoop(() => countDown(3))).toBe(3))
 it('doubles', () => expect(double(2)).toBe(4))
 `
     }

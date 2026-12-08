@@ -51,6 +51,11 @@ describe.skipIf(ON_WINDOWS).each(MODES)('mutagen on a project with a mutant that
     })
   })
 
+  it("stops the looping mutant's run before it runs the next mutant", () => {
+    // Each later run's worker found the one stuck in the loop ended
+    expect(new Set(project.stuckWorkersFound())).toEqual(new Set(['ended']))
+  })
+
   it('ends, leaving no process of its own running', () => {
     expect(run.leftRunning).toBe(false)
   })
