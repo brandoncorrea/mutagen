@@ -94,30 +94,33 @@ describe('--all --parallel, when a worker\'s tests fail on the original', () => 
   })
 })
 
-// The runners createRunner gives in turn for the first source: its
-// preflight passes, and its mutant's run loops until it is stopped
+// The runner createRunner gives first for the first source: its preflight
+// passes, and its mutant's run loops until it is stopped
 describe.each([
   {
     how: 'the runner\'s abort()',
-    runnersOf: () => [runnerWithLoopingRuns([{ passed: true }, LOOPS])]
+    stoppedRunner: () => runnerWithLoopingRuns([{ passed: true }, LOOPS])
   },
   {
-    how: 'closing the runner and starting another',
-    runnersOf: () => {
+    how: 'closing the runner',
+    stoppedRunner: () => {
       const { abort, ...stuck } =
         runnerWithLoopingRuns([{ passed: true }, LOOPS])
-      return [stuck, fakeRunner([])]
+      return stuck
     }
   }
-])('--all --parallel, after a source in which mutagen stopped a timed-out run by $how', ({ runnersOf }) => {
+])('--all --parallel, after a source in which mutagen stopped a timed-out run by $how', ({ stoppedRunner }) => {
   const LIMIT_MS = 50
   let createRunner
+  let wentOnWith
 
   beforeEach(async () => {
     mockFs({ [FIRST]: sourceCode, [NEXT]: 'if (x === y) {}' })
+    wentOnWith = fakeRunner([])
     createRunner = vi.fn()
-    for (const runner of runnersOf()) createRunner.mockResolvedValueOnce(runner)
-    createRunner.mockResolvedValue(fakeRunner([]))
+      .mockResolvedValueOnce(stoppedRunner())
+      .mockResolvedValueOnce(wentOnWith)
+      .mockResolvedValue(fakeRunner([]))
     const manual = createTestRunner({
       mutators: testMutators, sources: ['src/a.js', 'src/b.js'], createRunner
     })
@@ -125,10 +128,10 @@ describe.each([
     await manual.run(['--all', '--parallel', '1', '--timeout', String(LIMIT_MS)])
   })
 
-  it('runs the next source on a new worker, with a copy of its own, not on that one', () => {
+  it('moves the runner it went on with, in a new copy, on to the next source, making no other copy', () => {
     expect(createTempCopy).toHaveBeenCalledTimes(2)
     expect(createRunner).toHaveBeenLastCalledWith(
-      NEXT_IN_COPY, { root: TEMP_ROOT })
+      NEXT_IN_COPY, { root: TEMP_ROOT, previousRunner: wentOnWith })
   })
 })
 

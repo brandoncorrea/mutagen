@@ -1,8 +1,9 @@
 /**
  * Mutagen's command line on a project whose looping mutant leaves the
- * tests failing on the original source, with the Vitest runner on real
- * Vitest: the runner mutagen starts again after the timed-out run fails its
- * preflight, and no mutant of that source is judged on it.
+ * tests failing on the original source, in every copy of the project,
+ * with the Vitest runner on real Vitest: the runner mutagen starts again
+ * after the timed-out run fails its preflight, and no mutant of that
+ * source is judged on it.
  */
 
 import { readFileSync } from 'node:fs'
@@ -28,7 +29,7 @@ describe.skipIf(ON_WINDOWS)('mutagen on one source, a runner started again after
 
   beforeAll(async () => {
     project = await createFixtureProject(
-      projectWhoseLoopingMutantLeavesALockBehind())
+      projectWhoseLoopingMutantLeavesALockBehind({ lockBesideTheProject: true }))
     run = await runMutagen(project, ['src/count.js'])
   })
 
@@ -60,7 +61,7 @@ describe.skipIf(ON_WINDOWS).each(BATCH_MODES)('mutagen --all, a runner started a
 
   beforeAll(async () => {
     project = await createFixtureProject(
-      projectWhoseLoopingMutantLeavesALockBehind())
+      projectWhoseLoopingMutantLeavesALockBehind({ lockBesideTheProject: true }))
     run = await runMutagen(project, ['--all', '--json', 'report.json', ...args])
   })
 

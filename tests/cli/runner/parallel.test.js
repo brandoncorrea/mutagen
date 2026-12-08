@@ -777,38 +777,136 @@ describe('a pool worker moving to another source', () => {
   })
 })
 
+/** A fake temp copy, as fakeWorktree's, that reads paths in it back to the project. */
+function fakeWorktreeReadingBack() {
+  const copy = fakeWorktree()
+  copy.mapPaths.mockImplementation(paths =>
+    paths?.map(path => path.replace(copy.root, resolve('.'))))
+  return copy
+}
+
+// A run stopped part-way may leave in the copy what its tests never
+// cleaned up, such as a lock file, so the worker goes on in a new copy
 describe('a pool worker after a timed-out run', () => {
-  it('stops the run with its runner\'s abort(), and goes on with the runner', async () => {
-    const runner = { ...fakePoolRunner([]), abort: vi.fn().mockResolvedValue() }
-    const createRunner = vi.fn().mockResolvedValue(runner)
-    const worker = await workerOver(createRunner)
+  /** A worker over src/a.js on stopped, which goes on with the runners after it. */
+  async function workerStopping(stopped, ...after) {
+    const createRunner = vi.fn().mockResolvedValueOnce(stopped)
+    for (const runner of after) createRunner.mockResolvedValueOnce(runner)
+    return { createRunner, worker: await workerOver(createRunner) }
+  }
+
+  it('stops the run with its runner\'s abort(), then closes the runner', async () => {
+    const aborting = { ...fakePoolRunner([]), abort: vi.fn().mockResolvedValue() }
+    const { worker } = await workerStopping(aborting, fakePoolRunner([]))
 
     await worker.stopTimedOutRun()
 
-    expect(runner.abort).toHaveBeenCalled()
-    expect(createRunner).toHaveBeenCalledTimes(1)
+    expect(aborting.abort).toHaveBeenCalledTimes(1)
+    expect(aborting.close).toHaveBeenCalledTimes(1)
   })
 
-  it('writes the original source back, then restarts a runner with no abort()', async () => {
-    const stuck = fakePoolRunner([])
+  it('removes its copy only once that runner has closed', async () => {
+    const stopped = slowClosingRunner([])
+    const { worker } = await workerStopping(stopped, fakePoolRunner([]))
+    let closedAtCleanup
+    createTempCopy.mock.results[0].value.cleanup
+      .mockImplementation(() => { closedAtCleanup = stopped.closed })
+
+    await worker.stopTimedOutRun()
+
+    expect(closedAtCleanup).toBe(true)
+  })
+
+  it('goes on in a new copy of the project, on a runner made there for the source with no previousRunner', async () => {
+    const { createRunner, worker } =
+      await workerStopping(fakePoolRunner([]), fakePoolRunner([]))
+
+    await worker.stopTimedOutRun()
+
+    expect(createTempCopy).toHaveBeenCalledTimes(2)
+    expect(createRunner).toHaveBeenLastCalledWith(
+      '/tmp/mutagen-worker-1/src/a.js', { root: '/tmp/mutagen-worker-1' })
+  })
+
+  it('writes the next mutant to the source in the new copy, and runs it on the new runner', async () => {
+    const stopped = fakePoolRunner([])
     const fresh = fakePoolRunner([])
-    let sourceAtRestart
-    const createRunner = vi.fn()
-      .mockResolvedValueOnce(stuck)
-      .mockImplementationOnce(async sourceFile => {
-        sourceAtRestart = writeFileSync.mock.calls
-          .filter(([path]) => path === sourceFile).at(-1)?.[1]
-        return fresh
-      })
-    const worker = await workerOver(createRunner)
+    const { worker } = await workerStopping(stopped, fresh)
+
+    await worker.stopTimedOutRun()
     worker.applyMutation('if (a !== b) {}')
+    await worker.run()
+
+    expect(writeFileSync).toHaveBeenLastCalledWith(
+      '/tmp/mutagen-worker-1/src/a.js', 'if (a !== b) {}')
+    expect(fresh.run).toHaveBeenCalledTimes(1)
+    expect(stopped.run).not.toHaveBeenCalled()
+  })
+
+  it('reads the test files the new runner\'s runs name back from the new copy', async () => {
+    createTempCopy.mockImplementation(fakeWorktreeReadingBack)
+    const fresh = fakePoolRunner([{
+      passed: false, killedBy: ['/tmp/mutagen-worker-1/tests/a.test.js']
+    }])
+    fresh.preflight = {
+      passed: true, killedBy: [], coveredBy: ['/tmp/mutagen-worker-1/tests/a.test.js']
+    }
+    const { worker } = await workerStopping(fakePoolRunner([]), fresh)
+
+    await worker.stopTimedOutRun()
+
+    expect(worker.preflight.coveredBy).toEqual([resolve('tests/a.test.js')])
+    expect((await worker.run()).killedBy).toEqual([resolve('tests/a.test.js')])
+  })
+
+  it('goes on in a new copy for the source it moved on to', async () => {
+    const { createRunner, worker } = await workerStopping(
+      fakePoolRunner([]), fakePoolRunner([]), fakePoolRunner([]))
+    await worker.switchFile(resolve('src/b.js'))
+
+    await worker.stopTimedOutRun()
+
+    expect(createRunner).toHaveBeenLastCalledWith(
+      '/tmp/mutagen-worker-1/src/b.js', { root: '/tmp/mutagen-worker-1' })
+  })
+
+  it('goes on in a new copy after each timed-out run, removing each copy it leaves', async () => {
+    const { createRunner, worker } = await workerStopping(
+      fakePoolRunner([]), fakePoolRunner([]), fakePoolRunner([]))
+
+    await worker.stopTimedOutRun()
+    await worker.stopTimedOutRun()
+
+    expect(createRunner).toHaveBeenLastCalledWith(
+      '/tmp/mutagen-worker-2/src/a.js', { root: '/tmp/mutagen-worker-2' })
+    expect(createTempCopy.mock.results.map(({ value }) => value.cleanup.mock.calls.length))
+      .toEqual([1, 1, 0])
+  })
+
+  it('removes the new copy when it is closed, though no runner could be started there', async () => {
+    const createRunner = vi.fn()
+      .mockResolvedValueOnce(fakePoolRunner([]))
+      .mockRejectedValueOnce(new Error('no runner'))
+    const worker = await workerOver(createRunner)
+
+    await expect(worker.stopTimedOutRun()).rejects.toThrow('no runner')
+    await worker.close()
+
+    expect(createTempCopy.mock.results[1].value.cleanup).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes the runner it went on with, and removes each copy once, when it is closed', async () => {
+    const stopped = fakePoolRunner([])
+    const fresh = fakePoolRunner([])
+    const { worker } = await workerStopping(stopped, fresh)
 
     await worker.stopTimedOutRun()
     await worker.close()
 
-    expect(stuck.close).toHaveBeenCalled()
-    expect(sourceAtRestart).toBe(sourceCode)
-    expect(fresh.close).toHaveBeenCalled()
+    expect(stopped.close).toHaveBeenCalledTimes(1)
+    expect(fresh.close).toHaveBeenCalledTimes(1)
+    for (const { value: copy } of createTempCopy.mock.results)
+      expect(copy.cleanup).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -851,20 +949,19 @@ describe('a pool worker whose runner, started again after a timed-out run, ran t
   })
 
   it('warns that it runs no more mutants of its source, naming the failing tests by their paths in the project', async () => {
+    createTempCopy.mockImplementation(fakeWorktreeReadingBack)
     const worker = await workerRestartingTo({
       ...fakePoolRunner([]),
       preflight: {
         passed: false,
-        killedBy: ['/tmp/mutagen-worker-0/tests/a.test.js'],
+        killedBy: ['/tmp/mutagen-worker-1/tests/a.test.js'],
         failures: [{
-          file: '/tmp/mutagen-worker-0/tests/a.test.js',
+          file: '/tmp/mutagen-worker-1/tests/a.test.js',
           test: 'adds',
           errors: ['Error: a.lock is held']
         }]
       }
     })
-    createTempCopy.mock.results[0].value.mapPaths.mockImplementation(paths =>
-      paths.map(path => path.replace('/tmp/mutagen-worker-0', resolve('.'))))
 
     await worker.stopTimedOutRun()
 

@@ -573,21 +573,15 @@ describe('a run that times out', () => {
     expect(fresh.close).toHaveBeenCalled()
   })
 
-  it('writes the original source back before it restarts the runner', async () => {
-    const stuck = withoutAbort(runnerWithLoopingRuns([{ passed: true }, LOOPS]))
-    let sourceAtRestart
-    const lastWriteTo = path => writeFileSync.mock.calls
-      .filter(([written]) => written === path).at(-1)?.[1]
-    const createRunner = vi.fn()
-      .mockResolvedValueOnce(stuck)
-      .mockImplementationOnce(async sourceFile => {
-        sourceAtRestart = lastWriteTo(sourceFile)
-        return runnerWithLoopingRuns([])
-      })
+  it('goes on in a new copy of the project, removing the one the run was stopped in', async () => {
+    const stoppedIn = fakeWorktree()
+    createTempCopy.mockReturnValueOnce(stoppedIn)
+    const runner = runnerWithLoopingRuns([{ passed: true }, LOOPS])
 
-    await runWith(stuck, createRunner)
+    await runWith(runner)
 
-    expect(sourceAtRestart).toBe(twoMutantSource)
+    expect(createTempCopy).toHaveBeenCalledTimes(2)
+    expect(stoppedIn.cleanup).toHaveBeenCalledTimes(1)
   })
 
   describe('when the runner started again ran the tests on the original source as it started', () => {

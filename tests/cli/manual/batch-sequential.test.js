@@ -160,8 +160,10 @@ describe('--all, when the runner started again after a timed-out run fails its t
     await runAll(createRunner, TIMEOUT_MS)
   })
 
+  // The copy it starts in, the one the runner is started again in, and
+  // the next source's
   it('runs the next source on a temp copy of its own, with a runner made for it alone', () => {
-    expect(createTempCopy).toHaveBeenCalledTimes(2)
+    expect(createTempCopy).toHaveBeenCalledTimes(3)
     expect(createRunner).toHaveBeenNthCalledWith(
       3, `${TEMP_ROOT}/src/b.js`, { root: TEMP_ROOT })
   })
@@ -172,25 +174,46 @@ describe('--all, when the runner started again after a timed-out run fails its t
   })
 })
 
+// The runner createRunner gives first for the first source: its preflight
+// passes, and its mutant's run loops until it is stopped
+describe.each([
+  {
+    how: 'the runner\'s abort()',
+    stoppedRunner: () => runnerWithLoopingRuns([{ passed: true }, LOOPS])
+  },
+  {
+    how: 'closing the runner',
+    stoppedRunner: () => {
+      const { abort, ...stuck } =
+        runnerWithLoopingRuns([{ passed: true }, LOOPS])
+      return stuck
+    }
+  }
+])('--all, after a source in which mutagen stopped a timed-out run by $how', ({ stoppedRunner }) => {
+  const TIMEOUT_MS = 50
+  let createRunner
+  let wentOnWith
+
+  beforeEach(async () => {
+    wentOnWith = fakeRunner([])
+    createRunner = vi.fn()
+      .mockResolvedValueOnce(stoppedRunner())
+      .mockResolvedValueOnce(wentOnWith)
+      .mockResolvedValue(fakeRunner([]))
+
+    await runAll(createRunner, TIMEOUT_MS)
+  })
+
+  it('moves the runner it went on with, in a new copy, on to the next source, making no other copy', () => {
+    expect(createTempCopy).toHaveBeenCalledTimes(2)
+    expect(createRunner).toHaveBeenNthCalledWith(
+      3, `${TEMP_ROOT}/src/b.js`, { root: TEMP_ROOT, previousRunner: wentOnWith })
+  })
+})
+
 // A source ends in one of these ways, on the runners it is given in turn
 // (made), the last of them the one it ends on
 describe.each([
-  {
-    how: 'a timed-out run that the runner\'s abort() stopped',
-    runnersOf: () => {
-      const aborted = runnerWithLoopingRuns([{ passed: true }, LOOPS])
-      return { made: [aborted], endedOn: aborted }
-    }
-  },
-  {
-    how: 'a timed-out run that mutagen stopped by closing the runner and starting another',
-    runnersOf: () => {
-      const { abort, ...stuck } =
-        runnerWithLoopingRuns([{ passed: true }, LOOPS])
-      const restarted = fakeRunner([])
-      return { made: [stuck, restarted], endedOn: restarted }
-    }
-  },
   {
     how: 'its tests failing on the original',
     runnersOf: () => {

@@ -1,8 +1,9 @@
 /**
  * A worker: a temp copy of the project, and a runner in it for one source
  * at a time. It writes each mutant to that source in its copy, and reads
- * the test files a run names back from the copy. Original source files are
- * never modified.
+ * the test files a run names back from the copy. After a run that timed
+ * out, it goes on in a new copy, on a new runner. Original source files
+ * are never modified.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -14,52 +15,54 @@ import { createTempCopy } from '../../core/temp-copy.js'
 import { giveUpOnRestartedRunner } from './failed-restart.js'
 
 export async function createWorker({ sourceFile, createRunner }) {
-  const tempCopy = createTempCopy(process.cwd())
-  const state = {
-    sourceFile,
-    tempSource: tempCopy.resolve(sourceFile),
-    hasStoppedARun: false
-  }
+  const state = { sourceFile, hasGivenUp: false }
   const startRunner = moreOptions =>
-    createRunner(state.tempSource, { root: tempCopy.root, ...moreOptions })
-  state.runner = await startRunner()
+    createRunner(state.tempSource, { root: state.copy.root, ...moreOptions })
+  const startInNewCopy = () => {
+    state.copy = createTempCopy(process.cwd())
+    state.tempSource = state.copy.resolve(state.sourceFile)
+    return startRunner()
+  }
+  state.runner = await startInNewCopy()
 
   return {
     /**
-     * Whether mutagen stopped a run of its runner partway, after it timed
-     * out: the copy may hold what a test stopped there never cleaned up,
-     * such as a lock file.
+     * Whether it gave up on the runner it started again after a timed-out
+     * run, as its tests failed, or didn't finish, on the original source:
+     * it is only to be closed.
      */
-    hasStoppedARun: () => state.hasStoppedARun,
+    hasGivenUp: () => state.hasGivenUp,
     /** The runner's own run on the original source, if it ran one. */
     get preflight() {
       const { preflight } = state.runner
-      return preflight && inOriginalPaths(preflight, tempCopy)
+      return preflight && inOriginalPaths(preflight, state.copy)
     },
     applyMutation(source) { writeFileSync(state.tempSource, source) },
     async run() {
-      return inOriginalPaths(await state.runner.run(), tempCopy)
+      return inOriginalPaths(await state.runner.run(), state.copy)
     },
-    // The original goes back first, so a runner started again, if it runs
-    // the tests as it starts, runs them on the original
+    // The stopped run may have left in the copy what its tests never
+    // cleaned up, such as a lock file: the copy is removed once its runner
+    // has closed, and the runner started again in a new one
     async stopTimedOutRun() {
-      state.hasStoppedARun = true
-      restoreOriginal(state)
       const { runner, failedPreflight } =
-        await stopTimedOutRun(state.runner, startRunner)
+        await stopTimedOutRun(state.runner, () => {
+          state.copy.cleanup()
+          return startInNewCopy()
+        })
       state.runner = runner
       if (failedPreflight) {
-        const { sourceFile } = state
-        return giveUpOnRestartedRunner(
-          failedPreflight, { sourceFile, copy: tempCopy })
+        state.hasGivenUp = true
+        const { sourceFile, copy } = state
+        return giveUpOnRestartedRunner(failedPreflight, { sourceFile, copy })
       }
     },
     async switchFile(newSourceFile) {
-      await switchRunnerToFile(state, tempCopy, startRunner, newSourceFile)
+      await switchRunnerToFile(state, startRunner, newSourceFile)
     },
     async close() {
       await closeRunner(state.runner)
-      tempCopy.cleanup()
+      state.copy.cleanup()
     }
   }
 }
@@ -74,10 +77,10 @@ function restoreOriginal(state) {
  * createRunner may move on to the new source and give back. Any other it
  * gives back replaces that one, which is then closed.
  */
-async function switchRunnerToFile(state, tempCopy, startRunner, newSourceFile) {
+async function switchRunnerToFile(state, startRunner, newSourceFile) {
   restoreOriginal(state)
   state.sourceFile = newSourceFile
-  state.tempSource = tempCopy.resolve(newSourceFile)
+  state.tempSource = state.copy.resolve(newSourceFile)
   const previousRunner = state.runner
   state.runner = await startRunner({ previousRunner })
   if (state.runner !== previousRunner) await closeRunner(previousRunner)

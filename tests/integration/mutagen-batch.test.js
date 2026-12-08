@@ -185,9 +185,10 @@ describe.skipIf(ON_WINDOWS).each([
 })
 
 // count.js's looping mutant times out mid-test, and the runner's abort()
-// stops that run before its test removes count.lock, which square.js's
-// test fails on. A pool closes the worker that run was on as count.js
-// ends, as --all without --parallel closes its one worker
+// stops that run before its test removes count.lock, which count.js's
+// test and square.js's fail on. Whichever worker count.js's later
+// mutants and square.js's run on, they are judged in a copy of the
+// project that run never reached
 describe.skipIf(ON_WINDOWS)('mutagen --all, after a timed-out run that the runner\'s abort() stopped, leaving a lock file', () => {
   const MODES = {
     'one source at a time': ALL_ARGS,
@@ -208,6 +209,14 @@ describe.skipIf(ON_WINDOWS)('mutagen --all, after a timed-out run that the runne
       }
     }
   }, Object.keys(MODES).length * REAL_VITEST_TIMEOUT)
+
+  it.each(Object.keys(MODES))('judges the source\'s own mutants after that run in a copy of the project it never reached, in %s', mode => {
+    expect(statusesIn(runs[mode].verdicts['src/count.js'])).toEqual({
+      '-- → ++': 'timeout',
+      '* → /': 'killed',
+      '+ → -': 'survived'
+    })
+  })
 
   it.each(Object.keys(MODES))('judges the next source\'s mutants in a copy of the project that run never reached, in %s', mode => {
     expect(runs[mode].verdicts['src/square.js']).toEqual([
@@ -328,6 +337,11 @@ function verdictsIn(project) {
     ([source, { mutants }]) => [source, mutants.map(
       ({ name, status, killedBy, coveredBy }) =>
         ({ name, status, killedBy, coveredBy }))]))
+}
+
+/** Each verdict of verdictsIn's for a source, by its mutant's name. */
+function statusesIn(verdicts) {
+  return Object.fromEntries(verdicts.map(({ name, status }) => [name, status]))
 }
 
 /** Each mutant of the source in the run's report: its name and verdict. */

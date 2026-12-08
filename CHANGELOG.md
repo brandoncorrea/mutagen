@@ -80,15 +80,15 @@ Breaking changes:
   runner it has as `previousRunner`, and closes that runner if
   `createRunner` gives back another. What a source's tests leave in the
   copy, such as a file a test writes and doesn't remove, is there for the
-  next source's tests. After a source in which mutagen stopped a run that
-  timed out, by the runner's `abort()` or by closing the runner, or whose
-  tests failed or didn't finish on the original, the runner is closed
-  with its copy, and the next source gets a copy of its own and a runner
-  created with no `previousRunner`: a run stopped part-way may leave
-  something behind, such as a lock file, that the next source's tests
-  would fail on. The warm Vitest runner moves its Vitest on while the
-  sources' `config` and `root` stay the same, so sources run one after
-  another on them start one Vitest, not one each
+  next source's tests. After a source whose tests failed or didn't finish
+  on the original, the runner is closed with its copy, and the next source
+  gets a copy of its own and a runner created with no `previousRunner`: a
+  run of them may have left something behind, such as a lock file, that
+  the next source's tests would fail on. After a run that timed out, the
+  same happens as soon as mutagen has stopped it (see under "Other
+  changes"). The warm Vitest runner moves its Vitest on while the sources'
+  `config` and `root` stay the same, so sources run one after another on
+  them start one Vitest, not one each
 - The warm Vitest runner's preflight runs the test files the source's
   mutants are run against, or every test file it may run when there are
   none: it ran every test file it may run, for every source. A test file
@@ -175,17 +175,21 @@ Other changes:
 - A run that outlasts `--timeout` is stopped before the next mutant runs,
   which is judged by a run of its own: the run that timed out no longer
   goes on, holding up or failing the mutants after it. A runner may have
-  `abort()` to stop it (15 seconds); one without, or whose `abort()` fails,
-  is closed and created again on the original source. The Vitest runner's
-  `abort()` cancels the run twice and kills its workers if that doesn't
-  end it. Closing a Vitest runner stops a run still going. A runner
-  created again that ran the tests on the original source as it started
-  (its `preflight`, as the warm Vitest runner's) is run on only if they
-  passed: if they failed, or didn't finish within the preflight time
+  `abort()` to stop it (15 seconds). The runner is then closed, and
+  created again for the source, with no `previousRunner`, in a new copy of
+  the project: a run stopped part-way may leave in the copy what its tests
+  never cleaned up, such as a lock file, which would fail the mutants
+  after it. The source's later mutants, and the sources after it, run
+  there. Each stopped run costs a new copy and a runner started cold. The
+  Vitest runner's `abort()` cancels the run twice and kills its workers if
+  that doesn't end it. Closing a Vitest runner stops a run still going. A
+  runner created again that ran the tests on the original source as it
+  started (its `preflight`, as the warm Vitest runner's) is run on only if
+  they passed: if they failed, or didn't finish within the preflight time
   limit, every mutant after it would be killed falsely. Mutagen then runs
   no more mutants of that source, on any worker: each is an `error`,
-  saying why it was not run, so the run exits 1, `--min-score` or not,
-  and a warning names the tests that failed. With `--all --parallel`, a new
+  saying why it was not run, so the run exits 1, `--min-score` or not, and
+  a warning names the tests that failed. With `--all --parallel`, a new
   worker, with a copy of the project of its own, runs the next sources in
   its place
 - `close()` has 5 seconds in single-file mode too, as it had with
@@ -209,13 +213,14 @@ Other changes:
   Vitest runner a `--parallel N` run over sources on one `config` and
   `root` starts N Vitests, one a worker, where it started one more for
   every source. The first worker's time is the report entry's `baseline`
-- With `--all --parallel`, a worker in which mutagen stopped a run that
-  timed out kept its copy for the next sources. What that run left there,
-  such as a lock file, could kill their mutants falsely, or have a source
-  aborted, where `--all` without `--parallel` judged it in a new copy.
-  Such a worker is now closed with its copy as the source ends, and a new
-  worker, with a copy of its own, runs the next sources in its place, as
-  without `--parallel`
+- A worker in which mutagen stopped a run that timed out kept its copy for
+  the source's later mutants, with `--all` or `--parallel` or neither, and
+  with `--all --parallel` for the next sources too. What that run left
+  there, such as a lock file, could kill their mutants falsely, or have a
+  source aborted, so a mutant could be killed with one worker and survive
+  with two. The worker now goes on in a new copy of the project as soon as
+  the run is stopped, in every mode, on a runner created again with no
+  `previousRunner`, and is moved on to the next source as any other
 - With `--all --parallel`, when the first source ran no mutant (its tests
   failed on the original, or it had none), the next source to run mutants
   had them written over the first source in the temp copy and judged by

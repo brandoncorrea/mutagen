@@ -74,13 +74,14 @@ Breaking changes:
 - `--all` runs every source in one copy of the project: 0.1 made a copy
   for each source. What a source's tests leave in the copy, such as a
   file a test writes and doesn't remove, is there for the next source's
-  tests. After a source in which mutagen stopped a run that timed out, or
-  whose tests failed or didn't finish on the original, the next source
-  gets a new copy, and a runner created with no `previousRunner`. The
-  warm Vitest runner moves its Vitest on to the next source when that
-  source's `config` and `root` are the ones it started on, so sources run
-  one after another on the same `config` and `root` start one Vitest, not
-  one each.
+  tests. After a run that timed out, which mutagen stops, the source's
+  later mutants, and the sources after it, run in a new copy, on a runner
+  created with no `previousRunner`. After a source whose tests failed or
+  didn't finish on the original, the next source gets a new copy, and a
+  runner created with no `previousRunner`. The warm Vitest runner moves
+  its Vitest on to the next source when that source's `config` and
+  `root` are the ones it started on, so sources run one after another on
+  the same `config` and `root` start one Vitest, not one each.
 - The warm Vitest runner's preflight runs the test files it runs against
   each mutant (those related to the source), or every test file it may
   run when there are none: it ran every test file it may run. A test file
@@ -401,9 +402,11 @@ A runner may also have a `preflight` (a result of the tests run on the original 
 
 With `--all`, one runner goes on from source to source, in one copy of the project; with `--all --parallel`, each worker's does, in the worker's copy. For each source after its first, mutagen calls `createRunner` again, for that source, with the runner it has as `previousRunner` in the options, so that whatever `createRunner` builds from the source holds for every source. `createRunner` may move that runner on to the new source and give it back, rather than create another: it then runs as a runner created for the new source would, and has no `preflight` unless it ran one for that source. Any other runner it gives back takes its place, and mutagen then closes the one it had, so the two are open at once while `createRunner` makes the new one. A runner that holds something only one may hold at a time, such as a port or a lock, should move the runner it is given on. Mutagen puts the original of the source a runner leaves back before it calls `createRunner`, so a runner that caches modules should read that source again.
 
-A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is stopped before the next mutant, which gets a run of its own. A runner may have `abort()` for that: it stops the run going, so the same runner can run the next mutant. Mutagen gives it 15 seconds. A runner with no `abort()`, or whose `abort()` fails or runs out of time, is closed and created again, on the original source. A run stopped part-way may leave in the copy something its tests would have cleaned up, such as a lock file. So with `--all`, once a source has had a run stopped, its runner is closed as the source ends, and its copy removed: the next source runs in a new copy of the project, on a runner created for it with no `previousRunner`. The same goes for a source whose tests failed, or didn't finish within the preflight time limit, on the original source. With `--all --parallel`, the same goes for each worker: one that had a run stopped is closed as the source ends, and its copy removed, and a new worker, with a copy of its own, takes its place for the next source. If a source's tests fail on the original, or don't finish, on any worker, the source is aborted, and each worker they failed on is replaced the same way.
+A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is stopped before the next mutant, which gets a run of its own. A runner may have `abort()` for that: it stops the run going, so that the runner can then close at once. Mutagen gives it 15 seconds. Then it closes the runner, whether it has `abort()` or not, and whether `abort()` worked or not. A run stopped part-way may leave in the copy something its tests would have cleaned up, such as a lock file, so mutagen removes the copy once the runner has closed, and creates the runner again for the source, with no `previousRunner`, in a new copy of the project. The source's later mutants run on that runner, which goes on to the next sources as any other. Each worker does this with `--parallel` too, so what a stopped run leaves in a copy reaches no mutant after it, however many workers there are. Each stopped run costs a new copy of the project and a runner started cold (with the warm Vitest runner, a new Vitest, which runs the tests on the original as it starts); a mutant whose run ends in time costs nothing more.
 
-A runner created again that ran the tests on the original source as it started (it has a `preflight`, as the warm Vitest runner does) is run on only if they passed. A suite that fails on the original fails on every mutant too, and the mutant that timed out may have left something behind that fails it, such as a lock file that a test stopped part-way never removed. So if they failed, or didn't finish within the preflight time limit, mutagen runs no more mutants of that source, on any worker: each is an `error`, saying why it was not run, and a warning names the tests that failed. Runs already going on other workers end as usual. As with any errored mutant, mutagen then exits 1, `--min-score` or not. With `--all`, the next source is run in a new copy of the project, on a runner created for it with no `previousRunner`; with `--all --parallel`, a new worker, with a copy of the project of its own, takes the place of the one given up on. A runner created again with no `preflight` runs no tests as it starts, and mutagen runs none on the original for it.
+With `--all`, a source whose tests failed, or didn't finish within the preflight time limit, on the original source has its runner closed as the source ends, and its copy removed: the next source runs in a new copy of the project, on a runner created for it with no `previousRunner`. With `--all --parallel`, if a source's tests fail on the original, or don't finish, on any worker, the source is aborted, and each worker they failed on is closed, and its copy removed: a new worker, with a copy of its own, takes its place for the next source.
+
+A runner created again that ran the tests on the original source as it started (it has a `preflight`, as the warm Vitest runner does) is run on only if they passed. A suite that fails on the original fails on every mutant too, and the mutant that timed out may have left something behind, outside the copy, that fails it, such as a lock file in a folder every copy shares that a test stopped part-way never removed. So if they failed, or didn't finish within the preflight time limit, mutagen runs no more mutants of that source, on any worker: each is an `error`, saying why it was not run, and a warning names the tests that failed. Runs already going on other workers end as usual. As with any errored mutant, mutagen then exits 1, `--min-score` or not. With `--all`, the next source is run in a new copy of the project, on a runner created for it with no `previousRunner`; with `--all --parallel`, a new worker, with a copy of the project of its own, takes the place of the one given up on. A runner created again with no `preflight` runs no tests as it starts, and mutagen runs none on the original for it.
 
 `close()` should stop a run still going too. Mutagen gives it 5 seconds and then goes on without it.
 
@@ -442,10 +445,12 @@ first failure. It collects no coverage.
 
 A run that outlasts `--timeout` is stopped with Vitest's cancel, twice,
 which stops its workers mid-test. If the run hasn't ended 5 seconds later,
-the runner kills its worker processes. A warm runner then runs the next
-mutant in the same Vitest; a cold one starts a fresh Vitest, as it does for
-every run. A preflight that outlasts its limit (`preflightTimeout`, 5
-minutes by default) is stopped the same way.
+the runner kills its worker processes. A preflight that outlasts its
+limit (`preflightTimeout`, 5 minutes by default) is stopped the same way.
+After a mutant's run is stopped, mutagen closes the runner and creates
+another in a new copy of the project (see
+[Runner interface](#runner-interface)), so the next mutant runs in a new
+Vitest, warm runner or cold.
 
 Against each mutant it runs the test files related to the source, as
 Vitest's `--related` finds them (all of them when it finds none), those

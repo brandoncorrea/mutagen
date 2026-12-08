@@ -472,18 +472,23 @@ const RUNNER_WITHOUT_ABORT = `async (sourceFile, options) => {
  * test does (+ → -). Its test of src/count.js holds a lock file,
  * count.lock, while it runs, and fails if the lock is already there,
  * leaving it there: a run stopped mid-test, as the looping mutant's is,
- * leaves it held, and the tests then fail on the original source, and on
- * every mutant, from then on. Its next source,
+ * leaves it held, and the tests then fail where it is, on the original
+ * source and on every mutant, from then on. Its next source,
  * src/square.js, gets one mutant its test catches (* → /) and one no test
- * does (+ → -), and its test fails while the lock is there. Its Vitest
- * runs one test file at a time, so the two tests never see each other's
- * lock, and its runner has no abort(): mutagen closes it after the
- * timed-out run and starts another, whose preflight then fails. With
- * runnerAborts, its runner keeps the warm Vitest runner's abort(), which
- * stops the timed-out run mid-test and goes on with the same runner.
+ * does (+ → -), and its test fails while the lock is held in its copy.
+ * Its Vitest runs one test file at a time, so the two tests never see
+ * each other's lock, and its runner has no abort(): mutagen closes it
+ * after the timed-out run. With runnerAborts, its runner keeps the warm
+ * Vitest runner's abort(), which stops the timed-out run mid-test.
+ * Either way, mutagen then starts another runner in a new copy of the
+ * project, which the lock is not in. With lockBesideTheProject,
+ * src/count.js's test holds its lock in the directory the project is in,
+ * where mutagen makes its copies of the project too (the harness sets
+ * TMPDIR to it): every copy shares that lock, so the runner started again
+ * fails its preflight on it, and src/square.js's test never sees it.
  */
 export function projectWhoseLoopingMutantLeavesALockBehind(
-  { runnerAborts = false } = {}
+  { runnerAborts = false, lockBesideTheProject = false } = {}
 ) {
   return {
     sourceFile: 'src/count.js',
@@ -514,7 +519,7 @@ export const increment = value => value + 1
 import { afterAll, beforeAll } from 'vitest'
 import { countDown, double } from '../src/count.js'
 
-const LOCK = new URL('../count.lock', import.meta.url)
+const LOCK = new URL('${lockBesideTheProject ? '../../' : '../'}count.lock', import.meta.url)
 let holdsLock = false
 
 beforeAll(() => {
