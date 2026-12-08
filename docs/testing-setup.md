@@ -84,7 +84,7 @@ tests/
     mutagen-process.test.js     ← runMutagen's own test: what it reads as left running
     stuck-workers-check.test.js ← checkForStuckWorkers' own test: what it finds of a worker stuck in a loop
     mutagen-timeout.test.js     ← mutagen's command line on a looping mutant
-    mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests, one Vitest moved on or not, a new copy after a stopped run, a source failing on the original aborted alike on a pool
+    mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests, one Vitest moved on or not, a new copy after a stopped run and a source failing on the original aborted, alike on a pool
     mutagen-failed-restart.test.js ← a runner started again failing on the original
     mutagen-member-swap.test.js ← a swap of two spreads, killed by a test that pins the order and surviving one that doesn't
     real-vitest/                ← fixture projects and the runner process

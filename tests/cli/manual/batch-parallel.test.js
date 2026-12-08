@@ -21,7 +21,7 @@ vi.mock('../../../src/core/temp-copy.js')
 
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, fakeWorktree, createTestRunner } from '../helpers.js'
+import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, fakeWorktree, createTestRunner, LOOPS, runnerWithLoopingRuns } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -85,6 +85,44 @@ describe('--all --parallel, when a worker\'s tests fail on the original', () => 
     })
 
     await manual.run(['--all', '--parallel', '1'])
+  })
+
+  it('runs the next source on a new worker, with a copy of its own, not on that one', () => {
+    expect(createTempCopy).toHaveBeenCalledTimes(2)
+    expect(createRunner).toHaveBeenLastCalledWith(
+      NEXT_IN_COPY, { root: TEMP_ROOT })
+  })
+})
+
+// The runners createRunner gives in turn for the first source: its
+// preflight passes, and its mutant's run loops until it is stopped
+describe.each([
+  {
+    how: 'the runner\'s abort()',
+    runnersOf: () => [runnerWithLoopingRuns([{ passed: true }, LOOPS])]
+  },
+  {
+    how: 'closing the runner and starting another',
+    runnersOf: () => {
+      const { abort, ...stuck } =
+        runnerWithLoopingRuns([{ passed: true }, LOOPS])
+      return [stuck, fakeRunner([])]
+    }
+  }
+])('--all --parallel, after a source in which mutagen stopped a timed-out run by $how', ({ runnersOf }) => {
+  const LIMIT_MS = 50
+  let createRunner
+
+  beforeEach(async () => {
+    mockFs({ [FIRST]: sourceCode, [NEXT]: 'if (x === y) {}' })
+    createRunner = vi.fn()
+    for (const runner of runnersOf()) createRunner.mockResolvedValueOnce(runner)
+    createRunner.mockResolvedValue(fakeRunner([]))
+    const manual = createTestRunner({
+      mutators: testMutators, sources: ['src/a.js', 'src/b.js'], createRunner
+    })
+
+    await manual.run(['--all', '--parallel', '1', '--timeout', String(LIMIT_MS)])
   })
 
   it('runs the next source on a new worker, with a copy of its own, not on that one', () => {

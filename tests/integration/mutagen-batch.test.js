@@ -3,11 +3,9 @@
  * Vitest. Each source's mutants are written to that source and judged by
  * its own tests, against the original of every other source: when the
  * first source has no mutant, when a later source's tests import an
- * earlier one, and when createRunner gives each source test files of its
- * own, with --parallel or without; and, without --parallel, in a copy of
- * the project that an earlier source's stopped run never reached. With
- * --parallel, a source whose tests fail on the original in the copy such a
- * run reached is not judged at all.
+ * earlier one, when createRunner gives each source test files of its own,
+ * and after an earlier source's stopped run, in a copy of the project that
+ * run never reached; with --parallel or without.
  */
 
 import { readFileSync } from 'node:fs'
@@ -188,54 +186,35 @@ describe.skipIf(ON_WINDOWS).each([
 
 // count.js's looping mutant times out mid-test, and the runner's abort()
 // stops that run before its test removes count.lock, which square.js's
-// test fails on
+// test fails on. A pool closes the worker that run was on as count.js
+// ends, as --all without --parallel closes its one worker
 describe.skipIf(ON_WINDOWS)('mutagen --all, after a timed-out run that the runner\'s abort() stopped, leaving a lock file', () => {
-  let project
+  const MODES = {
+    'one source at a time': ALL_ARGS,
+    'a pool of one worker': ALL_PARALLEL_ARGS,
+    'a pool of two workers': ALL_TWO_WORKERS_ARGS
+  }
+  const runs = {}
 
   beforeAll(async () => {
-    project = await createFixtureProject(
-      projectWhoseLoopingMutantLeavesALockBehind({ runnerAborts: true }))
-    await runMutagen(project, ALL_ARGS)
-  })
+    for (const [mode, args] of Object.entries(MODES)) {
+      const project = await createFixtureProject(
+        projectWhoseLoopingMutantLeavesALockBehind({ runnerAborts: true }))
+      try {
+        await runMutagen(project, args)
+        runs[mode] = { verdicts: verdictsIn(project) }
+      } finally {
+        project.remove()
+      }
+    }
+  }, Object.keys(MODES).length * REAL_VITEST_TIMEOUT)
 
-  afterAll(() => project?.remove())
-
-  it('judges the next source\'s mutants in a copy of the project that run never reached', () => {
-    expect(outcomesIn(project, 'src/square.js'))
-      .toEqual([
-        { name: '* → /', status: 'killed', killedBy: ['tests/square.test.js'] },
-        { name: '+ → -', status: 'survived', killedBy: undefined }
-      ])
-  })
-})
-
-// The same run on a pool of one worker, which goes on to square.js in the
-// copy that count.js's stopped run left count.lock in
-describe.skipIf(ON_WINDOWS)('mutagen --all --parallel 1, after a timed-out run that the runner\'s abort() stopped, leaving a lock file', () => {
-  let project
-  let run
-
-  beforeAll(async () => {
-    project = await createFixtureProject(
-      projectWhoseLoopingMutantLeavesALockBehind({ runnerAborts: true }))
-    run = await runMutagen(project, ALL_PARALLEL_ARGS)
-  })
-
-  afterAll(() => project?.remove())
-
-  it('judges none of the next source\'s mutants, as its tests fail on the original in the worker\'s copy', () => {
-    expect(sourcesIn(project)).toEqual(['src/count.js'])
-  })
-
-  it('aborts the next source as one whose tests fail on the original, naming the test that failed', () => {
-    expect(run.stderr).toContain(
-      'ABORT: Tests already FAILING on original source')
-    expect(run.stderr).toContain(
-      'tests/square.test.js › squares, with count.lock not held')
-  })
-
-  it('exits 1', () => {
-    expect(run.exitCode).toBe(1)
+  it.each(Object.keys(MODES))('judges the next source\'s mutants in a copy of the project that run never reached, in %s', mode => {
+    expect(runs[mode].verdicts['src/square.js']).toEqual([
+      expect.objectContaining(
+        { name: '* → /', status: 'killed', killedBy: ['tests/square.test.js'] }),
+      expect.objectContaining({ name: '+ → -', status: 'survived' })
+    ])
   })
 })
 

@@ -209,6 +209,13 @@ Other changes:
   Vitest runner a `--parallel N` run over sources on one `config` and
   `root` starts N Vitests, one a worker, where it started one more for
   every source. The first worker's time is the report entry's `baseline`
+- With `--all --parallel`, a worker in which mutagen stopped a run that
+  timed out kept its copy for the next sources. What that run left there,
+  such as a lock file, could kill their mutants falsely, or have a source
+  aborted, where `--all` without `--parallel` judged it in a new copy.
+  Such a worker is now closed with its copy as the source ends, and a new
+  worker, with a copy of its own, runs the next sources in its place, as
+  without `--parallel`
 - With `--all --parallel`, when the first source ran no mutant (its tests
   failed on the original, or it had none), the next source to run mutants
   had them written over the first source in the temp copy and judged by

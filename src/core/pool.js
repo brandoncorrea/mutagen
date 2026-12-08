@@ -4,12 +4,16 @@
  * for concurrent execution.
  *
  * Runner interface:
- *   { applyMutation(source), run(), stopTimedOutRun(), close() }
+ *   { applyMutation(source), run(), stopTimedOutRun(), hasStoppedARun(),
+ *     close() }
  * stopTimedOutRun() is called after a run that timed out, before the
  * runner's next mutant. It resolves to nothing when the runner can go on,
  * or to why it can't, as the error of the mutants it leaves: the pool then
  * closes the runner, runs none of the mutants left, which are errors, and
- * makes another runner in its place for the next run.
+ * makes another runner in its place for the next run. A runner that went
+ * on runs the run's other mutants; hasStoppedARun() says it stopped one,
+ * and the pool then closes it as the run ends, and makes another in its
+ * place for the next preflight or run.
  *
  * Usage:
  *   const pool = createPool({ workerCount: 4, createRunner })
@@ -93,7 +97,7 @@ export function _resetCleanupState() {
  * Runners are made on the first preflight, or run with mutations, for
  * the source last given to switchFile; switchFile moves the runners
  * already made. A preflight or run makes any runner the pool is short of,
- * one given up on, the same way.
+ * one given up on or closed after a stopped run, the same way.
  *
  * @param {Object} options
  * @param {number} options.workerCount - number of concurrent workers
@@ -137,9 +141,20 @@ async function runPool(pool, mutations, poolOptions, runOptions = {}) {
   if (mutations.length) {
     await ensureRunners(pool, poolOptions)
     await runMutationsParallel(pool, mutations, outcomes, runOptions)
+    await dropRunnersThatStoppedARun(pool)
   }
 
   return outcomes
+}
+
+/**
+ * A run stopped part-way may leave what its tests never cleaned up, such
+ * as a lock file, where its runner runs: there for every later run of that
+ * runner, whatever source it is moved on to.
+ */
+async function dropRunnersThatStoppedARun(pool) {
+  const stopped = pool.runners.filter(runner => runner.hasStoppedARun())
+  await Promise.all(stopped.map(runner => dropRunner(pool, runner)))
 }
 
 async function preflightRunners(pool, poolOptions, preflightOf) {

@@ -7,11 +7,13 @@ import { createPool, _cleanupAllPools, _resetCleanupState } from '../../src/core
 import { LOOPS, runnerWithLoopingRuns } from '../cli/helpers.js'
 
 function fakeRunner(results = { passed: false, killedBy: ['test.js'] }) {
+  const stopTimedOutRun = vi.fn().mockResolvedValue()
   return {
     run: vi.fn().mockResolvedValue(results),
     close: vi.fn().mockResolvedValue(),
     applyMutation: vi.fn(),
-    stopTimedOutRun: vi.fn().mockResolvedValue()
+    stopTimedOutRun,
+    hasStoppedARun: () => stopTimedOutRun.mock.calls.length > 0
   }
 }
 
@@ -141,7 +143,8 @@ describe('createPool', () => {
       const runner = {
         ...looping,
         applyMutation: vi.fn(),
-        stopTimedOutRun: looping.abort
+        stopTimedOutRun: looping.abort,
+        hasStoppedARun: () => looping.abort.mock.calls.length > 0
       }
       const pool = createPool({ workerCount: 1, createRunner: vi.fn().mockResolvedValue(runner) })
 
@@ -436,6 +439,92 @@ describe('createPool', () => {
 
       expect(endedWhileGoing).toBe(false)
       expect(names(results.killed)).toEqual(['going'])
+    })
+  })
+
+  // What the stopped run left in the runner's copy, such as a lock file,
+  // may change the verdicts of the next source's mutants
+  describe('a worker whose runner stopped a timed-out run, and went on', () => {
+    /** A runner whose first run times out, and which goes on once it is stopped. */
+    function runnerStoppedInItsFirstRun() {
+      const runner = fakeRunner()
+      runner.run.mockRejectedValueOnce(new Error('Mutation timed out after 5000ms'))
+      runner.switchFile = vi.fn()
+      return runner
+    }
+
+    it('runs the run\'s other mutants on that runner, and closes it once, as the run ends', async () => {
+      const stopped = runnerStoppedInItsFirstRun()
+      const pool = createPool({ workerCount: 1, createRunner: vi.fn().mockResolvedValue(stopped) })
+
+      await pool.run([fakeMutation({ name: 'loops' }), fakeMutation({ name: 'next' })])
+      const closedThen = stopped.close.mock.calls.length
+      await pool.close()
+
+      expect(stopped.run).toHaveBeenCalledTimes(2)
+      expect(closedThen).toBe(1)
+      expect(stopped.close).toHaveBeenCalledTimes(1)
+    })
+
+    it('ends the run only once that runner has closed', async () => {
+      const stopped = runnerStoppedInItsFirstRun()
+      let closed = false
+      stopped.close.mockImplementation(() =>
+        new Promise(resolve => setTimeout(resolve, 10)).then(() => { closed = true }))
+      const pool = createPool({ workerCount: 1, createRunner: vi.fn().mockResolvedValue(stopped) })
+
+      await pool.run([fakeMutation({ name: 'loops' })])
+      const closedAtEnd = closed
+      await pool.close()
+
+      expect(closedAtEnd).toBe(true)
+    })
+
+    it('moves that runner on to no other source, and makes another in its place for the source switched to, keeping the others', async () => {
+      const stopped = runnerStoppedInItsFirstRun()
+      const kept = { ...fakeRunner(), switchFile: vi.fn() }
+      const next = fakeRunner()
+      const createRunner = vi.fn()
+        .mockResolvedValueOnce(stopped)
+        .mockResolvedValueOnce(kept)
+        .mockResolvedValueOnce(next)
+      const pool = createPool({ workerCount: 2, createRunner })
+
+      await pool.switchFile('/src/a.js')
+      await pool.run([fakeMutation({ name: 'loops' }), fakeMutation()])
+      await pool.switchFile('/src/b.js')
+      await pool.run([fakeMutation(), fakeMutation()])
+      await pool.close()
+
+      expect(stopped.switchFile).not.toHaveBeenCalled()
+      expect(kept.switchFile).toHaveBeenCalledWith('/src/b.js')
+      expect(createRunner).toHaveBeenCalledTimes(3)
+      expect(createRunner).toHaveBeenLastCalledWith('/src/b.js')
+      expect(next.run).toHaveBeenCalled()
+    })
+
+    it('closes every runner that stopped a run, once each, as the run ends, and makes as many in their place for the source switched to', async () => {
+      const stopped = [runnerStoppedInItsFirstRun(), runnerStoppedInItsFirstRun()]
+      const createRunner = vi.fn()
+        .mockResolvedValueOnce(stopped[0])
+        .mockResolvedValueOnce(stopped[1])
+        .mockResolvedValue(fakeRunner())
+      const pool = createPool({ workerCount: 2, createRunner })
+
+      await pool.switchFile('/src/a.js')
+      await pool.run([fakeMutation({ name: 'loops' }), fakeMutation({ name: 'loops too' })])
+      const closedThen = stopped.map(runner => runner.close.mock.calls.length)
+      await pool.switchFile('/src/b.js')
+      await pool.run([fakeMutation(), fakeMutation()])
+      await pool.close()
+
+      expect(closedThen).toEqual([1, 1])
+      for (const runner of stopped) {
+        expect(runner.close).toHaveBeenCalledTimes(1)
+        expect(runner.switchFile).not.toHaveBeenCalled()
+      }
+      expect(createRunner.mock.calls).toEqual(
+        [['/src/a.js'], ['/src/a.js'], ['/src/b.js'], ['/src/b.js']])
     })
   })
 

@@ -24,6 +24,7 @@ afterEach(() => vi.useRealTimers())
  */
 function deterministicRunner() {
   let currentSource = null
+  const stopTimedOutRun = vi.fn().mockResolvedValue()
   return {
     run: vi.fn().mockImplementation(() => {
       if (currentSource?.includes('survive'))
@@ -33,7 +34,8 @@ function deterministicRunner() {
       return Promise.resolve({ passed: false, killedBy: ['test.js'] })
     }),
     close: vi.fn().mockResolvedValue(),
-    stopTimedOutRun: vi.fn().mockResolvedValue(),
+    stopTimedOutRun,
+    hasStoppedARun: () => stopTimedOutRun.mock.calls.length > 0,
     applyMutation: vi.fn().mockImplementation(source => {
       currentSource = source
     })
