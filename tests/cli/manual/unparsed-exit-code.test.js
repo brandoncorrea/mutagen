@@ -26,7 +26,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
 import {
   testMutators, sourceCode, mockFs as _mockFs, fakeWorktree,
-  createTestRunner, runnerAfterPreflight, outcomes, hashOf
+  createTestRunner, runnerAfterPreflight, outcomes, hashOf, setupPool
 } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
@@ -57,7 +57,8 @@ async function runMutagen(argv, options = {}) {
     createRunner = runnerGiving(verdict)
   } = options
   mockFs({ [BAD]: 'const a = ;', [GOOD]: sourceCode, ...files })
-  createPool.mockReturnValue(poolGiving(verdict))
+  setupPool(createPool).poolRun.mockImplementation(
+    async mutations => outcomes({ [verdict]: mutations }))
   const manual = createTestRunner({
     mutators: testMutators,
     sources,
@@ -70,15 +71,6 @@ async function runMutagen(argv, options = {}) {
 function runnerGiving(verdict) {
   return vi.fn(async () =>
     runnerAfterPreflight(vi.fn().mockResolvedValue(RUNS[verdict])))
-}
-
-/** A pool that gives every mutant it runs the verdict given. */
-function poolGiving(verdict) {
-  return {
-    run: vi.fn(async mutations => outcomes({ [verdict]: mutations })),
-    switchFile: vi.fn().mockResolvedValue(),
-    close: vi.fn().mockResolvedValue()
-  }
 }
 
 describe.each([

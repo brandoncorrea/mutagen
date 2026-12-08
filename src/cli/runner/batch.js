@@ -10,7 +10,7 @@ import {
 } from '../../core/report-data.js'
 import { createBatchWorker } from './batch-worker.js'
 import { printSingleBanner, runOnWorker } from './single.js'
-import { runParallel, createBatchPool } from './parallel.js'
+import { runParallel, createWorkerPool } from './parallel.js'
 import { printScoreLine, printAutoDiffLine } from '../report.js'
 import { createProgressReporter } from '../progress.js'
 import { isString, parallelWorkerCount, HEADER_SEPARATOR } from '../shared.js'
@@ -70,7 +70,7 @@ async function accumulateResults(filesToRun, options) {
   const workerCount = parallelWorkerCount(parallel)
   // Every source runs on the pool, with --parallel, or else on one worker,
   // which makes its copy and runner only once it is given a source
-  const pool = parallel ? createBatchPool({ workerCount, createRunner }) : null
+  const pool = parallel ? createWorkerPool({ workerCount, createRunner }) : null
   const worker = createBatchWorker(createRunner)
 
   const accumulator = { totals, fileResults }

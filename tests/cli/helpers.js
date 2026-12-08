@@ -124,10 +124,35 @@ export function outcomes(lists = {}) {
   return { ...emptyOutcomes(), ...lists }
 }
 
+/**
+ * A pool of the runners given, as createPool makes one: its preflight gives
+ * preflightOf of each runner, and its runs give the outcomes given.
+ */
+export function fakePool({ runners = [fakePoolRunner()], results = outcomes() } = {}) {
+  return {
+    run: vi.fn().mockResolvedValue(results),
+    switchFile: vi.fn().mockResolvedValue(),
+    preflight: vi.fn(preflightOf => Promise.all(runners.map(preflightOf))),
+    close: vi.fn().mockResolvedValue()
+  }
+}
+
+/**
+ * Has createPool make a pool whose runs give the outcomes given, and whose
+ * preflight is that of one runner, made with the createRunner createPool is
+ * given, for the source the pool was last switched to.
+ */
 export function setupPool(createPool, results = outcomes()) {
   const poolRun = vi.fn().mockResolvedValue(results)
   const poolClose = vi.fn().mockResolvedValue()
   const poolSwitchFile = vi.fn().mockResolvedValue()
-  createPool.mockReturnValue({ run: poolRun, close: poolClose, switchFile: poolSwitchFile })
+  createPool.mockImplementation(({ createRunner }) => ({
+    run: poolRun,
+    close: poolClose,
+    switchFile: poolSwitchFile,
+    preflight: async preflightOf => [
+      await preflightOf(await createRunner(poolSwitchFile.mock.lastCall[0]))
+    ]
+  }))
   return { poolRun, poolClose, poolSwitchFile }
 }

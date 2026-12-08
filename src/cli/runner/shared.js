@@ -46,8 +46,47 @@ function count(number, unit) {
 export async function runPreflightTests(
   out, runner, { limit = PREFLIGHT_LIMIT_MS } = {}
 ) {
-  const preflight = runner.preflight
-    ?? await runLivePreflight(out, runner, limit)
+  const preflight = await preflightOf(runner, limit, announcer(out))
+  return judgePreflight(out, preflight, limit)
+}
+
+/**
+ * Runs the tests against the original source on each of the pool's
+ * runners, as runPreflightTests does on one, and says why they fail when
+ * they fail on any, as it does of the first runner they failed on. When
+ * they pass on every runner, the first one's time is the baseline.
+ */
+export async function runPoolPreflightTests(
+  out, pool, { limit = PREFLIGHT_LIMIT_MS } = {}
+) {
+  const announce = announcer(out)
+  const preflights =
+    await pool.preflight(runner => preflightOf(runner, limit, announce))
+  const failed = preflights.find(({ passed }) => !passed)
+  return judgePreflight(out, failed ?? preflights[0], limit)
+}
+
+/**
+ * The runner's own preflight, or else a run of the tests on the original,
+ * after announce() has said so.
+ */
+async function preflightOf(runner, limit, announce) {
+  return runner.preflight ?? await runLivePreflight(runner, limit, announce)
+}
+
+const LIVE_PREFLIGHT_NOTICE =
+  '\nPre-flight: running tests against original source...'
+
+/** Says that the tests run on the original source, the first time only. */
+function announcer(out) {
+  let announced = false
+  return () => {
+    if (!announced) out.log(LIVE_PREFLIGHT_NOTICE)
+    announced = true
+  }
+}
+
+function judgePreflight(out, preflight, limit) {
   if (preflight.passed) return { baseline: preflight.duration }
   out.error(
     preflight.timedOut ? preflightTimeoutMessage(limit) : PREFLIGHT_ABORT_MSG
@@ -61,8 +100,8 @@ export async function runPreflightTests(
  * The run, with how long it took in ms. A run still going when the limit
  * passes is left to the runner's close() to stop.
  */
-async function runLivePreflight(out, runner, limit) {
-  out.log(`\nPre-flight: running tests against original source...`)
+async function runLivePreflight(runner, limit, announce) {
+  announce()
   const started = performance.now()
   const run = runner.run()
   if (await resolvesWithin(run, limit))

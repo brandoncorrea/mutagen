@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PREFLIGHT_LIMIT_MS } from '../../../src/core/preflight-limit.js'
 import {
   PREFLIGHT_ABORT_MSG, preflightTimeoutMessage, generateMutationsOrWarn,
-  runPreflightTests
+  runPreflightTests, runPoolPreflightTests
 } from '../../../src/cli/runner/shared.js'
 
 describe('shared constants', () => {
@@ -175,6 +175,109 @@ describe('a live preflight', () => {
     const { result } = await preflightEndingAfter(limit - 1, limit)
 
     expect(result).toEqual({ baseline: limit - 1 })
+  })
+})
+
+describe('runPoolPreflightTests', () => {
+  afterEach(() => vi.useRealTimers())
+
+  const NOTICE = '\nPre-flight: running tests against original source...'
+
+  /** A pool of the runners given, as runParallel's pool gives them. */
+  const poolOf = runners =>
+    ({ preflight: preflightOf => Promise.all(runners.map(preflightOf)) })
+
+  const failingOn = test => ({
+    passed: false,
+    failures: [{ file: `${process.cwd()}/tests/a.test.js`, test, errors: [] }]
+  })
+
+  function captureAll() {
+    const logs = []
+    const errors = []
+    return {
+      out: { log: msg => logs.push(msg), error: msg => errors.push(msg) },
+      logs,
+      text: () => errors.join('')
+    }
+  }
+
+  it('passes, with the first runner\'s time as the baseline, when the tests pass on every runner', async () => {
+    const { out, text } = captureAll()
+    const pool = poolOf([
+      { preflight: { passed: true, duration: 412 } },
+      { preflight: { passed: true, duration: 500 } }
+    ])
+
+    const result = await runPoolPreflightTests(out, pool)
+
+    expect(result).toEqual({ baseline: 412 })
+    expect(text()).toBe('')
+  })
+
+  it('runs the tests on the original on each runner with no preflight of its own, saying so once, first', async () => {
+    const { out, logs } = captureAll()
+    const runners = [1, 2, 3].map(() => ({
+      run: vi.fn(async () => {
+        logs.push('run')
+        return { passed: true }
+      })
+    }))
+
+    await runPoolPreflightTests(out, poolOf(runners))
+
+    expect(logs).toEqual([NOTICE, 'run', 'run', 'run'])
+  })
+
+  it('waits for the tests on a runner that runs them on the original up to the limit given', async () => {
+    vi.useFakeTimers()
+    const { out } = captureAll()
+    const pool = poolOf([{
+      run: () => new Promise(resolve => setTimeout(resolve, 89_999, { passed: true }))
+    }])
+
+    const preflight = runPoolPreflightTests(out, pool, { limit: 90_000 })
+    await vi.advanceTimersByTimeAsync(89_999)
+
+    expect(await preflight).toEqual({ baseline: 89_999 })
+  })
+
+  it('says nothing of running the tests when every runner ran them as it was made', async () => {
+    const { out, logs } = captureAll()
+
+    await runPoolPreflightTests(out, poolOf([{ preflight: { passed: true } }]))
+
+    expect(logs).toEqual([])
+  })
+
+  it('fails, saying why as of the first runner the tests failed on', async () => {
+    const { out, text } = captureAll()
+    const pool = poolOf([
+      { preflight: { passed: true } },
+      { preflight: failingOn('adds') },
+      { preflight: failingOn('subtracts') }
+    ])
+
+    const result = await runPoolPreflightTests(out, pool)
+
+    expect(result).toEqual({ error: true })
+    expect(text()).toBe(
+      PREFLIGHT_ABORT_MSG + '\nFailing tests:\n  tests/a.test.js › adds\n')
+  })
+
+  it('fails, saying the tests did not finish, when they outlast the limit on a runner that runs them on the original', async () => {
+    vi.useFakeTimers()
+    const { out, text } = captureAll()
+    const pool = poolOf([
+      { preflight: { passed: true } },
+      { run: () => new Promise(() => {}) }
+    ])
+
+    const preflight = runPoolPreflightTests(out, pool, { limit: 90_000 })
+    await vi.advanceTimersByTimeAsync(90_000)
+
+    expect(await preflight).toEqual({ error: true })
+    expect(text()).toBe(preflightTimeoutMessage(90_000))
   })
 })
 

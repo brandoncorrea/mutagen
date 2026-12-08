@@ -84,7 +84,7 @@ tests/
     mutagen-process.test.js     ← runMutagen's own test: what it reads as left running
     stuck-workers-check.test.js ← checkForStuckWorkers' own test: what it finds of a worker stuck in a loop
     mutagen-timeout.test.js     ← mutagen's command line on a looping mutant
-    mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests, one Vitest moved on or not, a new copy after a stopped run
+    mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests, one Vitest moved on or not, a new copy after a stopped run, a source failing on the original aborted alike on a pool
     mutagen-failed-restart.test.js ← a runner started again failing on the original
     real-vitest/                ← fixture projects and the runner process
 ```
@@ -158,7 +158,10 @@ beforeEach(() => {
 
 ### Runner pool
 
-For parallel execution tests, mock `createPool`:
+For parallel execution tests, mock `createPool`. `setupPool`'s pool runs
+the tests on the original, its preflight, on a runner it makes with the
+`createRunner` the pool is given; `fakePool` is a pool of the runners given,
+for a test that hands `runParallel` its pool:
 
 ```javascript
 vi.mock('../../src/core/pool.js')

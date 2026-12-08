@@ -15,13 +15,16 @@ vi.mock('node:fs', async (importOriginal) => {
 vi.mock('../../../src/core/pool.js')
 vi.mock('../../../src/core/temp-copy.js')
 
-import { runParallel, createBatchPool } from '../../../src/cli/runner/index.js'
+import { runParallel, createWorkerPool } from '../../../src/cli/runner/index.js'
 import { prepareMutationConfig } from '../../../src/core/generate.js'
 import { CLOSE_LIMIT_MS } from '../../../src/core/close-runner.js'
 import { createPool } from '../../../src/core/pool.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { testMutators, sourceCode, genericArrowSource, noop, fakePoolRunner, mockFs as _mockFs, outcomes } from '../helpers.js'
+import { PREFLIGHT_TIMED_OUT } from '../../../src/core/preflight-limit.js'
+import { PREFLIGHT_ABORT_MSG, preflightTimeoutMessage } from '../../../src/cli/runner/shared.js'
+import { DEFAULT_WORKER_COUNT } from '../../../src/cli/shared.js'
+import { testMutators, sourceCode, genericArrowSource, noop, fakePool, fakePoolRunner, mockFs as _mockFs, outcomes } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -49,12 +52,12 @@ describe('runParallel', () => {
   it('runs the mutants of a TypeScript file with a generic arrow function', async () => {
     mockFs({ [resolve('src/a.ts')]: genericArrowSource })
     const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     await runParallel({
       sourceFile: resolve('src/a.ts'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(fakePoolRunner([{ passed: true }])),
+      createRunner: vi.fn(),
       workerCount: 2,
       out: noop
     })
@@ -67,19 +70,18 @@ describe('runParallel', () => {
 
   it('creates a pool with specified workerCount and dispatches mutations', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
     }))
     const poolClose = vi.fn().mockResolvedValue()
-    createPool.mockReturnValue({ run: poolRun, close: poolClose })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: poolClose })
 
     const result = await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 4,
       out: noop
     })
@@ -98,18 +100,17 @@ describe('runParallel', () => {
 
   it('returns same shape as runSingle: survived, killed, timedOut, jsonData', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
     }))
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const result = await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       out: noop
     })
@@ -122,54 +123,15 @@ describe('runParallel', () => {
     expect(result.jsonData).toHaveProperty('mutants')
   })
 
-  it('gives in its report entry, as the baseline, how long the preflight runner says its tests took', async () => {
-    mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = {
-      ...fakePoolRunner([]),
-      preflight: { passed: true, duration: 412 }
-    }
-    createPool.mockReturnValue({
-      run: vi.fn().mockResolvedValue(outcomes()),
-      close: vi.fn().mockResolvedValue()
-    })
-
-    const result = await runParallel({
-      sourceFile: resolve('src/a.js'),
-      mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
-      workerCount: 2,
-      out: noop
-    })
-
-    expect(result.jsonData.baseline).toBe(412)
-  })
-
-  it('aborts early when preflight tests fail', async () => {
-    mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: false }])
-
-    const result = await runParallel({
-      sourceFile: resolve('src/a.js'),
-      mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
-      workerCount: 2,
-      out: noop
-    })
-
-    expect(result).toEqual({ error: true })
-    expect(createPool).not.toHaveBeenCalled()
-  })
-
   it('passes timeout to pool.run', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       timeout: 5000,
       out: noop
@@ -181,39 +143,95 @@ describe('runParallel', () => {
     )
   })
 
-  it('closes both preflight runner and pool on completion', async () => {
+  it('closes the pool it made on completion', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolClose = vi.fn().mockResolvedValue()
     const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
-    createPool.mockReturnValue({ run: poolRun, close: poolClose })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: poolClose })
 
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       out: noop
     })
 
-    expect(preflightRunner.close).toHaveBeenCalled()
     expect(poolClose).toHaveBeenCalled()
+  })
+
+  it('ends only once the pool it made has closed', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    let closed = false
+    const close = vi.fn(() => new Promise(resolve => setTimeout(resolve, 10))
+      .then(() => { closed = true }))
+    createPool.mockReturnValue({ ...fakePool(), close })
+
+    await runParallel({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn(),
+      workerCount: 1,
+      out: noop
+    })
+
+    expect(closed).toBe(true)
+  })
+
+  it('closes the pool it made only once its run has ended', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const events = []
+    const pool = fakePool()
+    pool.run.mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      events.push('run ended')
+      return outcomes()
+    })
+    pool.close.mockImplementation(async () => { events.push('closed') })
+    createPool.mockReturnValue(pool)
+
+    await runParallel({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn(),
+      workerCount: 1,
+      out: noop
+    })
+
+    expect(events).toEqual(['run ended', 'closed'])
+  })
+
+  it('says how many workers it runs, as many as the pool it makes has, when it is given no count', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    createPool.mockReturnValue(fakePool())
+    const logs = []
+
+    await runParallel({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn(),
+      out: { log: msg => logs.push(msg), error: () => {} }
+    })
+
+    expect(logs).toContain(`MUTAGEN (parallel — ${DEFAULT_WORKER_COUNT} workers)`)
+    expect(createPool).toHaveBeenCalledWith(
+      expect.objectContaining({ workerCount: DEFAULT_WORKER_COUNT })
+    )
   })
 
   it('reports progress via onResult callback during pool execution', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockImplementation((mutations, opts) => {
       opts.onResult?.({ mutation: mutations[0], status: 'killed' })
       return outcomes({ killed: [mutations[0]], survived: [], timedOut: [] })
     })
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const lines = []
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       out: { log: msg => lines.push(msg), error: () => {} }
     })
@@ -224,19 +242,18 @@ describe('runParallel', () => {
 
   it('formats survived and timedOut statuses in progress output', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockImplementation((mutations, opts) => {
       opts.onResult?.({ mutation: mutations[0], status: 'survived' })
       opts.onResult?.({ mutation: mutations[0], status: 'timeout' })
       return Promise.resolve(outcomes({ killed: [], survived: [mutations[0]], timedOut: [mutations[0]] }))
     })
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const lines = []
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       out: { log: msg => lines.push(msg), error: () => {} }
     })
@@ -247,19 +264,18 @@ describe('runParallel', () => {
 
   it('prints run report after pool completes', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
     }))
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const lines = []
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       out: { log: msg => lines.push(msg), error: () => {} }
     })
@@ -271,14 +287,13 @@ describe('runParallel', () => {
   it('respects targetLine filter', async () => {
     const multiLineSource = 'if (a === b) {}\nif (c === d) {}'
     mockFs({ [resolve('src/a.js')]: multiLineSource })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       targetLine: 2,
       out: noop
@@ -292,33 +307,30 @@ describe('runParallel', () => {
 
   it('closes pool even when pool.run throws', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolClose = vi.fn().mockResolvedValue()
     const poolRun = vi.fn().mockRejectedValue(new Error('pool exploded'))
-    createPool.mockReturnValue({ run: poolRun, close: poolClose })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: poolClose })
 
     await expect(runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       out: noop
     })).rejects.toThrow('pool exploded')
 
     expect(poolClose).toHaveBeenCalled()
-    expect(preflightRunner.close).toHaveBeenCalled()
   })
 
   it('defaults workerCount to 2 when not specified', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       out: noop
     })
 
@@ -329,18 +341,17 @@ describe('runParallel', () => {
 
   it('suppresses killed progress lines when survivorsOnly is true', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockImplementation((mutations, opts) => {
       opts.onResult?.({ mutation: mutations[0], status: 'killed' })
       return outcomes({ killed: [mutations[0]], survived: [], timedOut: [] })
     })
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const lines = []
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       survivorsOnly: true,
       out: { log: msg => lines.push(msg), error: () => {} }
@@ -352,18 +363,17 @@ describe('runParallel', () => {
 
   it('shows survived progress lines when survivorsOnly is true', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockImplementation((mutations, opts) => {
       opts.onResult?.({ mutation: mutations[0], status: 'survived' })
       return outcomes({ killed: [], survived: [mutations[0]], timedOut: [] })
     })
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const lines = []
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       survivorsOnly: true,
       out: { log: msg => lines.push(msg), error: () => {} }
@@ -376,19 +386,18 @@ describe('runParallel', () => {
 
   it('filters JSON to only survivors when survivorsOnly is true', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const mutation = { line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}' }
     const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ ...mutation, killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
     }))
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const result = await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       survivorsOnly: true,
       out: noop
@@ -399,19 +408,18 @@ describe('runParallel', () => {
 
   it('reuses external pool when provided instead of creating a new one', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockResolvedValue(outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
     }))
     const poolClose = vi.fn().mockResolvedValue()
-    const externalPool = { run: poolRun, close: poolClose, switchFile: vi.fn() }
+    const externalPool = { ...fakePool(), run: poolRun, close: poolClose }
 
     const result = await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 4,
       pool: externalPool,
       out: noop
@@ -426,7 +434,6 @@ describe('runParallel', () => {
 
   it('emits ordered progress without polluting mutation objects', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const statuses = []
     const poolRun = vi.fn().mockImplementation((mutations, opts) => {
       for (const mutation of mutations) {
@@ -435,12 +442,12 @@ describe('runParallel', () => {
       }
       return outcomes({ killed: mutations, survived: [], timedOut: [] })
     })
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
 
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       workerCount: 2,
       onProgress: (status) => statuses.push(status),
       out: noop
@@ -451,15 +458,14 @@ describe('runParallel', () => {
 
   it('does not close external pool on completion', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
     const poolRun = vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] }))
     const poolClose = vi.fn().mockResolvedValue()
-    const externalPool = { run: poolRun, close: poolClose, switchFile: vi.fn() }
+    const externalPool = { ...fakePool(), run: poolRun, close: poolClose }
 
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
+      createRunner: vi.fn(),
       pool: externalPool,
       out: noop
     })
@@ -467,18 +473,14 @@ describe('runParallel', () => {
     expect(poolClose).not.toHaveBeenCalled()
   })
 
-  it('pool createRunner creates worktrees per worker', async () => {
+  it('makes each worker of the pool it makes in a copy of the project, for the source the pool gives it', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = fakePoolRunner([{ passed: true }])
 
     // Capture the createRunner passed to createPool
     let poolCreateRunner
     createPool.mockImplementation(({ createRunner }) => {
       poolCreateRunner = createRunner
-      return {
-        run: vi.fn().mockResolvedValue(outcomes({ killed: [], survived: [], timedOut: [] })),
-        close: vi.fn().mockResolvedValue()
-      }
+      return fakePool()
     })
 
     const userCreateRunner = vi.fn().mockResolvedValue({
@@ -495,19 +497,128 @@ describe('runParallel', () => {
     })
 
     // Each call to poolCreateRunner should create a worktree
-    const worker = await poolCreateRunner()
+    const worker = await poolCreateRunner(resolve('src/a.js'))
     expect(createTempCopy).toHaveBeenCalledWith(process.cwd())
+    expect(userCreateRunner).toHaveBeenCalledWith(
+      '/tmp/mutagen-worker-0/src/a.js', { root: '/tmp/mutagen-worker-0' })
     expect(worker.applyMutation).toBeTypeOf('function')
     expect(worker.run).toBeTypeOf('function')
     expect(worker.close).toBeTypeOf('function')
   })
 })
 
-describe('createBatchPool', () => {
+describe('runParallel, before it runs any mutant', () => {
+  const FAILED = {
+    passed: false,
+    failures: [{ file: 'tests/a.test.js', test: 'adds', errors: ['AssertionError: no'] }]
+  }
+
+  /** A runner whose own preflight is the one given. */
+  function runnerWithPreflight(preflight) {
+    return { ...fakePoolRunner(), preflight }
+  }
+
+  /** Runs src/a.js on the pool given, as --all --parallel does. */
+  async function runOnPool(pool, options = {}) {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const errors = []
+    const result = await runParallel({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn(),
+      pool,
+      out: { log: () => {}, error: msg => errors.push(msg) },
+      ...options
+    })
+    return { result, errors: errors.join('') }
+  }
+
+  it('reads the preflights of the pool\'s runners only once it has switched the pool to the source', async () => {
+    const events = []
+    const runners = [runnerWithPreflight({ passed: true })]
+    const pool = fakePool({ runners })
+    pool.switchFile.mockImplementation(async sourceFile => {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      events.push(`switched to ${sourceFile}`)
+    })
+    pool.preflight.mockImplementation(preflightOf => {
+      events.push('preflights read')
+      return Promise.all(runners.map(preflightOf))
+    })
+
+    await runOnPool(pool)
+
+    expect(events).toEqual([`switched to ${resolve('src/a.js')}`, 'preflights read'])
+    expect(pool.run).toHaveBeenCalled()
+  })
+
+  it('makes no runner of its own to run the tests on the original', async () => {
+    const createRunner = vi.fn()
+
+    await runOnPool(fakePool(), { createRunner })
+
+    expect(createRunner).not.toHaveBeenCalled()
+  })
+
+  it('runs no mutant, and says the tests fail on the original, naming them, when one runner\'s tests failed there', async () => {
+    const pool = fakePool({
+      runners: [runnerWithPreflight({ passed: true }), runnerWithPreflight(FAILED)]
+    })
+
+    const { result, errors } = await runOnPool(pool)
+
+    expect(result).toEqual({ error: true })
+    expect(pool.run).not.toHaveBeenCalled()
+    expect(errors).toBe(PREFLIGHT_ABORT_MSG
+      + '\nFailing tests:\n  tests/a.test.js › adds\n    AssertionError: no\n')
+  })
+
+  it('runs no mutant, and says the tests did not finish within the limit, when one runner\'s preflight outlasted it', async () => {
+    const pool = fakePool({
+      runners: [runnerWithPreflight({ passed: true }), runnerWithPreflight(PREFLIGHT_TIMED_OUT)]
+    })
+
+    const { result, errors } = await runOnPool(pool, { preflightTimeout: 90_000 })
+
+    expect(result).toEqual({ error: true })
+    expect(pool.run).not.toHaveBeenCalled()
+    expect(errors).toBe(preflightTimeoutMessage(90_000))
+  })
+
+  it('gives as its baseline how long the first runner\'s tests took on the original', async () => {
+    const pool = fakePool({
+      runners: [
+        runnerWithPreflight({ passed: true, duration: 412 }),
+        runnerWithPreflight({ passed: true, duration: 500 })
+      ]
+    })
+
+    const { result } = await runOnPool(pool)
+
+    expect(result.jsonData.baseline).toBe(412)
+  })
+
+  it('closes the pool it made when the tests fail on the original', async () => {
+    mockFs({ [resolve('src/a.js')]: sourceCode })
+    const pool = fakePool({ runners: [runnerWithPreflight(FAILED)] })
+    createPool.mockReturnValue(pool)
+
+    await runParallel({
+      sourceFile: resolve('src/a.js'),
+      mutationConfig,
+      createRunner: vi.fn(),
+      out: noop
+    })
+
+    expect(pool.close).toHaveBeenCalled()
+  })
+})
+
+describe('createWorkerPool', () => {
   it('creates a pool with the specified workerCount', () => {
     createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
 
-    createBatchPool({ workerCount: 4, createRunner: vi.fn() })
+    createWorkerPool({ workerCount: 4, createRunner: vi.fn() })
 
     expect(createPool).toHaveBeenCalledWith({
       workerCount: 4,
@@ -518,7 +629,7 @@ describe('createBatchPool', () => {
   it('defaults workerCount to 2', () => {
     createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
 
-    createBatchPool({ createRunner: vi.fn() })
+    createWorkerPool({ createRunner: vi.fn() })
 
     expect(createPool).toHaveBeenCalledWith({
       workerCount: 2,
@@ -530,7 +641,7 @@ describe('createBatchPool', () => {
     createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
     const mockRunner = fakePoolRunner([])
 
-    createBatchPool({
+    createWorkerPool({
       workerCount: 1,
       createRunner: vi.fn().mockResolvedValue(mockRunner)
     })
@@ -546,7 +657,7 @@ describe('createBatchPool', () => {
   it('factory makes each runner for the source the pool gives it', async () => {
     createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
     const createRunner = vi.fn().mockResolvedValue(fakePoolRunner([]))
-    createBatchPool({ workerCount: 1, createRunner })
+    createWorkerPool({ workerCount: 1, createRunner })
 
     const factory = createPool.mock.calls[0][0].createRunner
     await factory(resolve('src/b.js'))
@@ -560,7 +671,7 @@ describe('createBatchPool', () => {
 async function workerOver(createRunner) {
   mockFs({ [resolve('src/a.js')]: sourceCode, [resolve('src/b.js')]: sourceCode })
   createPool.mockReturnValue({ run: vi.fn(), close: vi.fn() })
-  createBatchPool({ workerCount: 1, createRunner })
+  createWorkerPool({ workerCount: 1, createRunner })
   return createPool.mock.calls[0][0].createRunner(resolve('src/a.js'))
 }
 
@@ -585,24 +696,6 @@ describe('a pool worker closing its runner', () => {
     expect(closedAtCleanup).toBe(true)
   })
 
-  it('runParallel ends only once its preflight runner has closed', async () => {
-    mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = slowClosingRunner([{ passed: true }])
-    createPool.mockReturnValue({
-      run: vi.fn().mockResolvedValue(outcomes()),
-      close: vi.fn().mockResolvedValue()
-    })
-
-    await runParallel({
-      sourceFile: resolve('src/a.js'),
-      mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
-      workerCount: 1,
-      out: noop
-    })
-
-    expect(preflightRunner.closed).toBe(true)
-  })
 })
 
 describe('a pool worker moving to another source', () => {
@@ -823,27 +916,6 @@ describe('runners that never finish closing', () => {
     vi.useRealTimers()
   })
 
-  it('runParallel gives up on its preflight runner\'s close, and ends', async () => {
-    mockFs({ [resolve('src/a.js')]: sourceCode })
-    const preflightRunner = {
-      ...fakePoolRunner([{ passed: true }]),
-      close: vi.fn(() => new Promise(() => {}))
-    }
-    const poolRun = vi.fn().mockResolvedValue(outcomes())
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
-
-    const running = runParallel({
-      sourceFile: resolve('src/a.js'),
-      mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(preflightRunner),
-      workerCount: 1,
-      out: noop
-    })
-    await vi.advanceTimersByTimeAsync(CLOSE_LIMIT_MS)
-
-    await expect(running).resolves.toHaveProperty('jsonData')
-  })
-
   it('a pool worker gives up on, and removes its temp copy anyway', async () => {
     const runner = { ...fakePoolRunner([]), close: vi.fn(() => new Promise(() => {})) }
     const worker = await workerOver(vi.fn().mockResolvedValue(runner))
@@ -878,15 +950,13 @@ describe('runParallel with a file that does not parse', () => {
 
   beforeEach(async () => {
     mockFs({ [resolve('src/bad.js')]: 'const a = ;' })
-    createPool.mockReturnValue({
-      run: vi.fn().mockResolvedValue(outcomes()), close: vi.fn().mockResolvedValue()
-    })
+    createPool.mockReturnValue(fakePool())
     logs = []
     errors = []
     result = await runParallel({
       sourceFile: resolve('src/bad.js'),
       mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(fakePoolRunner([{ passed: true }])),
+      createRunner: vi.fn(),
       workerCount: 2,
       out: { log: msg => logs.push(msg), error: msg => errors.push(msg) }
     })
@@ -910,14 +980,14 @@ describe('runParallel with mutations handed to it', () => {
   it('runs those mutations, not the ones it would generate', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const poolRun = vi.fn().mockResolvedValue(outcomes())
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
+    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
     const handed = { line: 1, name: 'handed', original: 'x', mutated: 'y', source: 'handed source' }
 
     await runParallel({
       sourceFile: resolve('src/a.js'),
       mutationConfig,
       retestMutations: [handed],
-      createRunner: vi.fn().mockResolvedValue(fakePoolRunner([{ passed: true }])),
+      createRunner: vi.fn(),
       workerCount: 2,
       out: noop
     })

@@ -28,6 +28,9 @@ function mockFs(files) { _mockFs(readFileSync, files) }
 const FIRST = resolve('src/a.js')
 const NEXT = resolve('src/b.js')
 const TEMP_ROOT = '/tmp/mutagen-test'
+// The sources as the pool's runners are made for them, in the temp copy
+const FIRST_IN_COPY = `${TEMP_ROOT}/src/a.js`
+const NEXT_IN_COPY = `${TEMP_ROOT}/src/b.js`
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -51,7 +54,7 @@ describe.each(FIRST_SOURCES_RUNNING_NO_MUTANT)('--all --parallel, when the first
   beforeEach(async () => {
     mockFs({ [FIRST]: source, [NEXT]: 'if (x === y) {}' })
     createRunner = vi.fn(async sourceFile =>
-      fakeRunner(sourceFile === FIRST ? [preflight] : []))
+      fakeRunner(sourceFile === FIRST_IN_COPY ? [preflight] : []))
     const manual = createTestRunner({
       mutators: testMutators, sources: ['src/a.js', 'src/b.js'], createRunner
     })
@@ -66,7 +69,28 @@ describe.each(FIRST_SOURCES_RUNNING_NO_MUTANT)('--all --parallel, when the first
 
   it('runs it on a runner made for that source', () => {
     expect(createRunner).toHaveBeenCalledWith(
-      `${TEMP_ROOT}/src/b.js`, { root: TEMP_ROOT })
+      NEXT_IN_COPY, expect.objectContaining({ root: TEMP_ROOT }))
+  })
+})
+
+describe('--all --parallel, when a worker\'s tests fail on the original', () => {
+  let createRunner
+
+  beforeEach(async () => {
+    mockFs({ [FIRST]: sourceCode, [NEXT]: 'if (x === y) {}' })
+    createRunner = vi.fn(async sourceFile =>
+      fakeRunner(sourceFile === FIRST_IN_COPY ? [{ passed: false }] : []))
+    const manual = createTestRunner({
+      mutators: testMutators, sources: ['src/a.js', 'src/b.js'], createRunner
+    })
+
+    await manual.run(['--all', '--parallel', '1'])
+  })
+
+  it('runs the next source on a new worker, with a copy of its own, not on that one', () => {
+    expect(createTempCopy).toHaveBeenCalledTimes(2)
+    expect(createRunner).toHaveBeenLastCalledWith(
+      NEXT_IN_COPY, { root: TEMP_ROOT })
   })
 })
 
@@ -78,7 +102,7 @@ describe('--all --parallel, when a source after the first fails its tests on the
       [resolve('src/c.js')]: 'if (x === y) {}'
     })
     const createRunner = vi.fn(async sourceFile =>
-      fakeRunner(sourceFile === NEXT ? [{ passed: false }] : []))
+      fakeRunner(sourceFile === NEXT_IN_COPY ? [{ passed: false }] : []))
     const manual = createTestRunner({
       mutators: testMutators,
       sources: ['src/a.js', 'src/b.js', 'src/c.js'],

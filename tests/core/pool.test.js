@@ -711,4 +711,87 @@ describe('createPool', () => {
       expect(createRunner.mock.calls).toEqual([['/src/b.js'], ['/src/b.js']])
     })
   })
+
+  describe('preflight', () => {
+    const PASSED = { passed: true, duration: 40 }
+    const FAILED = { passed: false, killedBy: ['tests/a.test.js'] }
+
+    /** A runner whose preflight is the one given. */
+    function runnerWithPreflight(preflight) {
+      return { ...fakeRunner(), preflight, switchFile: vi.fn() }
+    }
+
+    const preflightOf = runner => runner.preflight
+
+    it('makes the runners it has yet to make, for the source last switched to, and gives each one\'s preflight, in order', async () => {
+      const createRunner = vi.fn()
+        .mockResolvedValueOnce(runnerWithPreflight(PASSED))
+        .mockResolvedValueOnce(runnerWithPreflight({ passed: true, duration: 50 }))
+      const pool = createPool({ workerCount: 2, createRunner })
+
+      await pool.switchFile('/src/a.js')
+      const preflights = await pool.preflight(preflightOf)
+      await pool.close()
+
+      expect(createRunner.mock.calls).toEqual([['/src/a.js'], ['/src/a.js']])
+      expect(preflights).toEqual([PASSED, { passed: true, duration: 50 }])
+    })
+
+    it('gives the preflights of the runners it has, once they have moved on to the source switched to, making none', async () => {
+      const runner = runnerWithPreflight(PASSED)
+      runner.switchFile.mockImplementation(async () => {
+        await new Promise(resolve => setTimeout(resolve, 10))
+        runner.preflight = FAILED
+      })
+      const createRunner = vi.fn().mockResolvedValue(runner)
+      const pool = createPool({ workerCount: 1, createRunner })
+
+      await pool.run([fakeMutation()])
+      await pool.switchFile('/src/b.js')
+      const preflights = await pool.preflight(preflightOf)
+      await pool.close()
+
+      expect(createRunner).toHaveBeenCalledTimes(1)
+      expect(preflights).toEqual([FAILED])
+    })
+
+    it('closes a runner whose preflight did not pass, keeps the others, and makes another in its place for its next run', async () => {
+      const failing = runnerWithPreflight(FAILED)
+      const passing = runnerWithPreflight(PASSED)
+      const next = runnerWithPreflight(PASSED)
+      const createRunner = vi.fn()
+        .mockResolvedValueOnce(failing)
+        .mockResolvedValueOnce(passing)
+        .mockResolvedValueOnce(next)
+      const pool = createPool({ workerCount: 2, createRunner })
+
+      await pool.switchFile('/src/a.js')
+      await pool.preflight(preflightOf)
+      const closedThen = failing.close.mock.calls.length
+      await pool.switchFile('/src/b.js')
+      await pool.run([fakeMutation(), fakeMutation()])
+      await pool.close()
+
+      expect(closedThen).toBe(1)
+      expect(failing.close).toHaveBeenCalledTimes(1)
+      expect(failing.switchFile).not.toHaveBeenCalled()
+      expect(passing.switchFile).toHaveBeenCalledWith('/src/b.js')
+      expect(createRunner).toHaveBeenLastCalledWith('/src/b.js')
+      expect(next.run).toHaveBeenCalled()
+    })
+
+    it('resolves only once the runner whose preflight did not pass has closed', async () => {
+      const failing = runnerWithPreflight(FAILED)
+      let closed = false
+      failing.close.mockImplementation(() =>
+        new Promise(resolve => setTimeout(resolve, 10)).then(() => { closed = true }))
+      const pool = createPool({ workerCount: 1, createRunner: vi.fn().mockResolvedValue(failing) })
+
+      await pool.preflight(preflightOf)
+      const closedAtEnd = closed
+      await pool.close()
+
+      expect(closedAtEnd).toBe(true)
+    })
+  })
 })

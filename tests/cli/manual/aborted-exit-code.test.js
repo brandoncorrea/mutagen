@@ -1,8 +1,9 @@
 /**
  * The exit code of a run in which a source's tests fail, or don't finish,
  * on the original source, so the run aborts that source and none of its
- * mutants runs. The pool is mocked: with --parallel, it gives each mutant
- * the verdict its source's tests would.
+ * mutants runs. The pool is mocked: with --parallel, its runner is made
+ * as without, and it gives each mutant the verdict its source's tests
+ * would.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { basename, resolve } from 'node:path'
@@ -27,7 +28,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
 import {
   testMutators, sourceCode, mockFs as _mockFs, fakeWorktree,
-  createTestRunner, runnerAfterPreflight, outcomes, hashOf
+  createTestRunner, runnerAfterPreflight, outcomes, hashOf, setupPool
 } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
@@ -71,7 +72,7 @@ function runMutagen(argv, { sources, files = {}, createRunner = runners() }) {
     ...Object.fromEntries(sources.map(source => [resolve(source), sourceCode])),
     ...files
   })
-  createPool.mockReturnValue(poolJudgingBy(sources[0]))
+  judgeBySourceTests(setupPool(createPool))
   const manual = createTestRunner({
     mutators: testMutators,
     sources,
@@ -109,18 +110,14 @@ function closed() {
 }
 
 /**
- * A pool that gives each mutant the verdict of the tests of its source:
- * the one it was last switched to, or else the one it starts with.
+ * Has the pool give each mutant the verdict of the tests of its source, the
+ * one the pool was last switched to.
  */
-function poolJudgingBy(firstSource) {
-  let tests = TESTS[basename(firstSource)]
-  return {
-    switchFile: vi.fn(async sourceFile => {
-      tests = TESTS[basename(sourceFile)]
-    }),
-    run: vi.fn(async mutations => outcomes({ [tests]: mutations })),
-    close: vi.fn().mockResolvedValue()
-  }
+function judgeBySourceTests({ poolRun, poolSwitchFile }) {
+  poolRun.mockImplementation(async mutations => {
+    const tests = TESTS[basename(poolSwitchFile.mock.lastCall[0])]
+    return outcomes({ [tests]: mutations })
+  })
 }
 
 describe.each([

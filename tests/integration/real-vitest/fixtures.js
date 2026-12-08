@@ -403,6 +403,61 @@ it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
   }
 }
 
+/** How long the tests have on the original source in a fixture that hangs. */
+const HANGING_PREFLIGHT_TIMEOUT_MS = 3000
+
+const FAILING_TEST = "it('adds', () => expect(add(2, 3)).toBe(6))"
+const HANGING_TEST = "it('adds', () => { while (add(2, 3) === 5) {} })"
+
+/**
+ * A project to run mutagen on with --all, whose middle source's test fails
+ * on the original source: tests/failing.test.js expects add(2, 3) to be 6.
+ * Its config gives src/double.js one mutant (* → /), which
+ * tests/double.test.js catches, src/failing.js one (+ → -), and
+ * src/math.js two: one that tests/math.test.js catches (+ → -) and one
+ * that no test does (> → >=). With hangs, that test loops forever instead,
+ * and the config gives the tests HANGING_PREFLIGHT_TIMEOUT_MS on the
+ * original.
+ */
+export function projectWhoseMiddleSourceFailsOnTheOriginal(
+  { hangs = false } = {}
+) {
+  return {
+    sourceFile: 'src/math.js',
+    files: {
+      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+
+const NAMES = ['* → /', '+ → -', '> → >=']
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
+  include: ['src/**/*.js'],
+  createRunner: createVitestRunner${hangs ? `,
+  preflightTimeout: ${HANGING_PREFLIGHT_TIMEOUT_MS}` : ''}
+}
+`,
+      'vitest.config.js': DEFAULT_CONFIG,
+      'src/double.js': 'export const double = n => n * 2\n',
+      'tests/double.test.js': testFile('double', `import { double } from '../src/double.js'
+
+it('doubles', () => expect(double(2)).toBe(4))
+`),
+      'src/failing.js': ORIGINAL_MATH,
+      'tests/failing.test.js': testFile('failing', `import { add } from '../src/failing.js'
+
+${hangs ? HANGING_TEST : FAILING_TEST}
+`),
+      'src/math.js': `${ORIGINAL_MATH}export const isPositive = n => n > 0
+`,
+      'tests/math.test.js': testFile('math', `import { add, isPositive } from '../src/math.js'
+
+it('adds', () => expect(add(2, 3)).toBe(5))
+it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
+`)
+    }
+  }
+}
+
 // A createRunner, in a fixture's config, whose runners have no abort():
 // mutagen closes one whose run timed out, and starts another.
 const RUNNER_WITHOUT_ABORT = `async (sourceFile, options) => {

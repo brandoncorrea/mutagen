@@ -90,14 +90,18 @@ export function _resetCleanupState() {
  * The queue is safe to share because JS is single-threaded —
  * workers only yield at await, never during queue.pop().
  *
- * Runners are made on the first run with mutations, for the source last
- * given to switchFile; switchFile moves the runners already made. A run
- * makes any runner the pool is short of, one given up on, the same way.
+ * Runners are made on the first preflight, or run with mutations, for
+ * the source last given to switchFile; switchFile moves the runners
+ * already made. A preflight or run makes any runner the pool is short of,
+ * one given up on, the same way.
  *
  * @param {Object} options
  * @param {number} options.workerCount - number of concurrent workers
  * @param {Function} options.createRunner - async (sourceFile) => runner
- * @returns {{ run: Function, switchFile: Function, close: Function }}
+ * @returns {{
+ *   run: Function, switchFile: Function, preflight: Function,
+ *   close: Function
+ * }}
  */
 export function createPool(poolOptions) {
   const pool = { runners: [] }
@@ -110,6 +114,16 @@ export function createPool(poolOptions) {
     async switchFile(sourceFile) {
       pool.sourceFile = sourceFile
       await Promise.all(pool.runners.map(runner => runner.switchFile(sourceFile)))
+    },
+    /**
+     * Resolves to preflightOf(runner) for each runner, in order: what its
+     * tests did on the original source. A runner whose tests didn't pass
+     * there is closed, and another made in its place for the next
+     * preflight or run: what failed them, such as a file a run stopped
+     * part-way left behind, may stay with it.
+     */
+    async preflight(preflightOf) {
+      return await preflightRunners(pool, poolOptions, preflightOf)
     },
     async close() {
       await closePool(pool)
@@ -126,6 +140,15 @@ async function runPool(pool, mutations, poolOptions, runOptions = {}) {
   }
 
   return outcomes
+}
+
+async function preflightRunners(pool, poolOptions, preflightOf) {
+  await ensureRunners(pool, poolOptions)
+  return await Promise.all(pool.runners.map(async runner => {
+    const preflight = await preflightOf(runner)
+    if (!preflight.passed) await dropRunner(pool, runner)
+    return preflight
+  }))
 }
 
 async function closePool(pool) {
@@ -176,6 +199,11 @@ async function runOne(runner, mutation, { outcomes, options }) {
 async function giveUpOn(runner, error, { pool, queue, outcomes, options }) {
   for (const mutation of queue.splice(0).reverse())
     record(outcomes, mutation, { status: STATUS.ERROR, error }, options)
+  await dropRunner(pool, runner)
+}
+
+/** Closes the runner, which the pool runs nothing more on. */
+async function dropRunner(pool, runner) {
   pool.runners = pool.runners.filter(other => other !== runner)
   await closeRunner(runner)
 }

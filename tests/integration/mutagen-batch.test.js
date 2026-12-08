@@ -5,7 +5,9 @@
  * first source has no mutant, when a later source's tests import an
  * earlier one, and when createRunner gives each source test files of its
  * own, with --parallel or without; and, without --parallel, in a copy of
- * the project that an earlier source's stopped run never reached.
+ * the project that an earlier source's stopped run never reached. With
+ * --parallel, a source whose tests fail on the original in the copy such a
+ * run reached is not judged at all.
  */
 
 import { readFileSync } from 'node:fs'
@@ -13,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createFixtureProject, ON_WINDOWS } from './real-vitest/fixture-project.js'
-import { projectWhoseFirstSourceHasNoMutant, projectWhoseLoopingMutantLeavesALockBehind, projectWhoseSourcesHaveTheirOwnTestFiles, projectWhoseTestImportsAnEarlierSource } from './real-vitest/fixtures.js'
+import { projectWhoseFirstSourceHasNoMutant, projectWhoseLoopingMutantLeavesALockBehind, projectWhoseMiddleSourceFailsOnTheOriginal, projectWhoseSourcesHaveTheirOwnTestFiles, projectWhoseTestImportsAnEarlierSource } from './real-vitest/fixtures.js'
 import { runMutagen } from './real-vitest/mutagen-process.js'
 import { REAL_VITEST_TIMEOUT } from './real-vitest/runner-process.js'
 
@@ -156,19 +158,25 @@ describe.skipIf(ON_WINDOWS).each([
   })
 })
 
-describe.skipIf(ON_WINDOWS)('mutagen --all, on sources whose runners share a Vitest config and root', () => {
+// A pool's workers run the tests on the original themselves, so no Vitest
+// is started only to run them
+describe.skipIf(ON_WINDOWS).each([
+  { mode: '--all', args: ALL_ARGS, starts: 1 },
+  { mode: '--all --parallel 1', args: ALL_PARALLEL_ARGS, starts: 1 },
+  { mode: '--all --parallel 2', args: ALL_TWO_WORKERS_ARGS, starts: 2 }
+])('mutagen $mode, on sources whose runners share a Vitest config and root', ({ args, starts }) => {
   let project
 
   beforeEach(async () => {
     project = await createFixtureProject(
       projectWhoseTestImportsAnEarlierSource())
-    await runMutagen(project, ALL_ARGS)
+    await runMutagen(project, args)
   })
 
   afterEach(() => project?.remove())
 
-  it('starts one Vitest for every source', () => {
-    expect(project.vitestStarts()).toBe(1)
+  it(`starts ${starts} Vitest in all: one for each worker, for every source it runs`, () => {
+    expect(project.vitestStarts()).toBe(starts)
   })
 
   it('gives each source as its baseline how long its tests took on the original, in ms', () => {
@@ -200,6 +208,136 @@ describe.skipIf(ON_WINDOWS)('mutagen --all, after a timed-out run that the runne
       ])
   })
 })
+
+// The same run on a pool of one worker, which goes on to square.js in the
+// copy that count.js's stopped run left count.lock in
+describe.skipIf(ON_WINDOWS)('mutagen --all --parallel 1, after a timed-out run that the runner\'s abort() stopped, leaving a lock file', () => {
+  let project
+  let run
+
+  beforeAll(async () => {
+    project = await createFixtureProject(
+      projectWhoseLoopingMutantLeavesALockBehind({ runnerAborts: true }))
+    run = await runMutagen(project, ALL_PARALLEL_ARGS)
+  })
+
+  afterAll(() => project?.remove())
+
+  it('judges none of the next source\'s mutants, as its tests fail on the original in the worker\'s copy', () => {
+    expect(sourcesIn(project)).toEqual(['src/count.js'])
+  })
+
+  it('aborts the next source as one whose tests fail on the original, naming the test that failed', () => {
+    expect(run.stderr).toContain(
+      'ABORT: Tests already FAILING on original source')
+    expect(run.stderr).toContain(
+      'tests/square.test.js › squares, with count.lock not held')
+  })
+
+  it('exits 1', () => {
+    expect(run.exitCode).toBe(1)
+  })
+})
+
+// The pool's workers run the tests on the original in their copies, where
+// a runner made for them ran them without --parallel
+describe.skipIf(ON_WINDOWS)('mutagen --all, when a source\'s tests fail on the original', () => {
+  const MODES = {
+    'one source at a time': ALL_ARGS,
+    'a pool of one worker': ALL_PARALLEL_ARGS,
+    'a pool of two workers': ALL_TWO_WORKERS_ARGS
+  }
+  const runs = {}
+
+  beforeAll(async () => {
+    for (const [mode, args] of Object.entries(MODES)) {
+      const project = await createFixtureProject(
+        projectWhoseMiddleSourceFailsOnTheOriginal())
+      try {
+        const run = await runMutagen(project, args)
+        runs[mode] = { ...run, sources: sourcesIn(project) }
+      } finally {
+        project.remove()
+      }
+    }
+  }, Object.keys(MODES).length * REAL_VITEST_TIMEOUT)
+
+  /** What the run said of the source it aborted. */
+  const abortIn = ({ stderr }) =>
+    stderr.slice(stderr.indexOf('\nABORT'), stderr.indexOf('Score:'))
+
+  it.each(Object.keys(MODES))('judges none of its mutants, and the others\' all, in %s', mode => {
+    expect(runs[mode].sources).toEqual(['src/double.js', 'src/math.js'])
+  })
+
+  it('says why, naming the test that failed and its error', () => {
+    expect(abortIn(runs['one source at a time'])).toBe(
+      '\nABORT: Tests already FAILING on original source. Fix the suite first.\n'
+      + '\nFailing tests:\n'
+      + '  tests/failing.test.js › adds\n'
+      + '    AssertionError: expected 5 to be 6 // Object.is equality\n')
+  })
+
+  it('says why in the same words on a pool of one worker or two', () => {
+    const alone = abortIn(runs['one source at a time'])
+    expect(abortIn(runs['a pool of one worker'])).toBe(alone)
+    expect(abortIn(runs['a pool of two workers'])).toBe(alone)
+  })
+
+  it.each(Object.keys(MODES))('exits 1 in %s', mode => {
+    expect(runs[mode].exitCode).toBe(1)
+  })
+})
+
+// The pool stops a worker's preflight that outlasts its limit, and gives up
+// on the worker, as it does on one whose tests fail
+describe.skipIf(ON_WINDOWS)('mutagen --all, when a source\'s tests do not finish on the original', () => {
+  const MODES = {
+    'one source at a time': ALL_ARGS,
+    'a pool of one worker': ALL_PARALLEL_ARGS,
+    'a pool of two workers': ALL_TWO_WORKERS_ARGS
+  }
+  const runs = {}
+
+  beforeAll(async () => {
+    for (const [mode, args] of Object.entries(MODES)) {
+      const project = await createFixtureProject(
+        projectWhoseMiddleSourceFailsOnTheOriginal({ hangs: true }))
+      try {
+        const run = await runMutagen(project, args)
+        runs[mode] = { ...run, verdicts: verdictsIn(project) }
+      } finally {
+        project.remove()
+      }
+    }
+  }, Object.keys(MODES).length * REAL_VITEST_TIMEOUT)
+
+  it.each(Object.keys(MODES))('judges none of its mutants, and the next source\'s as its tests say, in %s', mode => {
+    expect(runs[mode].verdicts).toEqual({
+      'src/double.js': [expect.objectContaining({ name: '* → /', status: 'killed' })],
+      'src/math.js': [
+        expect.objectContaining({ name: '+ → -', status: 'killed' }),
+        expect.objectContaining({ name: '> → >=', status: 'survived' })
+      ]
+    })
+  })
+
+  it.each(Object.keys(MODES))('says the tests did not finish within the time they have, in %s', mode => {
+    expect(runs[mode].stderr).toContain(
+      'ABORT: Tests did not FINISH on original source within 3 seconds.')
+  })
+
+  it.each(Object.keys(MODES))('exits 1, leaving no process of its own running, in %s', mode => {
+    expect(runs[mode].exitCode).toBe(1)
+    expect(runs[mode].leftRunning).toBe(false)
+  })
+})
+
+/** The sources the run's report has an entry for. */
+function sourcesIn(project) {
+  const report = JSON.parse(readFileSync(project.resolve(REPORT), 'utf-8'))
+  return Object.keys(report.files)
+}
 
 /**
  * Every mutant in the run's report, by source: its name, its verdict, and

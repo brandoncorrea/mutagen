@@ -19,7 +19,7 @@ import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { createPool } from '../../../src/core/pool.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
-import { testMutators, sourceCode, genericArrowSource, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, outcomes } from '../helpers.js'
+import { testMutators, sourceCode, genericArrowSource, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, outcomes, setupPool } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -286,17 +286,15 @@ describe('createManualRunner --retest', () => {
       [resolve('src/a.js')]: sourceCode
     })
 
-    const preflightRunner = fakeRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue(outcomes({
+    setupPool(createPool, outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
     }))
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const manual = createTestRunner({
       mutators: testMutators, sources: ['src/a.js'],
-      createRunner: vi.fn().mockResolvedValue(preflightRunner)
+      createRunner: vi.fn().mockResolvedValue(fakeRunner([{ passed: true }]))
     })
     const exitCode = await manual.run(['--retest', 'reports/latest.json', '--parallel', '3'])
 
@@ -311,17 +309,15 @@ describe('createManualRunner --retest', () => {
       [resolve('src/a.js')]: sourceCode
     })
 
-    const preflightRunner = fakeRunner([{ passed: true }])
-    const poolRun = vi.fn().mockResolvedValue(outcomes({
+    setupPool(createPool, outcomes({
       killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
       survived: [],
       timedOut: []
     }))
-    createPool.mockReturnValue({ run: poolRun, close: vi.fn().mockResolvedValue() })
 
     const manual = createTestRunner({
       mutators: testMutators, sources: ['src/a.js'],
-      createRunner: vi.fn().mockResolvedValue(preflightRunner)
+      createRunner: vi.fn().mockResolvedValue(fakeRunner([{ passed: true }]))
     })
     const exitCode = await manual.run(['--retest', 'reports/latest.json', '--parallel'])
 

@@ -185,6 +185,24 @@ Other changes:
 - `close()` has 5 seconds in single-file mode too, as it had with
   `--parallel`, so a runner that never finishes closing no longer keeps
   mutagen from ending
+- With `--all --parallel`, a worker whose copy held what a run stopped
+  part-way left behind, such as a lock file, judged the next sources'
+  mutants there, though their tests failed on the original source in that
+  copy, which could kill them falsely: mutagen ran the tests on the
+  original only on a runner it created for that, in the project itself,
+  and never read the workers' own preflights. With `--parallel`, the tests
+  now run on the original on every worker, before any mutant of the
+  source: mutagen reads each worker's runner's `preflight` (the warm
+  Vitest runner runs one as it moves on to the source), or runs them on a
+  runner with none, once on each worker. If they fail, or don't finish
+  within the preflight time limit, on any worker, the source is aborted,
+  saying so as for a suite that fails or doesn't finish on the original,
+  and each worker they failed on is closed with its copy: a new worker
+  takes its place for the next source. Mutagen no longer creates a runner
+  for each source only to run the tests on the original, so with the warm
+  Vitest runner a `--parallel N` run over sources on one `config` and
+  `root` starts N Vitests, one a worker, where it started one more for
+  every source. The first worker's time is the report entry's `baseline`
 - With `--all --parallel`, when the first source ran no mutant (its tests
   failed on the original, or it had none), the next source to run mutants
   had them written over the first source in the temp copy and judged by
