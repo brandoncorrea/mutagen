@@ -7,11 +7,14 @@ import { resolve } from 'node:path'
 import { MAX_PREFLIGHT_TIMEOUT_MS } from '../core/preflight-limit.js'
 
 const usageMessage = `\
-Usage: mutagen <source-file> [options]
+Usage: mutagen <source-file>... [options]
        mutagen --all [options]
        mutagen --incremental [options]
        mutagen --retest <report.json> [options]
        mutagen --diff <before.json> <after.json> [--json]
+
+A run of several source files mutates each, in the order given, as --all does
+its sources.
 
 Modes:
   --all              Run mutations on all configured source files
@@ -20,7 +23,7 @@ Modes:
   --diff <a> <b>     Compare two JSON reports and show regressions
 
 Options:
-  --line N           Only mutate the specified line number (single-file mode)
+  --line N           Only mutate the specified line number (one source file)
   --json [path]      Output JSON report (file path, or - for stdout)
   --dry-run          List mutations without running tests
   --timeout N        Per-mutation timeout in ms
@@ -55,20 +58,81 @@ const retestMessage =
 export function parseArgs(argv) {
   if (argv.includes('--help') || argv.includes('-h'))
     return { help: usageMessage }
-  return argv.includes('--incremental') ? incrementalOptions(argv)
-    : argv.includes('--all') ? allOptions(argv)
-    : argv.includes('--diff') ? diffOptions(argv)
-    : argv.includes('--retest') ? retestOptions(argv)
-    : sourceFileOptions(argv)
+  const { positionals, unknown, repeated } = scanArgs(argv)
+  if (unknown.length)
+    return { error: `Unknown option: ${unknown.join(', ')}\n\n${usageMessage}` }
+  if (repeated)
+    return { error: `${repeated} is given more than once` }
+  return argv.includes('--incremental') ? incrementalOptions(argv, positionals)
+    : argv.includes('--all') ? allOptions(argv, positionals)
+    : argv.includes('--diff') ? diffOptions(argv, positionals)
+    : argv.includes('--retest') ? retestOptions(argv, positionals)
+    : sourceFileOptions(argv, positionals)
 }
 
-function incrementalOptions(argv) {
+const BOOLEAN_FLAGS = new Set([
+  '--all', '--incremental', '--dry-run', '--quiet', '--progress',
+  '--survivors-only', '--changed', '--help', '-h'
+])
+// Flags that take the argument after them, whatever it is
+const VALUE_FLAGS = new Set([
+  '--line', '--timeout', '--preflight-timeout', '--min-score'
+])
+// Flags that take the argument after them unless it is another flag
+const OPTIONAL_VALUE_FLAGS = new Set(['--parallel', '--json', '--retest'])
+const DIFF_FILE_COUNT = 2
+
+/**
+ * Sorts the arguments into the flags mutagen knows with their values, and
+ * the rest: the unknown flags, the first flag given twice, and the
+ * positional arguments, which are the source files when no mode takes them.
+ */
+function scanArgs(argv) {
+  const positionals = []
+  const unknown = []
+  const seen = new Set()
+  let repeated
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (seen.has(arg)) repeated ??= arg
+    if (arg.startsWith('-')) seen.add(arg)
+    if (arg === '--diff')
+      i += DIFF_FILE_COUNT
+    else if (VALUE_FLAGS.has(arg))
+      i++
+    else if (OPTIONAL_VALUE_FLAGS.has(arg))
+      i += isFlagLike(argv[i + 1]) ? 0 : 1
+    else if (BOOLEAN_FLAGS.has(arg))
+      continue
+    else if (arg.startsWith('-'))
+      unknown.push(arg)
+    else
+      positionals.push(arg)
+  }
+  return { positionals, unknown, repeated }
+}
+
+function isFlagLike(arg) {
+  return !arg || arg.startsWith('--')
+}
+
+/** The error for files a mode has no use for, or undefined. */
+function unusedFilesError(mode, positionals) {
+  if (positionals.length)
+    return { error: `${mode} does not take these files: ${positionals.join(', ')}` }
+}
+
+function incrementalOptions(argv, positionals) {
+  const stray = unusedFilesError('--incremental', positionals)
+  if (stray) return stray
   const common = commonOptions(argv)
   if (common.error) return common
   return { incrementalMode: true, ...common }
 }
 
-function allOptions(argv) {
+function allOptions(argv, positionals) {
+  const stray = unusedFilesError('--all', positionals)
+  if (stray) return stray
   const common = commonOptions(argv)
   if (common.error) return common
   return {
@@ -100,7 +164,9 @@ function commonOptions(argv) {
   }
 }
 
-function diffOptions(argv) {
+function diffOptions(argv, positionals) {
+  const stray = unusedFilesError('--diff', positionals)
+  if (stray) return stray
   const diffIdx = argv.indexOf('--diff')
   if (argv.length < diffIdx + 3)
     return { error: diffMessage }
@@ -112,10 +178,12 @@ function diffOptions(argv) {
   }
 }
 
-function retestOptions(argv) {
+function retestOptions(argv, positionals) {
+  const stray = unusedFilesError('--retest', positionals)
+  if (stray) return stray
   const idx = argv.indexOf('--retest')
   const next = argv[idx + 1]
-  if (!next || next.startsWith('--'))
+  if (isFlagLike(next))
     return { error: retestMessage }
   const timeout = parseNumericFlag(argv, '--timeout', { positive: true })
   if (timeout?.error) return timeout
@@ -135,66 +203,29 @@ function retestOptions(argv) {
   }
 }
 
-function sourceFileOptions(argv) {
-  const opts = argsToOptions(argv)
-  if (opts.error) return opts
-  const {
-    targetLine, timeout, preflightTimeout, parallel, minScore, filtered
-  } = opts
-
-  if (!filtered.length)
+function sourceFileOptions(argv, files) {
+  if (!files.length)
     return { error: usageMessage }
-
+  const sourceFiles = files.map(file => resolve(file))
+  const duplicate = firstDuplicate(sourceFiles)
+  if (duplicate)
+    return { error: `${duplicate} is given more than once` }
+  const targetLine = parseNumericFlag(argv, '--line')
+  if (targetLine?.error) return targetLine
+  const common = commonOptions(argv)
+  if (common.error) return common
+  if (sourceFiles.length > 1 && targetLine !== undefined)
+    return { error: '--line needs one file, not several' }
   return {
-    sourceFile: resolve(filtered[0]),
+    ...common,
+    sourceFiles,
     targetLine,
-    jsonOutput: parseJsonOutput(argv),
-    dryRunMode: hasFlag(argv, '--dry-run'),
-    quiet: hasFlag(argv, '--quiet'),
-    progress: hasFlag(argv, '--progress'),
-    survivorsOnly: hasFlag(argv, '--survivors-only'),
-    timeout,
-    preflightTimeout,
-    parallel,
-    minScore
+    dryRunMode: hasFlag(argv, '--dry-run')
   }
 }
 
-function argsToOptions(args) {
-  const filtered = []
-  let targetLine, timeout, preflightTimeout, parallel, minScore
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]
-    if (arg === '--line') {
-      targetLine = Number(args[++i])
-      if (isInvalidNumber(targetLine))
-        return { error: '--line requires a numeric value' }
-    } else if (arg === '--timeout') {
-      timeout = parseNumericFlag(args, '--timeout', { positive: true })
-      if (timeout?.error) return timeout
-      i++
-    } else if (arg === '--preflight-timeout') {
-      preflightTimeout = parsePreflightTimeout(args)
-      if (preflightTimeout?.error) return preflightTimeout
-      i++
-    } else if (arg === '--min-score') {
-      minScore = parseNumericFlag(args, '--min-score')
-      if (minScore?.error) return minScore
-      i++
-    } else if (arg === '--parallel') {
-      parallel = parseParallelValue(args, i)
-      if (parallel?.error) return parallel
-      if (typeof parallel === 'number') i++
-    } else if (arg === '--json') {
-      const next = args[i + 1]
-      if (next && !next.startsWith('--')) i++
-    } else if (isPositionalArg(arg)) {
-      filtered.push(arg)
-    }
-  }
-  return {
-    targetLine, timeout, preflightTimeout, parallel, minScore, filtered
-  }
+function firstDuplicate(paths) {
+  return paths.find((path, i) => paths.indexOf(path) !== i)
 }
 
 function parseParallel(args) {
@@ -207,7 +238,7 @@ const MAX_PARALLEL = 32
 
 function parseParallelValue(args, idx) {
   const next = args[idx + 1]
-  if (!next || next.startsWith('--'))
+  if (isFlagLike(next))
     return true
   const value = Number(next)
   if (isInvalidNumber(value))
@@ -240,7 +271,7 @@ function parseJsonOutput(argv) {
   const idx = argv.indexOf('--json')
   if (idx < 0) return false
   const next = argv[idx + 1]
-  if (!next || next.startsWith('--'))
+  if (isFlagLike(next))
     return true
   return next
 }
@@ -251,8 +282,4 @@ function hasFlag(argv, flag) {
 
 function isInvalidNumber(value) {
   return Number.isNaN(value) || value < 0
-}
-
-function isPositionalArg(arg) {
-  return !arg.startsWith('-')
 }

@@ -117,6 +117,25 @@ Breaking changes:
   that aborted has: it took such a file as cached, so it went untested, and
   the run could exit 0, until the file changed. A file the last run ended
   before it reached is run again the same way
+- `mutagen a.js b.js` mutates every file it is given. It mutated the first
+  and ignored the rest without a word. Several files run as `--all` runs
+  its sources, one after another on one copy of the project, with its
+  summary, its report, `--parallel`, `--min-score` and exit code, and
+  `--dry-run` (which ends with a grand total). They run in the order
+  given, not the configured sources. `--line` takes one file only: with
+  several, it is refused. No source file and no unknown option is ignored
+  any more: an unknown flag, a flag given twice, a file given twice, and a
+  file given to `--all`, `--incremental`, `--retest` or `--diff`, which
+  have no use for it, are errors that name them, and so is a path that is
+  not a file, among several, before any of them runs. So is a `--json`
+  path that is a folder, or a file with something in it that is not JSON
+  (an empty file, a device and a pipe are let through), such as a source
+  file that `--json a.js b.js` took for its path: the report would have
+  been written over it. Anything that ran with such an argument now exits 1 with a
+  message. `createManualRunner(...).main()`
+  passed the whole of `process.argv`, node and script included, to the
+  argument parser, which took the first of them for the source file; it now
+  passes what follows them
 
 Other changes:
 - The `?. → .` mutator now fires. It looked for `MemberExpression` and

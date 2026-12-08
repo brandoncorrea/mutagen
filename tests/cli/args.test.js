@@ -89,10 +89,10 @@ describe('parseArgs', () => {
       expect(result.error).toContain('Usage:')
     })
 
-    it('does not treat unknown flags as source files alongside valid args', () => {
+    it('refuses an unknown flag alongside valid args, and does not take it for a source file', () => {
       const result = parseArgs(['source.js', '--unknown'])
-      expect(result.sourceFile).toContain('source.js')
-      // --unknown is silently ignored, not treated as a second source file
+      expect(result.error).toContain('--unknown')
+      expect(result).not.toHaveProperty('sourceFiles')
     })
   })
 
@@ -307,7 +307,7 @@ describe('parseArgs', () => {
 
     it('does not consume next positional arg when --parallel has numeric value', () => {
       const result = parseArgs(['--parallel', '4', 'source.js'])
-      expect(result.sourceFile).toContain('source.js')
+      expect(result.sourceFiles[0]).toContain('source.js')
       expect(result).not.toHaveProperty('error')
     })
   })
@@ -350,14 +350,14 @@ describe('parseArgs', () => {
 
     it('does not consume --json path as source file', () => {
       const result = parseArgs(['source.js', '--json', 'output.json'])
-      expect(result.sourceFile).toContain('source.js')
-      expect(result.sourceFile).not.toContain('output.json')
+      expect(result.sourceFiles[0]).toContain('source.js')
+      expect(result.sourceFiles[0]).not.toContain('output.json')
     })
 
     it('does not consume --json path as source file when --json precedes source', () => {
       const result = parseArgs(['--json', 'report.json', 'source.js'])
-      expect(result.sourceFile).toContain('source.js')
-      expect(result.sourceFile).not.toContain('report.json')
+      expect(result.sourceFiles[0]).toContain('source.js')
+      expect(result.sourceFiles[0]).not.toContain('report.json')
       expect(result.jsonOutput).toBe('report.json')
     })
 
@@ -418,7 +418,7 @@ describe('parseArgs', () => {
 
     it('does not treat --survivors-only as a positional arg', () => {
       const result = parseArgs(['source.js', '--survivors-only'])
-      expect(result.sourceFile).toContain('source.js')
+      expect(result.sourceFiles[0]).toContain('source.js')
       expect(result).not.toHaveProperty('error')
     })
 

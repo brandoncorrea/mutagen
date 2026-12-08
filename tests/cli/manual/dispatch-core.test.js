@@ -15,7 +15,7 @@ vi.mock('node:fs', async (importOriginal) => {
 vi.mock('../../../src/core/temp-copy.js')
 
 import { createTempCopy } from '../../../src/core/temp-copy.js'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { createManualRunner as _createManualRunner } from '../../../src/cli/manual.js'
 import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, runnerAfterPreflight } from '../helpers.js'
 
@@ -301,9 +301,9 @@ describe('createManualRunner', () => {
         { passed: false, killedBy: ['t.test.js'] }
       ])
 
+      const createRunner = vi.fn().mockResolvedValue(runner)
       const manual = createTestRunner({
-        mutators: testMutators, sources: ['src/a.js'],
-        createRunner: vi.fn().mockResolvedValue(runner)
+        mutators: testMutators, sources: ['src/b.js'], createRunner
       })
 
       const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {})
@@ -313,6 +313,10 @@ describe('createManualRunner', () => {
       await manual.main()
 
       expect(exitSpy).toHaveBeenCalledWith(0)
+      // The file after the node binary and the script, not those two
+      expect(createRunner).toHaveBeenCalledTimes(1)
+      expect(writeFileSync).toHaveBeenCalledWith(
+        '/tmp/mutagen-test/src/a.js', 'if (a !== b) {}')
 
       process.argv = originalArgv
       exitSpy.mockRestore()

@@ -72,7 +72,7 @@ export function createManualRunner(config) {
     },
     run: argv => run(runContext, argv),
     async main() {
-      process.exit(await run(runContext, process.argv))
+      process.exit(await run(runContext, process.argv.slice(2)))
     }
   }
 }

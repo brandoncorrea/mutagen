@@ -12,6 +12,11 @@ npm install @bwawan/mutagen
 
 Breaking changes:
 
+- `mutagen a.js b.js` mutates both files (0.1 mutated only the first). The command
+  line is stricter: an unknown flag, a flag given twice, a file given twice, a file given
+  to `--all`, `--incremental`, `--retest` or `--diff`, a `--json` path that is a folder
+  or a file with something in it that is not JSON, and, among several files, a path that
+  is not a file, now exit 1 with a message. 0.1 ignored them.
 - Mutagen needs Node.js 26 or later. 0.1 ran on Node.js 20.11 and later.
 - The Vitest runner supports Vitest 5 only. `vitest` is an optional peer
   dependency (`^5.0.0`): projects that use the Vitest runner need Vitest 5,
@@ -113,6 +118,7 @@ export default {
 ```bash
 npx mutagen --all                   # All configured sources
 npx mutagen src/foo.js              # Single file
+npx mutagen src/foo.js src/bar.js   # Every file given, one after another
 npx mutagen --incremental           # Skip unchanged files
 npx mutagen --all --parallel 4      # 4 parallel workers
 npx mutagen --diff a.json b.json    # Compare two reports
@@ -284,7 +290,8 @@ skipNodes: [{ type: 'CallExpression', callee: { object: { name: 'console' } } }]
 
 ```
 <source>                        Mutate a single file
-<source> --line 42              Target a single line
+<source> <source>...            Mutate every file given, in order (as --all does its sources)
+<source> --line 42              Target a single line (one file only)
 <source> --dry-run              List mutations without running
 <source> --json [path]          Structured JSON report (file path, or - for stdout)
 <source> --timeout 10000        10s timeout per mutation
@@ -306,7 +313,30 @@ skipNodes: [{ type: 'CallExpression', callee: { object: { name: 'console' } } }]
 --help, -h                      Show usage information
 ```
 
-`--json`, `--timeout`, `--preflight-timeout`, `--parallel`, `--quiet`, `--progress`, and `--survivors-only` work across single-file, `--all`, and `--incremental` modes. `--changed` works with `--all` and `--incremental` only. `--retest` also takes `--timeout`, `--preflight-timeout`, `--parallel`, `--json`, `--quiet` and `--progress`.
+`--json`, `--timeout`, `--preflight-timeout`, `--parallel`, `--quiet`, `--progress`, and `--survivors-only` work across several-file, `--all`, and `--incremental` modes (`--json` does not yet write a report for a single file), and the rest also in single-file mode. `--changed` works with `--all` and `--incremental` only. `--retest` also takes `--timeout`, `--preflight-timeout`, `--parallel`, `--json`, `--quiet` and `--progress`.
+
+### Several files
+
+`npx mutagen a.js b.js` mutates both, in the order given, and not the configured
+sources. It runs them as `--all` runs its sources: one after another in one copy of the
+project (or on the workers of one pool, with `--parallel`), with the same batch summary,
+one report (`--json`), one score for `--min-score`, and one exit code: 1 when a mutant
+survived, was inconclusive or errored, when a file could not be parsed or its tests did
+not pass on the original source, or, with `--min-score`, when the score is below it.
+`--dry-run` lists each file's mutations and ends with a grand total. Put the files
+before `--json`, which takes the argument after it as its path. `--line` takes one file
+only: with several it is an error. `--changed` has no effect on files named on the
+command line.
+
+No source file and no unknown flag is ignored. These are errors, with a message naming
+them and exit code 1, before any file runs: an unknown flag, a flag given twice, a file
+given twice, a file given to `--all`, `--incremental`, `--retest` or `--diff`, and, among
+several files, one that does not exist or is not a file. So is a `--json` path that is a
+folder, or a file with something in it that is not JSON: `--json a.js b.js` takes `a.js`
+for the report's path, and mutagen refuses it, rather than write the report over `a.js`.
+An empty file, a device such as `/dev/null` and a pipe are let through: a script makes
+the first before the run. Flags a mode has no use for, `--dry-run` with `--incremental`
+or `--retest`, say, are still not refused.
 
 ## Programmatic API
 

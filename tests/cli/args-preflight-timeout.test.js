@@ -71,7 +71,7 @@ describe('--preflight-timeout flag', () => {
 
   it('is not taken for the source file in single-file mode', () => {
     const result = parseArgs(['--preflight-timeout', '60000', 'source.js'])
-    expect(result.sourceFile).toContain('source.js')
+    expect(result.sourceFiles[0]).toContain('source.js')
     expect(result.preflightTimeout).toBe(60000)
   })
 

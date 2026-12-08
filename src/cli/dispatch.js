@@ -13,6 +13,7 @@ import { parseArgs } from './args.js'
 import { runSingle, runParallel, runBatch, dryRun } from './runner/index.js'
 import { runIncremental } from './incremental.js'
 import { runRetest } from './retest.js'
+import { sourceFilesError, jsonReportError } from './source-files.js'
 import { formatQuietSummary } from './report.js'
 import { formatProgressSummary, createProgressReporter } from './progress.js'
 import { parallelWorkerCount, isString, totalsExitCode } from './shared.js'
@@ -36,6 +37,14 @@ export async function run(runContext, argv) {
   )
   if (configError) {
     runContext.out.log(configError)
+    return 1
+  }
+
+  const filesError = (hasSeveralFiles(parsed)
+    && sourceFilesError(parsed.sourceFiles))
+    || jsonPathError(parsed.jsonOutput)
+  if (filesError) {
+    runContext.out.log(filesError)
     return 1
   }
 
@@ -104,9 +113,20 @@ function withPreflightTimeout(createRunner, preflightTimeout) {
     createRunner(sourceFile, { ...options, preflightTimeout })
 }
 
+/** The error for a --json path that is not a report, or undefined. */
+function jsonPathError(jsonOutput) {
+  if (isString(jsonOutput) && jsonOutput !== '-')
+    return jsonReportError(resolve(jsonOutput))
+}
+
+function hasSeveralFiles(parsed) {
+  return parsed.sourceFiles?.length > 1
+}
+
 function runDryRunMode(runContext, parsed) {
-  if (parsed.allMode) {
-    const { total, fileCount } = runAllDryRun(runContext)
+  if (parsed.allMode || hasSeveralFiles(parsed)) {
+    const files = parsed.allMode ? runContext.sources : parsed.sourceFiles
+    const { total, fileCount } = runFilesDryRun(runContext, files)
     if (parsed.quiet)
       runContext.out.error(
         `${total} mutations across ${fileCount}` +
@@ -115,7 +135,7 @@ function runDryRunMode(runContext, parsed) {
     return 0
   }
   const count = dryRun(
-    parsed.sourceFile, runContext.mutationConfig,
+    parsed.sourceFiles[0], runContext.mutationConfig,
     parsed.targetLine, runContext.out
   )
   if (parsed.quiet)
@@ -130,6 +150,10 @@ function getRunResults(parsed, runContext, timeout) {
     return runIncrementalMode(runContext, parsed.jsonOutput, timeout)
   if (parsed.allMode)
     return runBatchMode(runContext, parsed.jsonOutput, timeout)
+  if (hasSeveralFiles(parsed))
+    return runBatchMode(
+      runContext, parsed.jsonOutput, timeout, parsed.sourceFiles
+    )
   return runSingleMode(runContext, parsed, timeout)
 }
 
@@ -141,14 +165,14 @@ function runDiffMode(runContext, parsed) {
   return !result || result.regressions ? 1 : 0
 }
 
-function runAllDryRun({ sources, mutationConfig, out }) {
+function runFilesDryRun({ mutationConfig, out }, files) {
   let total = 0
-  for (const source of sources)
-    total += dryRun(resolve(source), mutationConfig, null, out)
+  for (const file of files)
+    total += dryRun(resolve(file), mutationConfig, null, out)
   out.log(
-    `\n  Grand total: ${total} mutations across ${sources.length} files`
+    `\n  Grand total: ${total} mutations across ${files.length} files`
   )
-  return { total, fileCount: sources.length }
+  return { total, fileCount: files.length }
 }
 
 async function runIncrementalMode(runContext, jsonOutput, timeout) {
@@ -179,8 +203,8 @@ async function runIncrementalMode(runContext, jsonOutput, timeout) {
   }
 }
 
-async function runBatchMode(runContext, jsonOutput, timeout) {
-  const result = await runBatch(runContext, jsonOutput, timeout)
+async function runBatchMode(runContext, jsonOutput, timeout, files) {
+  const result = await runBatch(runContext, jsonOutput, timeout, files)
   return {
     exitCode: totalsExitCode(result),
     stats: {
@@ -200,11 +224,11 @@ async function runSingleMode(runContext, parsed, timeout) {
   const progress = runContext.progress
     ? createSingleFileProgress(
         runContext.out,
-        relative(process.cwd(), parsed.sourceFile)
+        relative(process.cwd(), parsed.sourceFiles[0])
       )
     : null
   const runOptions = {
-    sourceFile: parsed.sourceFile,
+    sourceFile: parsed.sourceFiles[0],
     mutationConfig: runContext.mutationConfig,
     createRunner: runContext.createRunner,
     targetLine: parsed.targetLine,
