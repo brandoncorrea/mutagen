@@ -1,0 +1,3 @@
+# Text files have LF line endings, in git and in every checkout, whatever a
+# machine's git is set to. Git tells by itself which files are binary.
+* text=auto eol=lf
