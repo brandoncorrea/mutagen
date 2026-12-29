@@ -2,24 +2,34 @@
  * A worker: a temp copy of the project, and a runner in it for one source
  * at a time. It writes each mutant to that source in its copy, and reads
  * the test files a run names back from the copy. After a run that timed
- * out, it goes on in a new copy, on a new runner. Original source files
- * are never modified.
+ * out, it goes on in a new copy, on a new runner. When createRunner throws,
+ * the worker has a failed preflight, as when the tests fail on the original
+ * source, and is only to be closed. Original source files are never
+ * modified. copyAnyway names the project's .env files that
+ * are copied: the others are left out.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
 
+import { runnerThatDidNotStart } from '../../core/broken-runner.js'
 import { closeRunner } from '../../core/close-runner.js'
 import { inOriginalPaths } from '../../core/outcomes.js'
 import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
 import { createTempCopy } from '../../core/temp-copy.js'
 import { giveUpOnRestartedRunner } from './failed-restart.js'
 
-export async function createWorker({ sourceFile, createRunner }) {
+export async function createWorker({ sourceFile, createRunner, copyAnyway }) {
   const state = { sourceFile, hasGivenUp: false }
-  const startRunner = moreOptions =>
-    createRunner(state.tempSource, { root: state.copy.root, ...moreOptions })
+  const startRunner = async moreOptions => {
+    try {
+      return checkedRunner(await createRunner(
+        state.tempSource, { root: state.copy.root, ...moreOptions }))
+    } catch (error) {
+      return runnerThatDidNotStart(error)
+    }
+  }
   const startInNewCopy = () => {
-    state.copy = createTempCopy(process.cwd())
+    state.copy = createTempCopy(process.cwd(), { copyAnyway })
     state.tempSource = state.copy.resolve(state.sourceFile)
     return startRunner()
   }
@@ -37,6 +47,8 @@ export async function createWorker({ sourceFile, createRunner }) {
       const { preflight } = state.runner
       return preflight && inOriginalPaths(preflight, state.copy)
     },
+    /** The project's .env files that its copy is without. */
+    get leftOutEnvFiles() { return state.copy.leftOutEnvFiles },
     applyMutation(source) { writeFileSync(state.tempSource, source) },
     async run() {
       return inOriginalPaths(await state.runner.run(), state.copy)
@@ -65,6 +77,15 @@ export async function createWorker({ sourceFile, createRunner }) {
       state.copy.cleanup()
     }
   }
+}
+
+/** The runner, unless createRunner gave back none, as without a return. */
+function checkedRunner(runner) {
+  const isRunner = typeof runner?.run === 'function' &&
+    typeof runner.close === 'function'
+  if (isRunner) return runner
+  throw new Error(
+    'createRunner gave back no runner, which has a run() and a close()')
 }
 
 function restoreOriginal(state) {

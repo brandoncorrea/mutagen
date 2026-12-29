@@ -80,7 +80,7 @@ describe('worktree-based mutation isolation', () => {
       out: noop
     })
 
-    expect(createTempCopy).toHaveBeenCalledWith(process.cwd())
+    expect(createTempCopy).toHaveBeenCalledWith(process.cwd(), {})
   })
 
   it('writes mutations to temp file, not original source', async () => {

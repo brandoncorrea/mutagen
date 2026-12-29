@@ -33,9 +33,9 @@ import { createWorker } from './worker.js'
  * }}
  */
 export async function runSingle(options) {
-  const { sourceFile, createRunner } = options
+  const { sourceFile, createRunner, copyAnyway } = options
   printSingleBanner(options)
-  const worker = await createWorker({ sourceFile, createRunner })
+  const worker = await createWorker({ sourceFile, createRunner, copyAnyway })
   try {
     return await runOnWorker(worker, options)
   } finally {
@@ -61,7 +61,7 @@ export async function runOnWorker(worker, options) {
     retestMutations
   } = options
   const preflight = await runPreflightTests(out, worker, {
-    limit: options.preflightTimeout
+    limit: options.preflightTimeout, noteLeftOut: options.noteLeftOut
   })
   if (preflight.error) return preflight
   out.log(`Tests pass on original source. Beginning mutations.\n`)

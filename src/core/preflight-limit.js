@@ -1,5 +1,3 @@
-import { inspect } from 'node:util'
-
 /**
  * The most a timer can wait, in ms: it fires at once when given more.
  */
@@ -14,13 +12,14 @@ export const PREFLIGHT_LIMIT_MS = 5 * 60_000
 
 /**
  * What is wrong with the preflight limit a config sets, if anything. A
- * config that sets none, undefined or null, has nothing wrong.
+ * config that sets none, undefined or null, has nothing wrong. The value
+ * itself isn't told: whatever a config holds by mistake may be a secret.
  */
 export function configPreflightTimeoutError(value) {
   if (value === undefined || value === null) return
   if (isTimerWait(value)) return
   return 'preflightTimeout in the config must be a positive number of'
-    + ` milliseconds, at most ${MAX_PREFLIGHT_TIMEOUT_MS}: got ${inspect(value)}`
+    + ` milliseconds, at most ${MAX_PREFLIGHT_TIMEOUT_MS}.`
 }
 
 function isTimerWait(value) {

@@ -117,6 +117,26 @@ Breaking changes:
   that aborted has: it took such a file as cached, so it went untested, and
   the run could exit 0, until the file changed. A file the last run ended
   before it reached is run again the same way
+- A `createRunner` that throws, or gives back no runner (one has a `run()`
+  and a `close()`), or a runner whose `run()` throws on the original source,
+  aborts the source, as failing tests do: mutagen says that the test runner
+  broke down, with the error, goes on with the next source and exits 1. The
+  error used to end mutagen, with Node's stack trace, and could leave its
+  copy of the project behind. When `createRunner` does so as a runner is
+  started again after a timed-out run, the source's mutants left are errors,
+  as they are when its tests fail then
+- The project's `.env` files are left out of the copy the tests run in: a
+  live key in one was copied to the system's temp folder, where a killed
+  run can leave it. Every file or folder named `.env` or `.env.<something>`
+  is left out, wherever it is in the project, but for names ending in
+  `.example`, `.sample`, `.template` or `.dist`. A suite that needs one in
+  the copy, because it finds the file from a test's own path or has Vite
+  load it, now runs without it: name the file in the config's new
+  `copyAnyway`, a path or glob pattern, or a list of them, of `.env` files
+  that go into the copy though mutagen would leave them out. When the tests
+  fail there, or the test runner breaks down, mutagen lists the files it
+  left out, and it lists them once when the tests pass too, in the log that
+  `--quiet` and `--progress` turn off
 - `mutagen a.js b.js` mutates every file it is given. It mutated the first
   and ignored the rest without a word. Several files run as `--all` runs
   its sources, one after another on one copy of the project, with its
@@ -301,6 +321,19 @@ Other changes:
   `null` in the other, and behind TypeScript's `as`, `satisfies`, `!` or
   `<T>`; nor do two identical spreads. Expect more mutants, and so more
   survivors to kill, wherever the code spreads objects
+- TypeScript's types get no mutants. A literal in a type was mutated as a
+  value is: in `function broken(): { ok: false; problem: Problem }`, `false`
+  became `true`, which compiles to the same code, so the mutant always
+  survived. Types are now left out wherever they stand: annotations,
+  aliases, interfaces, type arguments, the type after `as` and `satisfies`,
+  whatever `declare` declares, abstract members, overloads, `import type`
+  and `export type`. The value beside a type (`x as T`, `x satisfies T`,
+  `x!`, `<T>x`), an enum's members and a namespace's contents still get
+  theirs. A declaration file (`.d.ts`, `.d.mts` or `.d.cts`) gets none, and
+  mutagen logs that it left it out. A custom mutator that names a type's
+  node, such as `TSLiteralType`, no longer fires. `--incremental` keeps the
+  survivors a file already has in its types until the file or its tests
+  change: delete the report to run every file again
 - Each mutant has a `column`, counting from 1, beside its `line`: in what
   `generateMutations` returns, and in the JSON report's mutants and survivors.
   Mutant ids are unchanged

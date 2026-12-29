@@ -4,16 +4,23 @@
 
 import { relative } from 'node:path'
 
+import { preflightBrokenBy } from '../../core/broken-runner.js'
 import { generateMutations } from '../../core/generate.js'
 import {
   PREFLIGHT_LIMIT_MS, PREFLIGHT_TIMED_OUT
 } from '../../core/preflight-limit.js'
 import { resolvesWithin } from '../../core/timeout.js'
+import { isDeclarationFile } from '../../core/type-only.js'
 import { HEADER_SEPARATOR } from '../shared.js'
-import { describePreflightFailure } from './preflight-report.js'
+import {
+  describeLeftOutEnvFiles, describePreflightFailure
+} from './preflight-report.js'
 
 export const PREFLIGHT_ABORT_MSG =
   '\nABORT: Tests already FAILING on original source. Fix the suite first.\n'
+
+export const PREFLIGHT_BREAKDOWN_MSG =
+  '\nABORT: The test runner BROKE DOWN on original source. Fix its error first.\n'
 
 const MS_PER_MINUTE = 60_000
 const MS_PER_SECOND = 1_000
@@ -40,14 +47,15 @@ function count(number, unit) {
  * Runs the tests against the original source, unless the runner already
  * has, and says why they fail when they do, naming test files by the paths
  * the runner gives. When they pass, it gives how long they took in ms, if
- * known, as the baseline. limit is how long the tests have, in ms: the
- * option, which may be left out.
+ * known, as the baseline. The options may be left out: limit is how long
+ * the tests have, in ms, and noteLeftOut a leftOutNote of the whole run,
+ * for a run of several sources.
  */
 export async function runPreflightTests(
-  out, runner, { limit = PREFLIGHT_LIMIT_MS } = {}
+  out, runner, { limit = PREFLIGHT_LIMIT_MS, noteLeftOut } = {}
 ) {
   const preflight = await preflightOf(runner, limit, announcer(out))
-  return judgePreflight(out, preflight, limit)
+  return judgePreflight(out, preflight, { limit, noteLeftOut })
 }
 
 /**
@@ -57,21 +65,25 @@ export async function runPreflightTests(
  * they pass on every runner, the first one's time is the baseline.
  */
 export async function runPoolPreflightTests(
-  out, pool, { limit = PREFLIGHT_LIMIT_MS } = {}
+  out, pool, { limit = PREFLIGHT_LIMIT_MS, noteLeftOut } = {}
 ) {
   const announce = announcer(out)
   const preflights =
     await pool.preflight(runner => preflightOf(runner, limit, announce))
   const failed = preflights.find(({ passed }) => !passed)
-  return judgePreflight(out, failed ?? preflights[0], limit)
+  return judgePreflight(
+    out, failed ?? preflights[0], { limit, noteLeftOut })
 }
 
 /**
  * The runner's own preflight, or else a run of the tests on the original,
- * after announce() has said so.
+ * after announce() has said so, with the .env files the runner's copy of
+ * the project is without.
  */
 async function preflightOf(runner, limit, announce) {
-  return runner.preflight ?? await runLivePreflight(runner, limit, announce)
+  const preflight =
+    runner.preflight ?? await runLivePreflight(runner, limit, announce)
+  return { ...preflight, leftOutEnvFiles: runner.leftOutEnvFiles }
 }
 
 const LIVE_PREFLIGHT_NOTICE =
@@ -86,14 +98,38 @@ function announcer(out) {
   }
 }
 
-function judgePreflight(out, preflight, limit) {
-  if (preflight.passed) return { baseline: preflight.duration }
-  out.error(
-    preflight.timedOut ? preflightTimeoutMessage(limit) : PREFLIGHT_ABORT_MSG
-  )
+/**
+ * Logs the .env files left out of the copy, the first time it is given any:
+ * every source of a run is without the same ones. A suite that passes is
+ * told of them too, as a test that skips itself without one can't kill a
+ * mutant.
+ */
+export function leftOutNote(out) {
+  let noted = false
+  return files => {
+    const leftOut = describeLeftOutEnvFiles(files)
+    if (!leftOut || noted) return
+    out.log(leftOut)
+    noted = true
+  }
+}
+
+function judgePreflight(
+  out, preflight, { limit, noteLeftOut = leftOutNote(out) }
+) {
+  if (preflight.passed) {
+    noteLeftOut(preflight.leftOutEnvFiles)
+    return { baseline: preflight.duration }
+  }
+  out.error(abortMessage(preflight, limit))
   const details = describePreflightFailure(preflight)
   if (details) out.error(details)
   return { error: true }
+}
+
+function abortMessage({ brokeDown, timedOut }, limit) {
+  if (brokeDown) return PREFLIGHT_BREAKDOWN_MSG
+  return timedOut ? preflightTimeoutMessage(limit) : PREFLIGHT_ABORT_MSG
 }
 
 /**
@@ -103,28 +139,34 @@ function judgePreflight(out, preflight, limit) {
 async function runLivePreflight(runner, limit, announce) {
   announce()
   const started = performance.now()
-  const run = runner.run()
-  if (await resolvesWithin(run, limit))
-    return { ...await run, duration: Math.round(performance.now() - started) }
-  return PREFLIGHT_TIMED_OUT
+  try {
+    const run = runner.run()
+    if (await resolvesWithin(run, limit))
+      return { ...await run, duration: Math.round(performance.now() - started) }
+    return PREFLIGHT_TIMED_OUT
+  } catch (error) {
+    return preflightBrokenBy(error)
+  }
 }
 
 /**
  * Generates the mutations of a source, with the parser's message when it
  * doesn't parse. A source that doesn't parse has none, which looks like a
  * file with nothing to mutate, so it says which file it couldn't parse
- * and why.
+ * and why. It says so of a declaration file too, which it leaves out.
  */
 export function generateMutationsOrWarn(out, source, config, options) {
   const { sourceFile } = options
+  const path = relative(process.cwd(), sourceFile)
+  if (isDeclarationFile(sourceFile))
+    out.log(`${path} holds only types, which get no mutants: it is left out.`)
   let parseError
   const mutations = generateMutations(source, config, {
     ...options,
     onParseError: error => {
       parseError = error.message
       out.error(
-        `Warning: could not parse ${relative(process.cwd(), sourceFile)}: `
-        + `${parseError}\n`
+        `Warning: could not parse ${path}: ${parseError}\n`
         + `  No mutants were generated for it, so it is not tested.\n`
       )
     }

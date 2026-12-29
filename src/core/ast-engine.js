@@ -1,7 +1,8 @@
 /**
  * AST-based mutation generation engine.
  * Parses source into an AST, walks the tree,
- * and generates mutations by node type.
+ * and generates mutations by node type. TypeScript's types are left out,
+ * and so are its declaration files, which hold nothing else.
  *
  * Mutator interface:
  *   { name, types: string[],
@@ -15,9 +16,11 @@ import { extname } from 'node:path'
 
 import { parse } from '@babel/parser'
 
+import { isDeclarationFile, isTypeOnly } from './type-only.js'
+
 export function generateMutations(source, mutators, options = {}) {
   const { targetLine, skipNodes, sourceFile, onParseError } = options
-  if (!mutators.length) return []
+  if (!mutators.length || isDeclarationFile(sourceFile)) return []
 
   let ast
   try {
@@ -101,8 +104,9 @@ function groupByType(mutators) {
 
 const WALK_SKIP_KEYS = new Set(['type', 'start', 'end', 'loc'])
 
+/** Visits every node but the types: no test can see a mutant in one. */
 function walk(node, parent, visitor) {
-  if (!isObject(node)) return
+  if (!isObject(node) || isTypeOnly(node)) return
   visitor(node, parent)
 
   for (const key of Object.keys(node)) {

@@ -28,21 +28,12 @@ describe('configPreflightTimeoutError', () => {
   })
 
   it.each([
-    [0, '0'],
-    [-1, '-1'],
-    [NaN, 'NaN'],
-    [Infinity, 'Infinity'],
-    [MAX_PREFLIGHT_TIMEOUT_MS + 1, '2147483648'],
-    ['90000', "'90000'"],
-    ['', "''"],
-    [true, 'true'],
-    [{}, '{}'],
-    [[5], '[ 5 ]'],
-    [10n, '10n']
-  ])('refuses %s, saying what it got', (value, shown) => {
+    [0], [-1], [NaN], [Infinity], [MAX_PREFLIGHT_TIMEOUT_MS + 1], ['90000'],
+    [''], [true], [{ KEY: 'invented' }], [[5]], [10n]
+  ])('refuses %s, saying what it must be, not what it is', value => {
     expect(configPreflightTimeoutError(value)).toBe(
       'preflightTimeout in the config must be a positive number of'
-      + ` milliseconds, at most ${MAX_PREFLIGHT_TIMEOUT_MS}: got ${shown}`
+      + ` milliseconds, at most ${MAX_PREFLIGHT_TIMEOUT_MS}.`
     )
   })
 })

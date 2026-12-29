@@ -25,12 +25,12 @@ import { DEFAULT_WORKER_COUNT } from '../shared.js'
  * --all --parallel runs every source on, or one of runParallel's own.
  */
 export function createWorkerPool({
-  workerCount = DEFAULT_WORKER_COUNT, createRunner
+  workerCount = DEFAULT_WORKER_COUNT, createRunner, copyAnyway
 }) {
   return createPool({
     workerCount,
     createRunner: async sourceFile =>
-      await createWorker({ sourceFile, createRunner })
+      await createWorker({ sourceFile, createRunner, copyAnyway })
   })
 }
 
@@ -81,7 +81,7 @@ async function runOnPool(pool, options) {
 
   await pool.switchFile(sourceFile)
   const preflight = await runPoolPreflightTests(out, pool, {
-    limit: options.preflightTimeout
+    limit: options.preflightTimeout, noteLeftOut: options.noteLeftOut
   })
   if (preflight.error) return preflight
   out.log(`Tests pass on original source. Beginning mutations.\n`)

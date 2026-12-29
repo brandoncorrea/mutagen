@@ -17,7 +17,8 @@ import { generateMutations as astGenerate } from './ast-engine.js'
  *   extension says how to parse it: .ts, .mts and .cts as TypeScript;
  *   .js, .mjs, .cjs and .jsx as JavaScript with JSX; anything else, .tsx
  *   included, as TypeScript with JSX. Without it, the source is read as
- *   TypeScript with JSX.
+ *   TypeScript with JSX. A declaration file (.d.ts, .d.mts, .d.cts) has
+ *   no mutations: it holds only types.
  * @param {number} [options.targetLine] - line to restrict mutations to
  * @param {(error: Error) => void} [options.onParseError] - called with the
  *   parser's error when the source doesn't parse, in which case no

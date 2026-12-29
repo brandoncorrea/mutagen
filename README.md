@@ -93,11 +93,15 @@ Breaking changes:
   takes longer sets `preflightTimeout` in the config, or
   `--preflight-timeout N` on the command line, in milliseconds.
 - A file whose tests fail, or don't finish, on the original source
-  before any of its mutants runs is aborted, and makes mutagen exit 1 with
-  `--min-score` too, whatever the score: 0.1 left the score to the files
-  that ran, and passed a run in which every file aborted. `--incremental`
-  runs such a file again on its next run: 0.1 took it as cached, as it
-  hadn't changed, and so never tested it until it did.
+  before any of its mutants runs, or whose test runner breaks down there,
+  is aborted, and makes mutagen exit 1 with `--min-score` too, whatever
+  the score: 0.1 left the score to the files that ran, and passed a run in
+  which every file aborted. `--incremental` runs such a file again on its
+  next run: 0.1 took it as cached, as it hadn't changed, and so never
+  tested it until it did.
+- The project's `.env` files are left out of the copy the tests run in. A
+  suite that needs one there names it in `copyAnyway` in the config (see
+  [.env files](#env-files)).
 
 ## Quick start
 
@@ -276,6 +280,7 @@ export default {
   reportDir: 'reports/mutation',               // Directory for JSON reports
   reportFile: 'manual-report.json',            // Report filename
   skipNodes: [],                 // AST node patterns to exclude from mutation (optional)
+  copyAnyway: [],                // Files copied though mutagen would leave them out: .env files (paths or globs)
   timeout: null,                 // Default per-mutation timeout in ms
   preflightTimeout: null         // How long the tests have to finish on the original source, in ms (default: 5 minutes)
 }
@@ -288,6 +293,40 @@ Use `mutators` for AST-based mutations. The built-in `mutators.javascript` set c
 ```js
 skipNodes: [{ type: 'CallExpression', callee: { object: { name: 'console' } } }]
 ```
+
+### .env files
+
+Mutagen runs the tests in a copy of the project, in the system's temp folder, and a run
+that is killed can leave its copy behind. A `.env` file may hold live keys, so mutagen
+leaves out of the copy, in any folder of the project, every file named `.env` or
+`.env.<something>`, in capitals or not, and any folder so named. It copies those that
+stand for the real one and hold no key: names ending in `.example`, `.sample`,
+`.template` or `.dist`, such as `.env.example`. Files of any other name are copied,
+whatever they hold: `.envrc`, for one.
+
+Tests look for the file in the copy when they find it from their own path
+(`import.meta.url`, `__dirname`), when Vite loads it into `import.meta.env`, and, with the
+Jest runner, when they find it from the working directory. If yours do, name it in
+`copyAnyway`, a path or glob pattern from the project's root, or a list of them. It names
+files that go into the copy though mutagen would leave them out. Those are `.env` files:
+the project's own `node_modules` and `.git` stay out, named or not.
+
+```js
+copyAnyway: ['.env.test', 'packages/api/.env.test']
+```
+
+Name what to copy, not what to leave out: a pattern that begins with `!` is refused.
+
+With the Vitest runner the working directory is still the project itself, so a file read
+from there, as dotenv does by default, is found without being copied.
+
+Name only files whose keys you could lose, since they are in the copy a killed run
+leaves. Tests that need only the variables, not the file, can do without: set them for
+mutagen itself, and the built-in runners pass them on.
+
+When the tests fail on the original source, or the test runner breaks down there, mutagen
+lists the files it left out. It lists them once when the tests pass too (not with
+`--quiet` or `--progress`), as a test that skips itself without its key kills no mutant.
 
 ## CLI flags
 
@@ -398,7 +437,7 @@ Mutagen creates a temporary worktree (project copy) and writes mutations there. 
 | `unfinished` | The test files that did not finish (optional) |
 | `errors` | Errors from outside any test (optional) |
 
-A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them), with how long they took in ms as its `duration` if the runner knows it. Each source's report entry has that `duration` as its `baseline`, or, when mutagen ran the tests on the original itself, how long they took. With `--parallel`, the tests run on the original on every worker, in its copy, before any mutant of the source: mutagen reads each worker's runner's `preflight`, or runs them itself on a runner with none, and creates no runner only to run them. The first worker's time is the `baseline`. A failed run of `run()` that is not `inconclusive` counts as a kill. A `run()` that throws, other than by timing out, is an `error`.
+A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them), with how long they took in ms as its `duration` if the runner knows it. Each source's report entry has that `duration` as its `baseline`, or, when mutagen ran the tests on the original itself, how long they took. With `--parallel`, the tests run on the original on every worker, in its copy, before any mutant of the source: mutagen reads each worker's runner's `preflight`, or runs them itself on a runner with none, and creates no runner only to run them. The first worker's time is the `baseline`. A failed run of `run()` that is not `inconclusive` counts as a kill. A `run()` that throws, other than by timing out, is an `error`. One that throws on the original source, or a `createRunner` that throws or gives back no runner (one has a `run()` and a `close()`), breaks the preflight: the source is aborted, as one whose tests fail there is, with the error.
 
 With `--all`, one runner goes on from source to source, in one copy of the project; with `--all --parallel`, each worker's does, in the worker's copy. For each source after its first, mutagen calls `createRunner` again, for that source, with the runner it has as `previousRunner` in the options, so that whatever `createRunner` builds from the source holds for every source. `createRunner` may move that runner on to the new source and give it back, rather than create another: it then runs as a runner created for the new source would, and has no `preflight` unless it ran one for that source. Any other runner it gives back takes its place, and mutagen then closes the one it had, so the two are open at once while `createRunner` makes the new one. A runner that holds something only one may hold at a time, such as a port or a lock, should move the runner it is given on. Mutagen puts the original of the source a runner leaves back before it calls `createRunner`, so a runner that caches modules should read that source again.
 
@@ -406,7 +445,7 @@ A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is sto
 
 With `--all`, a source whose tests failed, or didn't finish within the preflight time limit, on the original source has its runner closed as the source ends, and its copy removed: the next source runs in a new copy of the project, on a runner created for it with no `previousRunner`. With `--all --parallel`, if a source's tests fail on the original, or don't finish, on any worker, the source is aborted, and each worker they failed on is closed, and its copy removed: a new worker, with a copy of its own, takes its place for the next source.
 
-A runner created again that ran the tests on the original source as it started (it has a `preflight`, as the warm Vitest runner does) is run on only if they passed. A suite that fails on the original fails on every mutant too, and the mutant that timed out may have left something behind, outside the copy, that fails it, such as a lock file in a folder every copy shares that a test stopped part-way never removed. So if they failed, or didn't finish within the preflight time limit, mutagen runs no more mutants of that source, on any worker: each is an `error`, saying why it was not run, and a warning names the tests that failed. Runs already going on other workers end as usual. As with any errored mutant, mutagen then exits 1, `--min-score` or not. With `--all`, the next source is run in a new copy of the project, on a runner created for it with no `previousRunner`; with `--all --parallel`, a new worker, with a copy of the project of its own, takes the place of the one given up on. A runner created again with no `preflight` runs no tests as it starts, and mutagen runs none on the original for it.
+A runner created again that ran the tests on the original source as it started (it has a `preflight`, as the warm Vitest runner does) is run on only if they passed. A suite that fails on the original fails on every mutant too, and the mutant that timed out may have left something behind, outside the copy, that fails it, such as a lock file in a folder every copy shares that a test stopped part-way never removed. So if they failed, or didn't finish within the preflight time limit, or if `createRunner` threw, mutagen runs no more mutants of that source, on any worker: each is an `error`, saying why it was not run, and a warning names the tests that failed, or gives the error. Runs already going on other workers end as usual. As with any errored mutant, mutagen then exits 1, `--min-score` or not. With `--all`, the next source is run in a new copy of the project, on a runner created for it with no `previousRunner`; with `--all --parallel`, a new worker, with a copy of the project of its own, takes the place of the one given up on. A runner created again with no `preflight` runs no tests as it starts, and mutagen runs none on the original for it.
 
 `close()` should stop a run still going too. Mutagen gives it 5 seconds and then goes on without it.
 
@@ -585,6 +624,16 @@ TypeScript's `as`, `satisfies`, `!` or `<T>`. Nor do two identical spreads, whos
 changes nothing. Each nested literal is mutated on its own, as is a literal in a JSX
 expression such as `style={{ ...base, color }}`.
 
+TypeScript's types get no mutants, from the built-in mutators or your own: they compile
+to nothing, so no test could kill one. That covers annotations, aliases, interfaces, type
+arguments, the type after `as` and `satisfies`, whatever `declare` declares, abstract
+members, overloads, `import type` and `export type`. The value beside a type is mutated
+as any other: `x` in `x as T`, `x satisfies T`, `x!` and `<T>x`, a parameter's default,
+an enum's members, and what is in a namespace that isn't declared with `declare`.
+A declaration file (`.d.ts`, `.d.mts` or `.d.cts`) holds only types, so it gets no
+mutants: mutagen leaves it out and says so in its log, wherever the config or the
+command line names it.
+
 AST mutations are precise — they understand syntax structure, so they never accidentally mutate inside strings, comments, or JSX attributes.
 
 ## Parallel execution
@@ -653,7 +702,7 @@ it (`devEngines` in `package.json`).
     npm run test
 
     # Run the integration tests: the Vitest runner against a real Vitest
-    # (slower, and not on Windows)
+    # (slower, and mostly not on Windows)
     npm run test:integration
 
     # Run tests (auto)

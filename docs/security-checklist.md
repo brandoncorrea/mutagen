@@ -37,6 +37,7 @@ If any code path interpolates user-provided strings into a shell command or pass
 Each mutation worker creates a temp copy of the project via `createTempCopy`. This is the crash-safety boundary — original source files are never modified.
 
 - [ ] Temp directories are created in `os.tmpdir()` with `mkdtempSync` — unpredictable names
+- [ ] The project's `.env` files stay out of the copy, which a killed run can leave behind, unless the config's `copyAnyway` names them (`env-files.js`)
 - [ ] `node_modules` is symlinked, not copied — no risk of modifying dependencies
 - [ ] `.git` is excluded from the copy — no risk of corrupting git state
 - [ ] Temp directories are cleaned up in `finally` blocks and signal handlers

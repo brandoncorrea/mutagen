@@ -13,7 +13,7 @@
 
 import { createWorker } from './worker.js'
 
-export function createBatchWorker(createRunner) {
+export function createBatchWorker({ createRunner, copyAnyway }) {
   let worker
   return {
     /**
@@ -23,7 +23,8 @@ export function createBatchWorker(createRunner) {
      */
     async runSource(sourceFile, runOnWorker) {
       if (worker) await worker.switchFile(sourceFile)
-      else worker = await createWorker({ sourceFile, createRunner })
+      else
+        worker = await createWorker({ sourceFile, createRunner, copyAnyway })
       const result = await runOnWorker(worker)
       if (result.error || worker.hasGivenUp()) await closeWorker()
       return result

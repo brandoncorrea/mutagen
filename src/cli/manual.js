@@ -23,6 +23,9 @@ import { run } from './dispatch.js'
  * @param {Array<string>} [config.exclude] - glob patterns to exclude
  * @param {string} [config.cwd=process.cwd()] - base directory for globs
  * @param {Function} config.createRunner - async (sourceFile) => { run, close }
+ * @param {string|Array<string>} [config.copyAnyway] - paths or glob
+ *   patterns of files that go into the copy the tests run in, though
+ *   mutagen would leave them out: .env files, which may hold live keys
  * @param {string} [config.reportDir='reports/mutation'] - directory for reports
  * @param {string} [config.reportFile] - JSON report filename
  * @param {number} [config.timeout=null] - default per-mutation timeout in ms
@@ -34,6 +37,7 @@ export function createManualRunner(config) {
     mutators,
     skipNodes,
     createRunner,
+    copyAnyway,
     reportDir = 'reports/mutation',
     reportFile = 'manual-report.json',
     timeout: configTimeout,
@@ -51,6 +55,7 @@ export function createManualRunner(config) {
     sources,
     testSources,
     createRunner,
+    copyAnyway,
     reportDir,
     reportPath,
     configTimeout,

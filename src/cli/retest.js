@@ -9,7 +9,7 @@ import { resolve, relative } from 'node:path'
 import { assignMutationIds } from '../core/mutation-id.js'
 import { tryLoadJson, writeStructuredReportFile } from '../core/report-data.js'
 import { runSingle, runParallel } from './runner/index.js'
-import { generateMutationsOrWarn } from './runner/shared.js'
+import { generateMutationsOrWarn, leftOutNote } from './runner/shared.js'
 import { printScoreLine } from './report.js'
 import { isString, totalsExitCode, HEADER_SEPARATOR } from './shared.js'
 
@@ -46,7 +46,7 @@ export function filterMutationsToSurvivors(mutations, survivorIds) {
  * the timeout the run takes, the flag's or else the config's.
  */
 export async function runRetest(runContext, parsed) {
-  const { mutationConfig, createRunner, out } = runContext
+  const { mutationConfig, createRunner, copyAnyway, out } = runContext
   const { timeout, retestReport: reportPath } = parsed
 
   const report = tryLoadJson(reportPath, out)
@@ -73,8 +73,9 @@ export async function runRetest(runContext, parsed) {
   printRetestHeader(out, reportPath, survivorIdsByFile)
 
   const result = await retestFiles(survivorIdsByFile, {
-    mutationConfig, createRunner, timeout,
+    mutationConfig, createRunner, copyAnyway, timeout,
     preflightTimeout: runContext.preflightTimeout,
+    noteLeftOut: leftOutNote(out),
     parallel: parsed.parallel, out
   })
 
@@ -163,8 +164,10 @@ async function retestOneFile(file, survivorIds, options) {
     sourceFile: absPath,
     mutationConfig: options.mutationConfig,
     createRunner: options.createRunner,
+    copyAnyway: options.copyAnyway,
     timeout: options.timeout,
     preflightTimeout: options.preflightTimeout,
+    noteLeftOut: options.noteLeftOut,
     survivorsOnly: false,
     out,
     retestMutations: matched

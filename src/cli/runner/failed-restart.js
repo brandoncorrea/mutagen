@@ -1,9 +1,9 @@
 /**
  * What becomes of the mutants left when a runner started again after a
- * timed-out run failed its tests on the original source as it started
- * (stopTimedOutRun's failedPreflight). Each run of it would be judged
- * against a suite that already fails, which kills every mutant falsely, so
- * none is run: each is an error, with why.
+ * timed-out run failed its tests on the original source as it started, or
+ * broke down (stopTimedOutRun's failedPreflight). Each run of it would be
+ * judged against a suite that already fails, which kills every mutant
+ * falsely, so none is run: each is an error, with why.
  */
 
 import { relative } from 'node:path'
@@ -12,8 +12,9 @@ import { describePreflightFailure } from './preflight-report.js'
 
 const RESTARTED = 'the runner started again after a timed-out run'
 
-/** What became of the tests the runner ran as it started. */
-function whatHappened({ timedOut }) {
+/** What became of the runner, or of the tests it ran as it started. */
+function whatHappened({ brokeDown, timedOut }) {
+  if (brokeDown) return `${RESTARTED} broke down`
   return timedOut
     ? `${RESTARTED} did not finish the tests on the original source within `
       + 'the preflight time limit'

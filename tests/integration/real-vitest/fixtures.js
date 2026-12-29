@@ -585,3 +585,40 @@ ${pinsTheOrder
     }
   }
 }
+
+/**
+ * A project with an invented .env, which its test reads as it loads, or,
+ * with readByConfig, its Vitest config does. Its mutagen config makes only
+ * the one mutant of src/math.js, which the test kills, and sets the warm
+ * and copyAnyway given.
+ */
+export function projectThatReadsItsEnvFile({
+  readByConfig = false, warm = true, copyAnyway
+}) {
+  const readEnvFile = `import { readFileSync } from 'node:fs'
+
+readFileSync(new URL('${readByConfig ? './' : '../'}.env', import.meta.url))
+`
+  return {
+    sourceFile: 'src/math.js',
+    files: {
+      '.env': 'KEY=invented\n',
+      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => name === '+ → -'),
+  include: ['src/**/*.js'],
+  createRunner: (sourceFile, options) =>
+    createVitestRunner(sourceFile, { ...options, warm: ${warm} }),
+  copyAnyway: ${JSON.stringify(copyAnyway)}
+}
+`,
+      'vitest.config.js': `${readByConfig ? readEnvFile : ''}${DEFAULT_CONFIG}`,
+      'src/math.js': 'export const add = (a, b) => a + b\n',
+      'tests/math.test.js': testFile('math', `import { add } from '../src/math.js'
+${readByConfig ? '' : readEnvFile}
+it('adds', () => expect(add(2, 1)).toBe(3))
+`)
+    }
+  }
+}

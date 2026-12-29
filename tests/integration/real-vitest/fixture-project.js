@@ -50,9 +50,7 @@ export async function createFixtureProject({ sourceFile, files }) {
   const caseDir = makeCaseDir()
   const processGroups = await watchProcessGroups(caseDir)
   const root = join(caseDir, 'project')
-  installMutagen(root)
-  linkDependencies(root)
-  writeFiles(root, { 'package.json': '{ "type": "module" }\n', ...files })
+  buildProject(root, files)
   return {
     root,
     sourceFile: join(root, sourceFile),
@@ -67,6 +65,16 @@ export async function createFixtureProject({ sourceFile, files }) {
     ownProcessGroup: processGroups.own,
     remove: () => removeCase(caseDir, processGroups)
   }
+}
+
+/**
+ * Builds the project alone, with nothing to end a process left running in
+ * it, and so on any platform: for a test whose runs end by themselves.
+ */
+export function buildProject(root, files) {
+  installMutagen(root)
+  linkDependencies(root)
+  writeFiles(root, { 'package.json': '{ "type": "module" }\n', ...files })
 }
 
 /**
@@ -195,7 +203,8 @@ function linkDependencies(root) {
     const installed = realpathSync(join(MUTAGEN_ROOT, 'node_modules', name))
     const link = join(root, 'node_modules', name)
     mkdirSync(dirname(link), { recursive: true })
-    symlinkSync(installed, link)
+    // Windows lets anyone make a junction, but not a symlink
+    symlinkSync(installed, link, 'junction')
   }
 }
 

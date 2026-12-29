@@ -87,6 +87,7 @@ tests/
     mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests, one Vitest moved on or not, a new copy after a stopped run for that source's later mutants and the next source's, and a source failing on the original aborted, alike on a pool of one worker or two
     mutagen-failed-restart.test.js ← a runner started again failing on the original, on a lock every copy shares
     mutagen-member-swap.test.js ← a swap of two spreads, killed by a test that pins the order and surviving one that doesn't
+    mutagen-env-files.test.js   ← a project that reads its .env file: told that it was left out, and run when copyAnyway names it
     real-vitest/                ← fixture projects and the runner process
 ```
 
@@ -232,6 +233,7 @@ instead. They take a few seconds each, so they run apart from the unit tests
 | Export | Purpose |
 |--------|---------|
 | `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `writeFile(path, text)`, `resolve`, `throughSymlink()` (a path to the project through a symlink), `testFilesRun`, `forgetRuns`, `vitestStarts()` (how many Vitests started on a config that `recordStartOfVitest()` begins), `stuckWorkersFound()` (what a test file that `checkForStuckWorkers()` begins found of each worker stuck in a loop before it: `ended` or `running`), `remove` (the teardown) |
+| `buildProject(root, files)` | Builds such a project alone, on any platform, with nothing to end a process left running in it: for a test whose runs end by themselves |
 | `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
 | `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
 | `ORIGINAL_MATH`, `ORIGINAL_TOTAL` | The originals of `src/math.js` and `src/total.js`, to write back after a mutant |
@@ -244,6 +246,7 @@ instead. They take a few seconds each, so they run apart from the unit tests
 | `projectWhoseSourcesHaveTheirOwnTestFiles()` | A project of three sources, `src/double.js`, `src/half.js` and `src/math.js`, each with a test file of its own, whose config's `createRunner` gives each source only that test file (`testFiles`, built from the source's name); it gives `src/double.js` one mutant its tests kill (`* → /`), `src/half.js` one (`/ → *`), and `src/math.js` one they kill (`+ → -`) and one they don't (`> → >=`) |
 | `projectWhoseLoopingMutantLeavesALockBehind({ runnerAborts, lockBesideTheProject })` | A project whose `src/count.js` has the looping mutant of `projectWithALoopingMutant` and its two others, whose test holds a lock file while it runs and fails while the lock is held, so the looping mutant's run leaves the tests failing on the original source where it ran; its next source, `src/square.js`, has a mutant its test kills (`* → /`) and one it doesn't (`+ → -`), and a test that fails while the lock is held in its copy; its runner has no `abort()`, unless `runnerAborts` keeps the warm Vitest runner's `abort()`. Either way mutagen closes it after the timeout and starts another in a new copy, which the lock is not in, unless `lockBesideTheProject` puts `src/count.js`'s lock beside the project, where every copy shares it |
 | `projectWithOverridesOverDefaults({ pinsTheOrder })` | A project whose `src/settings.js` spreads overrides over defaults, `({ ...DEFAULTS, ...overrides })`, with a mutagen config that makes only the member swap's one mutant; its test checks that an override wins when `pinsTheOrder`, and otherwise only a default no override sets |
+| `projectThatReadsItsEnvFile({ readByConfig, warm, copyAnyway })` | A project with an invented `.env`, which its test reads as it loads, or its Vitest config when `readByConfig`; its runner is cold when `warm` is false; its mutagen config makes only `src/math.js`'s one mutant (`+ → -`), which the test kills, and sets the `copyAnyway` given |
 | `projectWithAScriptCheckingForStuckWorkers()` | A project with nothing to mutate, whose script `tests/check.js` begins with `checkForStuckWorkers()` and calls through `callThatMayLoop`, looping forever in the call when run with the argument `loop`: for `checkForStuckWorkers`' own test |
 | `projectWhoseConfigStarts(script)` | A project with nothing to mutate, whose mutagen config starts a Node process running `script` in mutagen's process group, its input a pipe from mutagen that ends once mutagen has: for `runMutagen`'s own test |
 | `runMutagen(project, args)` | Runs mutagen's command line in the project, in a process group the project owns; resolves to `{ exitCode, stdout, stderr, leftRunning }`. `leftRunning` is whether a process of mutagen's own was still running 10 seconds after mutagen exited. Vitest's watchdog, which outlives mutagen by design, is not one of its own. A Vitest worker left running most often reads as not left running, as the watchdog kills it once mutagen has gone: `mutagen-timeout.test.js`'s "stops the looping mutant's run before it runs the next mutant" checks for one while mutagen runs |
@@ -259,8 +262,9 @@ test files fail at once), and then no teardown runs. So each project also has a 
 (`orphan-watchdog.js`) that, once the test's process has gone, kills the
 project's process groups and removes it.
 
-The harness needs `sh` and POSIX process groups, so the real-Vitest tests
-are skipped on Windows.
+The harness needs `sh` and POSIX process groups, so the tests that use
+`createFixtureProject` are skipped on Windows. A new test whose runs end by
+themselves uses `buildProject`, and runs there too.
 
 ## Running Tests
 

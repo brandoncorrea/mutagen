@@ -498,7 +498,7 @@ describe('runParallel', () => {
 
     // Each call to poolCreateRunner should create a worktree
     const worker = await poolCreateRunner(resolve('src/a.js'))
-    expect(createTempCopy).toHaveBeenCalledWith(process.cwd())
+    expect(createTempCopy).toHaveBeenCalledWith(process.cwd(), {})
     expect(userCreateRunner).toHaveBeenCalledWith(
       '/tmp/mutagen-worker-0/src/a.js', { root: '/tmp/mutagen-worker-0' })
     expect(worker.applyMutation).toBeTypeOf('function')
@@ -744,18 +744,21 @@ describe('a pool worker moving to another source', () => {
     expect(result.passed).toBe(false)
   })
 
-  it('keeps the runner it had, and closes it with itself, when createRunner throws for the source', async () => {
+  it('closes the runner it had, and has a preflight that broke down, when createRunner throws for the source', async () => {
     const runner = fakePoolRunner()
     const createRunner = vi.fn()
       .mockResolvedValueOnce(runner)
       .mockRejectedValueOnce(new Error('no runner for src/b.js'))
     const worker = await workerOver(createRunner)
 
-    await expect(worker.switchFile(resolve('src/b.js'))).rejects.toThrow()
-    expect(runner.close).not.toHaveBeenCalled()
+    await worker.switchFile(resolve('src/b.js'))
     await worker.close()
 
-    expect(runner.close).toHaveBeenCalled()
+    expect(worker.preflight).toMatchObject({
+      passed: false,
+      brokeDown: expect.stringContaining('Error: no runner for src/b.js')
+    })
+    expect(runner.close).toHaveBeenCalledTimes(1)
   })
 
   it('writes the original of the source it leaves back before it makes its runner again', async () => {
@@ -883,15 +886,23 @@ describe('a pool worker after a timed-out run', () => {
       .toEqual([1, 1, 0])
   })
 
-  it('removes the new copy when it is closed, though no runner could be started there', async () => {
+  it('gives up, warning why, when no runner can be started in the new copy, and removes that copy as it is closed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const createRunner = vi.fn()
       .mockResolvedValueOnce(fakePoolRunner([]))
       .mockRejectedValueOnce(new Error('no runner'))
     const worker = await workerOver(createRunner)
 
-    await expect(worker.stopTimedOutRun()).rejects.toThrow('no runner')
+    const reason = await worker.stopTimedOutRun()
     await worker.close()
+    const [warning] = warn.mock.lastCall
+    warn.mockRestore()
 
+    const brokeDown = 'the runner started again after a timed-out run broke down'
+    expect(reason).toBe(`not run: ${brokeDown}`)
+    expect(warning).toContain(`Warning: ${brokeDown}, so no more mutants of `)
+    expect(warning).toContain('\nIts error:\n  Error: no runner\n')
+    expect(worker.hasGivenUp()).toBe(true)
     expect(createTempCopy.mock.results[1].value.cleanup).toHaveBeenCalledTimes(1)
   })
 

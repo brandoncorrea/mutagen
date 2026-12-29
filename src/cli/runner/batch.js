@@ -9,6 +9,7 @@ import {
   writeStructuredReportFile, tryLoadJson
 } from '../../core/report-data.js'
 import { createBatchWorker } from './batch-worker.js'
+import { leftOutNote } from './shared.js'
 import { printSingleBanner, runOnWorker } from './single.js'
 import { runParallel, createWorkerPool } from './parallel.js'
 import { printScoreLine, printAutoDiffLine } from '../report.js'
@@ -22,7 +23,7 @@ import { autoDiffSummary } from '../auto-diff.js'
  */
 export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
   const {
-    mutationConfig, createRunner, reportDir, reportPath,
+    mutationConfig, createRunner, copyAnyway, reportDir, reportPath,
     sources, survivorsOnly, progress, out, onFileComplete
   } = runContext
   const filesToRun = sourcesToRun || sources
@@ -32,7 +33,7 @@ export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
   out.log(`   Sources: ${filesToRun.length} file(s)\n`)
 
   const result = await accumulateResults(filesToRun, {
-    mutationConfig, createRunner, timeout,
+    mutationConfig, createRunner, copyAnyway, timeout,
     preflightTimeout: runContext.preflightTimeout,
     parallel: runContext.parallel, survivorsOnly, progress, out,
     onFileComplete
@@ -59,7 +60,7 @@ export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
 }
 
 async function accumulateResults(filesToRun, options) {
-  const { parallel, createRunner, progress, out } = options
+  const { parallel, createRunner, copyAnyway, progress, out } = options
   const totals = {
     survived: 0, killed: 0, timedOut: 0, inconclusive: 0, errored: 0,
     failures: 0, unparsed: 0
@@ -70,16 +71,19 @@ async function accumulateResults(filesToRun, options) {
   const workerCount = parallelWorkerCount(parallel)
   // Every source runs on the pool, with --parallel, or else on one worker,
   // which makes its copy and runner only once it is given a source
-  const pool = parallel ? createWorkerPool({ workerCount, createRunner }) : null
-  const worker = createBatchWorker(createRunner)
+  const pool = parallel
+    ? createWorkerPool({ workerCount, createRunner, copyAnyway })
+    : null
+  const worker = createBatchWorker({ createRunner, copyAnyway })
 
+  const noteLeftOut = leftOutNote(out)
   const accumulator = { totals, fileResults }
 
   try {
     for (const fileToRun of filesToRun) {
       await processOneFile(
         resolve(fileToRun), options,
-        { reporter, workerCount, pool, worker }, accumulator
+        { reporter, workerCount, pool, worker, noteLeftOut }, accumulator
       )
       options.onFileComplete?.(accumulator.fileResults)
     }
@@ -106,7 +110,7 @@ async function processOneFile(
     mutationConfig, createRunner, timeout, preflightTimeout, parallel,
     survivorsOnly, out
   },
-  { reporter, workerCount, pool, worker },
+  { reporter, workerCount, pool, worker, noteLeftOut },
   { totals, fileResults }
 ) {
   reporter.startFile(sourceFile)
@@ -116,6 +120,7 @@ async function processOneFile(
     createRunner,
     timeout,
     preflightTimeout,
+    noteLeftOut,
     survivorsOnly,
     out,
     onProgress: reporter.dot

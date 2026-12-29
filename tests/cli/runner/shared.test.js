@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PREFLIGHT_LIMIT_MS } from '../../../src/core/preflight-limit.js'
 import {
-  PREFLIGHT_ABORT_MSG, preflightTimeoutMessage, generateMutationsOrWarn,
+  PREFLIGHT_ABORT_MSG, PREFLIGHT_BREAKDOWN_MSG, preflightTimeoutMessage, generateMutationsOrWarn,
   runPreflightTests, runPoolPreflightTests
 } from '../../../src/cli/runner/shared.js'
 
@@ -134,6 +134,18 @@ describe('a live preflight', () => {
     expect(result).toEqual({ baseline: 101 })
   })
 
+  it('gives the time it measured as the baseline, whatever the run says it took', async () => {
+    const { out } = capture()
+    const now = vi.spyOn(performance, 'now')
+      .mockReturnValueOnce(1000).mockReturnValueOnce(1100)
+
+    const result = await runPreflightTests(
+      out, { run: async () => ({ passed: true, duration: 7 }) })
+    now.mockRestore()
+
+    expect(result).toEqual({ baseline: 100 })
+  })
+
   it('counts in the baseline what the run does before it gives its promise', async () => {
     vi.useFakeTimers()
     const { out } = capture()
@@ -155,6 +167,27 @@ describe('a live preflight', () => {
 
     expect(result).toEqual({ error: true })
     expect(text()).toBe(preflightTimeoutMessage(PREFLIGHT_LIMIT_MS))
+  })
+
+  it.each([
+    ['throws', () => { throw new Error('no config') }],
+    ['is rejected', async () => { throw new Error('no config') }]
+  ])('fails, with the error, when the run %s', async (_, run) => {
+    const { out, text } = capture()
+
+    const result = await runPreflightTests(out, { run })
+
+    expect(result).toEqual({ error: true })
+    expect(text()).toContain(
+      `${PREFLIGHT_BREAKDOWN_MSG}\nIts error:\n  Error: no config\n      at `)
+  })
+
+  it('fails, with what was thrown, when that is no error', async () => {
+    const { out, text } = capture()
+
+    await runPreflightTests(out, { run: () => Promise.reject() })
+
+    expect(text()).toBe(`${PREFLIGHT_BREAKDOWN_MSG}\nIts error:\n  undefined\n`)
   })
 
   it('is waited for up to the limit, and gives how long it took as the baseline', async () => {
@@ -318,6 +351,34 @@ describe('generateMutationsOrWarn', () => {
     expect(text()).toMatch(
       /^Warning: could not parse src\/a\.js: Unexpected token.*\(1:10\)\n  No mutants were generated for it, so it is not tested\.\n$/
     )
+  })
+
+  it.each(['a.d.ts', 'a.d.mts', 'a.d.cts'])('says that %s gets no mutants, as it holds only types', path => {
+    const logs = []
+    const { out, text } = capture()
+    out.log = msg => logs.push(msg)
+
+    const { mutations, parseError } = generateMutationsOrWarn(
+      out, 'export const a = true', config,
+      { sourceFile: `${process.cwd()}/${path}` })
+
+    expect(mutations).toEqual([])
+    expect(parseError).toBeUndefined()
+    expect(logs).toEqual([
+      `${path} holds only types, which get no mutants: it is left out.`
+    ])
+    expect(text()).toBe('')
+  })
+
+  it('logs nothing of any other source', () => {
+    const { out } = capture()
+    out.log = vi.fn()
+
+    generateMutationsOrWarn(out, 'const a = true', config, {
+      sourceFile: `${process.cwd()}/src/a.ts`
+    })
+
+    expect(out.log).not.toHaveBeenCalled()
   })
 
   it('stays silent for a source that parses', () => {

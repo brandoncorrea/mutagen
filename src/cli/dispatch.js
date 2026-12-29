@@ -7,6 +7,7 @@ import { resolve, relative } from 'node:path'
 
 import { calculateScore } from '../core/mutation-status.js'
 import { gitChangedFiles } from '../core/git-changed.js'
+import { copyAnywayError } from '../core/env-files.js'
 import { configPreflightTimeoutError } from '../core/preflight-limit.js'
 import { diffReports } from './diff.js'
 import { parseArgs } from './args.js'
@@ -32,9 +33,9 @@ export async function run(runContext, argv) {
   if (parsed.diffMode)
     return runDiffMode(runContext, parsed)
 
-  const configError = configPreflightTimeoutError(
-    runContext.configPreflightTimeout
-  )
+  const configError =
+    configPreflightTimeoutError(runContext.configPreflightTimeout)
+    || copyAnywayError(runContext.copyAnyway)
   if (configError) {
     runContext.out.log(configError)
     return 1
@@ -231,6 +232,7 @@ async function runSingleMode(runContext, parsed, timeout) {
     sourceFile: parsed.sourceFiles[0],
     mutationConfig: runContext.mutationConfig,
     createRunner: runContext.createRunner,
+    copyAnyway: runContext.copyAnyway,
     targetLine: parsed.targetLine,
     timeout,
     preflightTimeout: runContext.preflightTimeout,
