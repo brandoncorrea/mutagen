@@ -33,8 +33,9 @@ not clean — it's wrong.
 
 ### Units
 
-- **Durations are milliseconds,** and the name says so: `CLOSE_LIMIT_MS`, `preflightMs`. An
-  option or field that Vitest or Jest names, such as `timeout` or `duration`, keeps its name.
+- **Durations are milliseconds,** and the name says so: `CLOSE_LIMIT_MS`, `preflightMs`. A
+  published option or field, such as `preflightTimeout`, keeps its name, and so does one
+  that Vitest or Jest names, such as `timeout`.
 - **Lines and columns count from 1.** A name says when one doesn't.
 
 Anything with only one possible unit, such as a count, needs none in its name.
@@ -139,8 +140,9 @@ its answer. They never make the decision themselves.
 
 - Which mutants a source has, what a run's outcome means and what the score is are
   decisions. They need no file and no process, only the source text or the outcome.
-- `src/cli/` and `src/runners/` are edges. So are the parts of `src/core/` that copy files
-  or call git: keep them in files of their own.
+- The edges are in `src/cli/`, `src/runners/` and the parts of `src/core/` that touch
+  files, git, the clock or the terminal. A decision beside an edge has a file of its own,
+  as `src/runners/vitest-verdict.js` does.
 
 ## No Unnecessary Ceremony
 
