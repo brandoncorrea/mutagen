@@ -23,8 +23,8 @@ import { copyAnywayError } from '../../../src/core/env-files.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  createTestRunner, fakeWorktree, LOOPS, mockFs, runnerWithLoopingRuns,
-  sourceCode, testMutators
+  createTestRunner, fakeWorktree, LOOPS, mockFs, reportOfSurvivorsAt,
+  runnerWithLoopingRuns, sourceCode, testMutators
 } from '../helpers.js'
 import { PREFLIGHT_BREAKDOWN_MSG } from '../../../src/cli/runner/shared.js'
 import { REPORT, survivor } from './retest-helpers.js'
@@ -44,7 +44,8 @@ beforeEach(() => {
   }))
   mockFs(readFileSync, {
     ...SOURCES,
-    [resolve(REPORT)]: JSON.stringify({ survivors: [survivor('src/a.js')] })
+    [resolve(REPORT)]:
+      JSON.stringify(reportOfSurvivorsAt([survivor('src/a.js')]))
   })
 })
 
@@ -131,7 +132,8 @@ describe.each([
   const timesListed = text => text.split(LEFT_OUT).length - 1
 
   beforeEach(() => {
-    const report = { survivors: [survivor('src/a.js'), survivor('src/b.js')] }
+    const report =
+      reportOfSurvivorsAt([survivor('src/a.js'), survivor('src/b.js')])
     mockFs(readFileSync, { ...SOURCES, [resolve(REPORT)]: JSON.stringify(report) })
   })
 

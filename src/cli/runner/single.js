@@ -10,10 +10,8 @@ import { relative } from 'node:path'
 import { isRunLeftGoing, judgeMutant } from '../../core/judge-mutant.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
 import { STATUS } from '../../core/mutation-status.js'
-import {
-  countOutcomes, emptyOutcomes, recordOutcome
-} from '../../core/outcomes.js'
-import { toJsonMutants } from '../../core/report-data.js'
+import { emptyOutcomes, recordOutcome } from '../../core/outcomes.js'
+import { toAbortedEntry, toSourceEntry } from '../../core/report-data.js'
 import { printRunReport } from '../report.js'
 import {
   generateMutationsOrWarn, runPreflightTests, reportMutation, printBanner
@@ -21,16 +19,9 @@ import {
 import { createWorker } from './worker.js'
 
 /**
- * @returns {{
- *   survived: number,
- *   killed: number,
- *   timedOut: number,
- *   jsonData: {
- *     path: string,
- *     mutants: Array
- *   },
- *   error?: boolean
- * }}
+ * Resolves to the source's entry in the report, with its path
+ * (toSourceEntry, or toAbortedEntry when its tests didn't pass on the
+ * original).
  */
 export async function runSingle(options) {
   const { sourceFile, createRunner, copyAnyway } = options
@@ -57,13 +48,12 @@ export async function runOnWorker(worker, options) {
     sourceFile,
     targetLine,
     mutationConfig,
-    survivorsOnly,
     retestMutations
   } = options
   const preflight = await runPreflightTests(out, worker, {
     limit: options.preflightTimeout, noteLeftOut: options.noteLeftOut
   })
-  if (preflight.error) return preflight
+  if (preflight.aborted) return toAbortedEntry(sourceFile, preflight.aborted)
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 
   const original = readFileSync(sourceFile, 'utf-8')
@@ -87,14 +77,11 @@ export async function runOnWorker(worker, options) {
       ...mutations[i]
     })
 
-  printRunReport(mutations, outcomes, out, { parseError })
-
-  return {
-    ...countOutcomes(outcomes),
-    jsonData: toJsonMutants(sourceFile, outcomes, {
-      survivorsOnly, parseError, baseline: preflight.baseline
-    })
-  }
+  const entry = toSourceEntry(sourceFile, outcomes, {
+    parseError, baseline: preflight.baseline
+  })
+  printRunReport(out, entry)
+  return entry
 }
 
 /**

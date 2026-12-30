@@ -60,8 +60,8 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runIncremental(false, null)
 
-      expect(result.totalKilled).toBe(1)
-      expect(result.totalSurvived).toBe(1)
+      expect(result.killed).toBe(1)
+      expect(result.survived).toBe(1)
       expect(createRunner).not.toHaveBeenCalled()
     })
 
@@ -112,8 +112,8 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runIncremental(false, null)
 
-      expect(result.totalKilled).toBe(1)
-      expect(result.totalSurvived).toBe(0)
+      expect(result.killed).toBe(1)
+      expect(result.survived).toBe(0)
     })
 
     it('runs all files on first run with no previous report', async () => {
@@ -131,7 +131,7 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runIncremental(true, null)
 
-      expect(result.totalSurvived).toBe(1)
+      expect(result.survived).toBe(1)
       const reportCalls = writeFileSync.mock.calls.filter(([path]) => path === resolve(reportPath))
       expect(reportCalls.length).toBeGreaterThanOrEqual(1)
       const report = JSON.parse(reportCalls.at(-1)[1])
@@ -162,7 +162,7 @@ describe('createManualRunner', () => {
       const result = await manual.runIncremental(false, null)
 
       expect(createRunner).toHaveBeenCalledTimes(2)
-      expect(result.totalKilled).toBe(2)
+      expect(result.killed).toBe(2)
     })
 
     it('updates hashes in report when nothing changed and jsonOutput is true', async () => {
@@ -369,8 +369,8 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runIncremental(false, null)
 
-      expect(result.totalKilled).toBe(1)
-      expect(result.totalSurvived).toBe(1)
+      expect(result.killed).toBe(1)
+      expect(result.survived).toBe(1)
     })
 
     it('prints incremental summary with cached + batch grand totals', async () => {
@@ -409,8 +409,8 @@ describe('createManualRunner', () => {
       const result = await manual.runIncremental(false, null)
 
       // Grand totals: 1 batch killed + 1 cached killed = 2, 0 batch survived + 1 cached survived = 1
-      expect(result.totalKilled).toBe(2)
-      expect(result.totalSurvived).toBe(1)
+      expect(result.killed).toBe(2)
+      expect(result.survived).toBe(1)
       const output = lines.join('\n')
       expect(output).toContain('Killed: 2')
       expect(output).toContain('Survived: 1')
@@ -665,6 +665,25 @@ describe('createManualRunner', () => {
       expect(errors.join('\n')).not.toContain('Warning')
     })
 
+    it('warns of a previous report it can\'t read, saying why, and runs every source', async () => {
+      existsSync.mockReturnValue(true)
+      mockFs({ [resolve('src/a.js')]: sourceCode, [reportPath]: '{"files":' })
+      const errors = []
+
+      const manual = createTestRunner({
+        mutators: testMutators, sources: ['src/a.js'],
+        createRunner: async () => fakeRunner([
+          { passed: true }, { passed: false, killedBy: ['t.test.js'] }
+        ]),
+        out: { ...noop, error: text => errors.push(text) }
+      })
+      const result = await manual.runIncremental(false, null)
+
+      expect(result.killed).toBe(1)
+      expect(errors.join('')).toMatch(
+        /^Warning: could not read .*manual-report\.json: .*JSON.*, so every source is run again\n$/)
+    })
+
     it('does not write intermediate reports when jsonOutput is false', async () => {
       const src = resolve('src/a.js')
       existsSync.mockReturnValue(false)
@@ -752,7 +771,8 @@ describe('createManualRunner', () => {
       })
 
       it('does not run again a cached file with no mutants that parses', async () => {
-        const { createRunner, errors } = await runUnchanged('const a = 1', { mutants: [] })
+        const { createRunner, errors } = await runUnchanged(
+          'const a = 1', { status: 'no-mutants', mutants: [] })
 
         expect(createRunner).not.toHaveBeenCalled()
         expect(errors).toBe('')

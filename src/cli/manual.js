@@ -10,8 +10,8 @@ import { prepareMutationConfig } from '../core/generate.js'
 import { resolveGlobs } from '../core/resolve-globs.js'
 import { runBatch } from './runner/index.js'
 import { runIncremental } from './incremental.js'
-import { defaultOut, isString } from './shared.js'
-import { run } from './dispatch.js'
+import { defaultOut, displayPath } from './shared.js'
+import { checkedContext, incrementalConfig, run } from './dispatch.js'
 
 /**
  * Create a manual mutation runner with project-specific config.
@@ -31,9 +31,16 @@ import { run } from './dispatch.js'
  * @param {number} [config.timeout=null] - default per-mutation timeout in ms
  * @param {number} [config.preflightTimeout=null] - how long the tests have
  *   to finish on the original source, in ms (5 minutes when not set)
+ * @returns {Object} `run(argv)` and `main()`, the command, and `runBatch`
+ *   and `runIncremental`, which resolve to the run's account, whose
+ *   `passed` is the command's verdict, and reject where the command would
+ *   not run, with what it would say
  */
 export function createManualRunner(config) {
   const {
+    include,
+    exclude,
+    cwd,
     mutators,
     skipNodes,
     createRunner,
@@ -45,18 +52,20 @@ export function createManualRunner(config) {
     out = defaultOut()
   } = config
 
-  const sources = resolveSources(config)
-  const testSources = resolveTestSources(config)
+  const { files: sources, unmatched } = resolveSources(config)
+  const { files: testSources, unmatched: unmatchedTests } =
+    resolveTestSources(config)
   const mutationConfig = prepareMutationConfig({ mutators, skipNodes })
   const reportPath = `${reportDir}/${reportFile}`
 
   const runContext = {
     mutationConfig,
     sources,
+    sourcePatterns: { include, exclude, cwd, unmatched },
     testSources,
+    unmatchedTests,
     createRunner,
     copyAnyway,
-    reportDir,
     reportPath,
     configTimeout,
     configPreflightTimeout,
@@ -64,16 +73,19 @@ export function createManualRunner(config) {
   }
 
   return {
-    runBatch: (jsonOutput, timeout, sourcesToRun) =>
-      runBatch(runContext, jsonOutput, timeout, sourcesToRun),
-    runIncremental: (jsonOutput, timeout) => {
-      const cachePath = isString(jsonOutput) ? jsonOutput : reportPath
-      const incrementalConfig = {
-        sources, testSources, reportDir, reportPath: cachePath,
-        runBatch: (jsonOutput, timeout, sources, options) =>
-          runBatch({ ...runContext, ...options }, jsonOutput, timeout, sources)
-      }
-      return runIncremental(incrementalConfig, jsonOutput, timeout, out)
+    async runBatch(jsonOutput, timeout, sourcesToRun) {
+      const context = checkedContext(runContext, sourcesToRun
+        ? { sourceFiles: sourcesToRun, jsonOutput }
+        : { allMode: true, jsonOutput })
+      return runBatch(
+        context, jsonOutput, timeout || configTimeout, sourcesToRun)
+    },
+    async runIncremental(jsonOutput, timeout) {
+      const context =
+        checkedContext(runContext, { incrementalMode: true, jsonOutput })
+      return runIncremental(
+        incrementalConfig(context, jsonOutput), jsonOutput,
+        timeout || configTimeout, out)
     },
     run: argv => run(runContext, argv),
     async main() {
@@ -91,8 +103,10 @@ function resolveTestSources({ testSources, testInclude, testExclude, cwd }) {
   })
 }
 
+/** The files listed, each once, or else those that match the patterns. */
 function resolveSources({ sources, include, exclude, cwd }) {
-  return sources?.length ? sources
-    : include ? resolveGlobs({ include, exclude, cwd })
-    : []
+  if (!sources?.length && include)
+    return resolveGlobs({ include, exclude, cwd })
+  const byPath = new Map(sources?.map(file => [displayPath(file), file]))
+  return { files: [...byPath.values()], unmatched: [] }
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-  countOutcomes, emptyOutcomes, inOriginalPaths, recordOutcome
+  emptyOutcomes, inOriginalPaths, recordOutcome
 } from '../../src/core/outcomes.js'
 import { STATUS } from '../../src/core/mutation-status.js'
 
@@ -92,22 +92,6 @@ describe('recordOutcome', () => {
     recordOutcome(outcomes, mutation, { status: STATUS.ERROR, error: 'crashed' })
 
     expect(outcomes.errored).toEqual([{ ...mutation, error: 'crashed' }])
-  })
-})
-
-describe('countOutcomes', () => {
-  it('counts each verdict, with timeouts among the killed', () => {
-    const outcomes = {
-      killed: [mutation],
-      survived: [mutation, mutation],
-      timedOut: [mutation],
-      inconclusive: [mutation, mutation, mutation],
-      errored: []
-    }
-
-    expect(countOutcomes(outcomes)).toEqual({
-      killed: 2, survived: 2, timedOut: 1, inconclusive: 3, errored: 0
-    })
   })
 })
 

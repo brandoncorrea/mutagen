@@ -3,28 +3,28 @@
  * Orchestrates sequential or parallel runs with pooled workers.
  */
 
-import { resolve, relative } from 'node:path'
+import { resolve } from 'node:path'
 
-import {
-  writeStructuredReportFile, tryLoadJson
-} from '../../core/report-data.js'
+import { readReport } from '../../core/read-report.js'
+import { writeStructuredReportFile } from '../../core/report-data.js'
+import { accountFor } from '../../core/run-account.js'
 import { createBatchWorker } from './batch-worker.js'
 import { leftOutNote } from './shared.js'
 import { printSingleBanner, runOnWorker } from './single.js'
 import { runParallel, createWorkerPool } from './parallel.js'
-import { printScoreLine, printAutoDiffLine } from '../report.js'
+import { printAutoDiffLine } from '../report.js'
 import { createProgressReporter } from '../progress.js'
-import { isString, parallelWorkerCount, HEADER_SEPARATOR } from '../shared.js'
+import {
+  displayPath, isString, parallelWorkerCount, HEADER_SEPARATOR
+} from '../shared.js'
+import { printScoreAndNotes, printScoreLine } from '../summary.js'
 import { autoDiffSummary } from '../auto-diff.js'
 
-/**
- * @returns {{ totalSurvived, totalKilled, totalTimedOut,
- *   failures, fileResults }}
- */
+/** Resolves to the run's account (core/run-account.js). */
 export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
   const {
-    mutationConfig, createRunner, copyAnyway, reportDir, reportPath,
-    sources, survivorsOnly, progress, out, onFileComplete
+    mutationConfig, createRunner, copyAnyway, reportPath, minScore,
+    sources, leftOut, survivorsOnly, progress, out, onFileComplete
   } = runContext
   const filesToRun = sourcesToRun || sources
 
@@ -32,40 +32,32 @@ export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
   out.log(`MUTAGEN — BATCH MODE`)
   out.log(`   Sources: ${filesToRun.length} file(s)\n`)
 
-  const result = await accumulateResults(filesToRun, {
+  const filesRun = await runFiles(filesToRun, {
     mutationConfig, createRunner, copyAnyway, timeout,
     preflightTimeout: runContext.preflightTimeout,
     parallel: runContext.parallel, survivorsOnly, progress, out,
     onFileComplete
   })
+  const files = { ...filesRun, ...leftOut }
+  const account = accountFor(files, minScore)
 
   if (jsonOutput) {
     const outputPath = isString(jsonOutput) ? jsonOutput : reportPath
-    const previous = tryLoadJson(resolve(outputPath))
-    const stats = writeStructuredReportFile(
-      outputPath, result.fileResults
-    )
-    printScoreLine(
-      out, { ...stats, aborted: result.failures }, filesToRun.length,
-      outputPath
-    )
-    printAutoDiffLine(
-      out, autoDiffSummary(previous, result.fileResults)
-    )
+    const { report: previous } = readReport(resolve(outputPath))
+    writeStructuredReportFile(outputPath, files, { minScore })
+    printScoreLine(out, account, outputPath)
+    printAutoDiffLine(out, autoDiffSummary(previous, files))
   }
 
-  printBatchSummary(out, filesToRun.length, result)
+  printBatchSummary(out, account)
 
-  return result
+  return account
 }
 
-async function accumulateResults(filesToRun, options) {
+/** Runs each source, and resolves to their entries, by path. */
+async function runFiles(filesToRun, options) {
   const { parallel, createRunner, copyAnyway, progress, out } = options
-  const totals = {
-    survived: 0, killed: 0, timedOut: 0, inconclusive: 0, errored: 0,
-    failures: 0, unparsed: 0
-  }
-  const fileResults = {}
+  const files = {}
 
   const reporter = createBatchReporter(filesToRun, progress, out)
   const workerCount = parallelWorkerCount(parallel)
@@ -77,41 +69,31 @@ async function accumulateResults(filesToRun, options) {
   const worker = createBatchWorker({ createRunner, copyAnyway })
 
   const noteLeftOut = leftOutNote(out)
-  const accumulator = { totals, fileResults }
 
   try {
     for (const fileToRun of filesToRun) {
-      await processOneFile(
+      const { path, ...entry } = await runFile(
         resolve(fileToRun), options,
-        { reporter, workerCount, pool, worker, noteLeftOut }, accumulator
+        { reporter, workerCount, pool, worker, noteLeftOut }
       )
-      options.onFileComplete?.(accumulator.fileResults)
+      files[path] = entry
+      options.onFileComplete?.(files)
     }
   } finally {
     if (pool) await pool.close()
     await worker.close()
   }
 
-  return {
-    totalSurvived: totals.survived,
-    totalKilled: totals.killed,
-    totalTimedOut: totals.timedOut,
-    totalInconclusive: totals.inconclusive,
-    totalErrored: totals.errored,
-    totalUnparsed: totals.unparsed,
-    failures: totals.failures,
-    fileResults
-  }
+  return files
 }
 
-async function processOneFile(
+async function runFile(
   sourceFile,
   {
     mutationConfig, createRunner, timeout, preflightTimeout, parallel,
     survivorsOnly, out
   },
-  { reporter, workerCount, pool, worker, noteLeftOut },
-  { totals, fileResults }
+  { reporter, workerCount, pool, worker, noteLeftOut }
 ) {
   reporter.startFile(sourceFile)
   const runOptions = {
@@ -125,20 +107,11 @@ async function processOneFile(
     out,
     onProgress: reporter.dot
   }
-  const { error, jsonData, ...counts } = parallel
+  const entry = parallel
     ? await runParallel({ ...runOptions, workerCount, pool })
     : await runOnBatchWorker(worker, runOptions)
   reporter.endFile()
-
-  if (error) {
-    totals.failures++
-  } else {
-    for (const [verdict, count] of Object.entries(counts))
-      totals[verdict] += count
-    const { path, ...entry } = jsonData
-    fileResults[path] = entry
-    if (jsonData.parseError) totals.unparsed++
-  }
+  return entry
 }
 
 async function runOnBatchWorker(worker, runOptions) {
@@ -155,38 +128,27 @@ function createBatchReporter(filesToRun, progress, out) {
       startFile() {},
       endFile() {}
     }
-  const displayPaths = filesToRun.map(
-    filePath => relative(process.cwd(), resolve(filePath))
-  )
   const reporter = createProgressReporter(
-    displayPaths, { write: out.error }
+    filesToRun.map(displayPath), { write: out.error }
   )
   return {
     startFile(absPath) {
-      reporter.startFile(relative(process.cwd(), absPath))
+      reporter.startFile(displayPath(absPath))
     },
     dot: status => reporter.dot(status),
     endFile() { reporter.endFile() }
   }
 }
 
-function printBatchSummary(out, fileCount, result) {
-  const { totalKilled, totalSurvived, totalTimedOut, failures } = result
-  const { totalInconclusive, totalErrored, totalUnparsed } = result
+function printBatchSummary(out, account) {
+  const { fileCount, killed, survived, aborted } = account
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`BATCH SUMMARY`)
   out.log(HEADER_SEPARATOR)
   out.log(
-    `Files: ${fileCount}  |  Killed: ${totalKilled}` +
-    `  |  Survived: ${totalSurvived}  |  Errors: ${failures}`
+    `Files: ${fileCount}  |  Killed: ${killed}` +
+    `  |  Survived: ${survived}  |  Errors: ${aborted}`
   )
-  if (totalTimedOut)
-    out.log(`Timed out: ${totalTimedOut} (counted as killed)`)
-  if (totalInconclusive)
-    out.log(`Inconclusive: ${totalInconclusive} (not shown killed)`)
-  if (totalErrored)
-    out.log(`Errored: ${totalErrored} (runs that broke down, or not run)`)
-  if (totalUnparsed)
-    out.log(`Not parsed: ${totalUnparsed} (no mutants, not tested)`)
+  printScoreAndNotes(out, account)
   out.log(`${HEADER_SEPARATOR}\n`)
 }

@@ -18,7 +18,8 @@ import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
 import {
-  testMutators, fakeRunner, mockFs as _mockFs, fakeWorktree, createTestRunner
+  testMutators, fakeRunner, mockFs as _mockFs, fakeWorktree, createTestRunner,
+  reportOfSurvivorsAt
 } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
@@ -64,7 +65,7 @@ describe('the closing line of a run over a source that does not parse', () => {
   ])('names it, %s', async (_name, argv) => {
     const { errors } = await runOverUnparsedSource(argv)
 
-    expect(errors).toMatch(/ \| 0 survived \| 1 not parsed \(not tested\) \| 100\.0%\n$/)
+    expect(errors).toMatch(/ \| 0 survived \| 1 not parsed \(not tested\) \| score none \(no mutant ran\)\n$/)
   })
 
   it('names nothing when the source parses', async () => {
@@ -97,8 +98,7 @@ describe('--retest over a source that no longer parses', () => {
   it('does not say its survivors are gone, or killed', async () => {
     const { logs } = await retest()
 
-    expect(logs).not.toContain('no longer exist')
-    expect(logs).not.toContain('all survivors gone')
+    expect(logs).not.toContain('not found where')
     expect(logs).not.toContain('are now killed')
   })
 
@@ -118,7 +118,7 @@ describe('--retest over a source that no longer parses', () => {
     const { errors } = await retest('--json', 'reports/retest.json')
 
     expect(errors).toContain(
-      'Score: 100% (0/0) | 0 survivors | 1 not parsed (not tested)'
+      'Score: none (no mutant ran) | 0 survivors | 1 not parsed (not tested)'
       + ' | 1 files → reports/retest.json\n'
     )
   })
@@ -139,11 +139,11 @@ describe('--retest over sources that parse', () => {
     { files: { ...parsing, [resolve('reports/latest.json')]: report } }
   )
 
-  it('names no file as not parsed in the summary, or says all are killed', async () => {
+  it('names no file as not parsed in the summary, and says none was retested', async () => {
     const { logs } = await retest('--json', 'reports/retest.json')
 
     expect(logs).not.toMatch(/not parsed/i)
-    expect(logs).toContain('All retestable survivors are now killed.')
+    expect(logs).toContain('No survivor was retested.')
   })
 
   it('names none in the score line of its report', async () => {
@@ -163,11 +163,8 @@ describe('--retest over a source that parses and one that does not', () => {
   const survivor = file => ({
     id: mutationId(file, 1, '=== → !=='), file, line: 1, name: '=== → !=='
   })
-  const report = JSON.stringify({
-    score: 0, total: 2, killed: 0, survived: 2, timedOut: 0,
-    files: {},
-    survivors: [survivor('src/a.js'), survivor('src/b.js')]
-  })
+  const report = JSON.stringify(
+    reportOfSurvivorsAt([survivor('src/a.js'), survivor('src/b.js')]))
 
   it('counts only the one that does not', async () => {
     const { logs } = await runOverUnparsedSource(

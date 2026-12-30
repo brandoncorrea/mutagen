@@ -52,7 +52,7 @@ If mutation source is ever written to the original project directory instead of 
 Mutagen reads previous reports (for incremental/retest/diff modes) and writes new reports (JSON).
 
 - [ ] Report paths come from CLI args or config — not from report content
-- [ ] `tryLoadJson` handles parse failures gracefully — no crashes on malformed JSON
+- [ ] `readReport` gives the problem with a file that is no report — no crashes on malformed JSON
 - [ ] Report directories are created with `mkdirSync({ recursive: true })` — no symlink-following attacks in the report path
 - [ ] Report content is serialized via `JSON.stringify` — no code execution from report data
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -12,9 +13,8 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 import { mutationId, assignMutationIds } from '../../src/core/mutation-id.js'
-import { calculateScore } from '../../src/core/mutation-status.js'
 import {
-  toJsonMutants, tryLoadJson,
+  toAbortedEntry, toSourceEntry,
   writeStructuredReportFile, buildStructuredReport
 } from '../../src/core/report-data.js'
 
@@ -70,17 +70,7 @@ describe('assignMutationIds', () => {
 })
 
 
-describe('calculateScore', () => {
-  it('computes killed / total * 100', () => {
-    expect(calculateScore(4, 5)).toBeCloseTo(80.0)
-  })
-
-  it('returns 100 when total is zero', () => {
-    expect(calculateScore(0, 0)).toBe(100)
-  })
-})
-
-describe('toJsonMutants', () => {
+describe('toSourceEntry', () => {
   it('converts killed and survived results to mutant format', () => {
     const results = {
       killed: [
@@ -102,7 +92,7 @@ describe('toJsonMutants', () => {
       ]
     }
 
-    const output = toJsonMutants('/project/src/foo.js', results)
+    const output = toSourceEntry('/project/src/foo.js', results)
     expect(output.mutants).toHaveLength(2)
 
     const killed = output.mutants.find(mutant => mutant.status === 'killed')
@@ -121,7 +111,7 @@ describe('toJsonMutants', () => {
       survived: []
     }
 
-    const output = toJsonMutants('/project/src/foo.js', results)
+    const output = toSourceEntry('/project/src/foo.js', results)
     const relPath = output.path
     const expectedId = mutationId(relPath, 5, '=== → !==')
     expect(output.mutants[0].id).toBe(expectedId)
@@ -134,7 +124,7 @@ describe('toJsonMutants', () => {
       survived: [{ line: 6, column: 3, name: '+ → -', original: 'c', mutated: 'd' }]
     }
 
-    const { mutants } = toJsonMutants('/project/src/foo.js', results)
+    const { mutants } = toSourceEntry('/project/src/foo.js', results)
     expect(mutants.map(({ line, column }) => [line, column]))
       .toEqual([[5, 9], [6, 3]])
   })
@@ -144,7 +134,7 @@ describe('toJsonMutants', () => {
       killed: [{ line: 3, name: 'x', original: 'a', mutated: 'b', killedBy: [] }],
       survived: []
     }
-    const output = toJsonMutants('/project/src/foo.js', results)
+    const output = toSourceEntry('/project/src/foo.js', results)
     expect(output.mutants[0]).not.toHaveProperty('killedBy')
   })
 
@@ -157,7 +147,7 @@ describe('toJsonMutants', () => {
       ]
     }
 
-    const output = toJsonMutants('/project/src/foo.js', results)
+    const output = toSourceEntry('/project/src/foo.js', results)
     expect(output.mutants).toHaveLength(1)
     expect(output.mutants[0].status).toBe('timeout')
     expect(output.mutants[0].name).toBe('&& → ||')
@@ -176,7 +166,7 @@ describe('toJsonMutants', () => {
       }]
     }
 
-    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+    const [mutant] = toSourceEntry('/project/src/foo.js', results).mutants
 
     expect(mutant.failures).toEqual([{ file: 'tests/a.test.js', test: 'waits', cause }])
   })
@@ -193,7 +183,7 @@ describe('toJsonMutants', () => {
       }]
     }
 
-    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+    const [mutant] = toSourceEntry('/project/src/foo.js', results).mutants
 
     expect(mutant).toMatchObject({
       status: 'inconclusive',
@@ -213,7 +203,7 @@ describe('toJsonMutants', () => {
       }]
     }
 
-    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+    const [mutant] = toSourceEntry('/project/src/foo.js', results).mutants
 
     expect(mutant).toMatchObject({ status: 'error', error: 'worker crashed' })
   })
@@ -228,7 +218,7 @@ describe('toJsonMutants', () => {
       survived: []
     }
 
-    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+    const [mutant] = toSourceEntry('/project/src/foo.js', results).mutants
 
     expect(mutant.failures).toEqual([{ file: 'tests/a.test.js', test: 'adds' }])
   })
@@ -239,7 +229,7 @@ describe('toJsonMutants', () => {
       survived: [{ line: 3, column: 1, name: 'x', original: 'a', mutated: 'b', unfinished: [], errors: [] }]
     }
 
-    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+    const [mutant] = toSourceEntry('/project/src/foo.js', results).mutants
 
     expect(Object.keys(mutant).sort())
       .toEqual(['column', 'id', 'line', 'mutated', 'name', 'original', 'status'])
@@ -259,7 +249,7 @@ describe('toJsonMutants', () => {
       ]
     }
 
-    const output = toJsonMutants('/project/src/foo.js', results)
+    const output = toSourceEntry('/project/src/foo.js', results)
     const survived = output.mutants[0]
     expect(survived.coveredBy).toEqual(['tests/math.test.js'])
   })
@@ -272,7 +262,7 @@ describe('toJsonMutants', () => {
       ]
     }
 
-    const output = toJsonMutants('/project/src/foo.js', results)
+    const output = toSourceEntry('/project/src/foo.js', results)
     expect(output.mutants[0]).not.toHaveProperty('coveredBy')
   })
 
@@ -284,91 +274,31 @@ describe('toJsonMutants', () => {
       ]
     }
 
-    const output = toJsonMutants('/project/src/foo.js', results)
+    const output = toSourceEntry('/project/src/foo.js', results)
     expect(output.mutants[0]).not.toHaveProperty('coveredBy')
   })
 
   it('produces a relative path', () => {
-    const output = toJsonMutants(process.cwd() + '/src/foo.js', { killed: [], survived: [] })
-    expect(output.path).toBe('src/foo.js')
+    const output = toSourceEntry(process.cwd() + '/src/foo.js', { killed: [], survived: [] })
+    expect(output.path).toBe(join('src', 'foo.js'))
   })
 
-  it('keeps only survived, inconclusive and errored mutants when survivorsOnly is true: --incremental reruns the sources of the last two', () => {
-    const results = {
-      killed: [{ line: 5, name: 'x', original: 'a', mutated: 'b', killedBy: ['t.js'] }],
-      survived: [{ line: 10, name: 'y', original: 'c', mutated: 'd' }],
-      timedOut: [{ line: 15, name: 'z', original: 'e', mutated: 'f' }],
-      inconclusive: [{ line: 20, name: 'v', original: 'g', mutated: 'h' }],
-      errored: [{ line: 25, name: 'w', original: 'i', mutated: 'j' }]
-    }
-
-    const output = toJsonMutants('/project/src/foo.js', results, { survivorsOnly: true })
-
-    expect(output.mutants.map(({ status }) => status))
-      .toEqual(['survived', 'inconclusive', 'error'])
-  })
-
-  it('includes all mutants when survivorsOnly is false', () => {
+  it('holds the mutants of every outcome', () => {
     const results = {
       killed: [{ line: 5, name: 'x', original: 'a', mutated: 'b', killedBy: ['t.js'] }],
       survived: [{ line: 10, name: 'y', original: 'c', mutated: 'd' }],
       timedOut: [{ line: 15, name: 'z', original: 'e', mutated: 'f' }]
     }
 
-    const output = toJsonMutants('/project/src/foo.js', results, { survivorsOnly: false })
+    const output = toSourceEntry('/project/src/foo.js', results)
     expect(output.mutants).toHaveLength(3)
-  })
-})
-
-
-describe('tryLoadJson', () => {
-  afterEach(() => {
-    readFileSync.mockReset()
-  })
-
-  it('parses valid JSON from a file', () => {
-    const data = { files: {}, score: 100 }
-    readFileSync.mockReturnValue(JSON.stringify(data))
-
-    const result = tryLoadJson('/tmp/report.json')
-
-    expect(result).toEqual(data)
-  })
-
-  it('returns undefined and calls out on read error', () => {
-    readFileSync.mockImplementation(() => { throw new Error('ENOENT') })
-    const out = { log: vi.fn(), error: vi.fn() }
-
-    const result = tryLoadJson('/tmp/missing.json', out)
-
-    expect(result).toBeUndefined()
-    expect(out.error).toHaveBeenCalledWith(expect.stringContaining('Warning'))
-    expect(out.error).toHaveBeenCalledWith(expect.stringContaining('missing.json'))
-  })
-
-  it('returns undefined and calls out on invalid JSON', () => {
-    readFileSync.mockReturnValue('not valid json {{{')
-    const out = { log: vi.fn(), error: vi.fn() }
-
-    const result = tryLoadJson('/tmp/bad.json', out)
-
-    expect(result).toBeUndefined()
-    expect(out.error).toHaveBeenCalledWith(expect.stringContaining('Warning'))
-  })
-
-  it('returns undefined silently when no out callback provided', () => {
-    readFileSync.mockImplementation(() => { throw new Error('ENOENT') })
-
-    const result = tryLoadJson('/tmp/missing.json')
-
-    expect(result).toBeUndefined()
   })
 })
 
 
 describe('buildStructuredReport', () => {
   it('counts inconclusive and errored mutants in the total, not among the killed', () => {
-    const { report, stats } = buildStructuredReport({
+    const { report } = buildStructuredReport({
       'a.js': { mutants: [
         { status: 'killed', name: 'w' },
         { status: 'survived', name: 'x' },
@@ -377,7 +307,7 @@ describe('buildStructuredReport', () => {
       ]}
     })
 
-    expect(stats).toEqual({
+    expect(report).toMatchObject({
       score: 25,
       total: 4,
       killed: 1,
@@ -389,29 +319,26 @@ describe('buildStructuredReport', () => {
     expect(report.files['a.js']).toMatchObject({ score: 25, total: 4 })
   })
 
-  it('returns report and stats from file results', () => {
-    const { report, stats } = buildStructuredReport({
+  it('returns the report and the run\'s account from its files', () => {
+    const { report, account } = buildStructuredReport({
       'a.js': { mutants: [{ status: 'killed', name: 'x', original: 'a', mutated: 'b' }] }
     })
 
-    expect(stats.killed).toBe(1)
-    expect(stats.survived).toBe(0)
-    expect(stats.total).toBe(1)
+    expect(account).toMatchObject({ killed: 1, survived: 0, total: 1 })
     expect(report.killed).toBe(1)
     expect(report.files['a.js'].killed).toBe(1)
   })
 
   it('computes score as percentage of killed over total', () => {
-    const { report, stats } = buildStructuredReport({
+    const { report } = buildStructuredReport({
       'a.js': { mutants: [
         { status: 'killed', name: 'x' },
         { status: 'survived', name: 'y' }
       ]}
     })
 
-    expect(stats.score).toBe(50)
     expect(report.score).toBe(50)
-    expect(stats.total).toBe(2)
+    expect(report.total).toBe(2)
   })
 
   it('rounds score without floating-point artifacts', () => {
@@ -420,21 +347,20 @@ describe('buildStructuredReport', () => {
       ...Array.from({ length: 6 }, () => ({ status: 'killed', name: 'x' })),
       { status: 'survived', name: 'y' }
     ]
-    const { stats } = buildStructuredReport({ 'a.js': { mutants } })
-    expect(stats.score).toBe(85.7)
-    expect(stats.score.toString()).not.toMatch(/\d{4,}/)
+    const { report } = buildStructuredReport({ 'a.js': { mutants } })
+    expect(report.score).toBe(85.7)
+    expect(report.score.toString()).not.toMatch(/\d{4,}/)
   })
 
-  it('defaults score to 100% when no mutants exist', () => {
-    const { report, stats } = buildStructuredReport({})
+  it('has no score when no mutants exist', () => {
+    const { report } = buildStructuredReport({})
 
-    expect(stats.score).toBe(100)
-    expect(report.score).toBe(100)
+    expect(report.score).toBeNull()
   })
 
   it('includes deltas when provided', () => {
     const deltas = { fixes: [], regressions: [] }
-    const { report } = buildStructuredReport({}, deltas)
+    const { report } = buildStructuredReport({}, { deltas })
 
     expect(report.deltas).toEqual(deltas)
   })
@@ -463,43 +389,45 @@ describe('buildStructuredReport', () => {
   })
 
   it('counts timeout mutants as killed and tracks timedOut separately', () => {
-    const { stats } = buildStructuredReport({
+    const { report } = buildStructuredReport({
       'a.js': { mutants: [{ status: 'timeout', name: 'x' }] }
     })
 
-    expect(stats.killed).toBe(1)
-    expect(stats.timedOut).toBe(1)
+    expect(report.killed).toBe(1)
+    expect(report.timedOut).toBe(1)
   })
 
-  it('per-file score defaults to 100% when mutants array is empty', () => {
+  it('gives a file with no mutants no score, and says it has none', () => {
     const { report } = buildStructuredReport({
       'a.js': { mutants: [] }
     })
 
-    expect(report.files['a.js'].score).toBe(100)
+    expect(report.files['a.js'])
+      .toMatchObject({ status: 'no-mutants', score: null })
   })
 
   it('handles file entries without mutants arrays (old structured format)', () => {
-    const { report, stats } = buildStructuredReport({
+    const { report } = buildStructuredReport({
       'a.js': { score: 66.7, killed: 2, total: 3 },
       'b.js': { mutants: [{ status: 'killed', name: 'x' }] }
     })
 
-    expect(stats.killed).toBe(3)
-    expect(report.files['a.js']).toEqual({ score: 66.7, killed: 2, total: 3 })
+    expect(report.killed).toBe(3)
+    expect(report.files['a.js']).toEqual({ status: 'judged', score: 66.6, killed: 2, total: 3 })
     expect(report.files['b.js'].killed).toBe(1)
     expect(report.files['b.js'].mutants).toBeDefined()
     // Summary-only entry should NOT have mutants key
     expect(report.files['a.js']).not.toHaveProperty('mutants')
   })
 
-  it('defaults missing summary stats to zero/100 for entries without mutants', () => {
-    const { report, stats } = buildStructuredReport({
+  it('counts nothing in an entry with neither mutants nor counts', () => {
+    const { report } = buildStructuredReport({
       'a.js': {}
     })
 
-    expect(stats.killed).toBe(0)
-    expect(report.files['a.js']).toEqual({ score: 100, killed: 0, total: 0 })
+    expect(report.killed).toBe(0)
+    expect(report.files['a.js'])
+      .toEqual({ status: 'no-mutants', score: null, killed: 0, total: 0 })
   })
 
   it('is pure — does not perform I/O', () => {
@@ -574,6 +502,22 @@ describe('writeStructuredReportFile', () => {
     expect(written.survivors[0].coveredBy).toEqual(['t.js'])
   })
 
+  it('leaves out of a survivor a coveredBy that names no test', () => {
+    writeStructuredReportFile('out.json', {
+      'a.js': { mutants: [{ status: 'survived', name: 'x', coveredBy: [] }] }
+    })
+
+    const written = JSON.parse(writeFileSync.mock.calls[0][1])
+    expect(written.survivors[0]).not.toHaveProperty('coveredBy')
+  })
+
+  it('makes the folders the report goes in', () => {
+    writeStructuredReportFile('reports/new/out.json', {})
+
+    expect(mkdirSync)
+      .toHaveBeenCalledWith(resolve('reports/new'), { recursive: true })
+  })
+
   it('handles mutants without original/mutated fields', () => {
     writeStructuredReportFile('out.json', {
       'a.js': { mutants: [{ status: 'survived', name: 'x' }] }
@@ -584,16 +528,16 @@ describe('writeStructuredReportFile', () => {
     expect(written.survivors[0].mutated).toBeUndefined()
   })
 
-  it('defaults score to 100% when no mutants exist', () => {
+  it('has no score when no mutants exist', () => {
     writeStructuredReportFile('out.json', {})
 
     const written = JSON.parse(writeFileSync.mock.calls[0][1])
-    expect(written.score).toBe(100)
+    expect(written.score).toBeNull()
   })
 
   it('includes deltas when provided', () => {
     const deltas = { fixes: [], regressions: [] }
-    writeStructuredReportFile('out.json', {}, deltas)
+    writeStructuredReportFile('out.json', {}, { deltas })
 
     const written = JSON.parse(writeFileSync.mock.calls[0][1])
     expect(written.deltas).toEqual(deltas)
@@ -606,14 +550,14 @@ describe('writeStructuredReportFile', () => {
     expect(written).not.toHaveProperty('deltas')
   })
 
-  it('includes extra fields in written report when provided', () => {
-    const extra = {
+  it('includes the files\' hashes in the written report when provided', () => {
+    const hashes = {
       sourceHashes: { 'a.js': 'abc123' },
       testHashes: { 't.js': 'def456' }
     }
     writeStructuredReportFile('out.json', {
       'a.js': { mutants: [{ status: 'killed', name: 'x' }] }
-    }, undefined, extra)
+    }, { hashes })
 
     const written = JSON.parse(writeFileSync.mock.calls[0][1])
     expect(written.sourceHashes).toEqual({ 'a.js': 'abc123' })
@@ -621,7 +565,7 @@ describe('writeStructuredReportFile', () => {
     expect(written.killed).toBe(1)
   })
 
-  it('omits extra fields when not provided', () => {
+  it('omits the hashes when not provided', () => {
     writeStructuredReportFile('out.json', {
       'a.js': { mutants: [{ status: 'killed', name: 'x' }] }
     })
@@ -651,19 +595,19 @@ describe('writeStructuredReportFile', () => {
     expect(written.survivors).toHaveLength(0)
   })
 
-  it('defaults file score to 100% when mutants array is empty', () => {
+  it('gives a file no score when mutants array is empty', () => {
     writeStructuredReportFile('out.json', {
       'a.js': { mutants: [] }
     })
 
     const written = JSON.parse(writeFileSync.mock.calls[0][1])
-    expect(written.files['a.js'].score).toBe(100)
+    expect(written.files['a.js'].score).toBeNull()
   })
 
   it('writes JSON to stdout when outputPath is -', () => {
     const stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
 
-    const stats = writeStructuredReportFile('-', {
+    const account = writeStructuredReportFile('-', {
       'a.js': { mutants: [{ status: 'killed', name: 'x' }] }
     })
 
@@ -672,38 +616,91 @@ describe('writeStructuredReportFile', () => {
     expect(stdoutSpy).toHaveBeenCalledTimes(1)
     const written = JSON.parse(stdoutSpy.mock.calls[0][0])
     expect(written.killed).toBe(1)
-    expect(stats.killed).toBe(1)
+    expect(account.killed).toBe(1)
     stdoutSpy.mockRestore()
   })
 })
 
 describe('a file that does not parse, in a report', () => {
-  it('toJsonMutants gives its entry the parse error', () => {
-    const output = toJsonMutants('/project/src/foo.js', {}, { parseError: 'Unexpected token (1:10)' })
+  it('toSourceEntry gives its entry the parse error', () => {
+    const output = toSourceEntry('/project/src/foo.js', {}, { parseError: 'Unexpected token (1:10)' })
 
     expect(output.mutants).toEqual([])
     expect(output.parseError).toBe('Unexpected token (1:10)')
   })
 
-  it('toJsonMutants gives a file that parses no parseError field', () => {
-    expect(toJsonMutants('/project/src/foo.js', {})).not.toHaveProperty('parseError')
+  it('toSourceEntry gives a file that parses no parseError field', () => {
+    expect(toSourceEntry('/project/src/foo.js', {})).not.toHaveProperty('parseError')
   })
 
-  it('buildStructuredReport keeps the parse error in the file entry, and counts the files', () => {
-    const { report, stats } = buildStructuredReport({
+  it('buildStructuredReport keeps the parse error in the file entry, whose status says so', () => {
+    const { report } = buildStructuredReport({
       'src/bad.js': { mutants: [], parseError: 'Unexpected token (1:10)' },
       'src/empty.js': { mutants: [] }
     })
 
-    expect(report.files['src/bad.js'].parseError).toBe('Unexpected token (1:10)')
+    expect(report.files['src/bad.js']).toMatchObject({
+      status: 'not-parsed', parseError: 'Unexpected token (1:10)', score: null
+    })
     expect(report.files['src/empty.js']).not.toHaveProperty('parseError')
-    expect(stats.unparsed).toBe(1)
-    expect(report).not.toHaveProperty('unparsed')
+  })
+})
+
+describe('toAbortedEntry', () => {
+  it('has why the source was aborted, and its failing tests by file and name', () => {
+    const entry = toAbortedEntry(process.cwd() + '/src/foo.js', {
+      passed: false,
+      reason: 'its tests did not pass on the original source',
+      killedBy: ['tests/a.test.js'],
+      failures: [{
+        file: 'tests/a.test.js', test: 'adds', errors: ['no'], cause: 'error'
+      }],
+      unfinished: [],
+      errors: ['Error: boom']
+    })
+
+    expect(entry).toEqual({
+      path: join('src', 'foo.js'),
+      status: 'aborted',
+      reason: 'its tests did not pass on the original source',
+      mutants: [],
+      killedBy: ['tests/a.test.js'],
+      failures: [{ file: 'tests/a.test.js', test: 'adds', cause: 'error' }],
+      errors: ['Error: boom']
+    })
+  })
+})
+
+describe('what a report says of the run', () => {
+  const report = options => buildStructuredReport({
+    'a.js': { mutants: [
+      { status: 'killed', name: 'x' }, { status: 'survived', name: 'y' }
+    ] }
+  }, options).report
+
+  it('has not passed with a survivor and no least score', () => {
+    expect(report().passed).toBe(false)
   })
 
-  it('buildStructuredReport has no unparsed count when every file parses', () => {
-    const { stats } = buildStructuredReport({ 'src/empty.js': { mutants: [] } })
+  it('has passed with a score of at least the one given', () => {
+    expect(report({ minScore: 50 }).passed).toBe(true)
+    expect(report({ minScore: 51 }).passed).toBe(false)
+  })
 
-    expect(stats).not.toHaveProperty('unparsed')
+  it('has a source\'s status and counts above its mutants, for whoever reads it', () => {
+    expect(Object.keys(report().files['a.js']))
+      .toEqual(['status', 'score', 'total', 'killed', 'mutants'])
+  })
+
+  it('replaces what a last report\'s entry says of itself', () => {
+    const { report } = buildStructuredReport({
+      'a.js': {
+        score: 100, killed: 9, total: 9,
+        mutants: [{ status: 'survived', name: 'y' }]
+      }
+    })
+
+    expect(report.files['a.js'])
+      .toMatchObject({ status: 'judged', score: 0, killed: 0, total: 1 })
   })
 })

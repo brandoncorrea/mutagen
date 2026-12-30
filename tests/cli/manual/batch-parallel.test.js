@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { resolve } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -70,6 +71,25 @@ describe.each(FIRST_SOURCES_RUNNING_NO_MUTANT)('--all --parallel, when the first
   it('runs it on a runner made for that source', () => {
     expect(createRunner).toHaveBeenCalledWith(
       NEXT_IN_COPY, expect.objectContaining({ root: TEMP_ROOT }))
+  })
+})
+
+describe('--all --parallel, once it ends', () => {
+  it('has closed its runners, however long that takes', async () => {
+    mockFs({ [FIRST]: sourceCode })
+    let isClosed = false
+    const close = async () => {
+      await setImmediate()
+      isClosed = true
+    }
+    const manual = createTestRunner({
+      mutators: testMutators, sources: ['src/a.js'],
+      createRunner: async () => ({ ...fakeRunner([]), close })
+    })
+
+    await manual.run(['--all', '--parallel', '1'])
+
+    expect(isClosed).toBe(true)
   })
 })
 

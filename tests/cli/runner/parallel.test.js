@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -24,7 +24,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { PREFLIGHT_TIMED_OUT } from '../../../src/core/preflight-limit.js'
 import { PREFLIGHT_ABORT_MSG, preflightTimeoutMessage } from '../../../src/cli/runner/shared.js'
 import { DEFAULT_WORKER_COUNT } from '../../../src/cli/shared.js'
-import { testMutators, sourceCode, genericArrowSource, noop, fakePool, fakePoolRunner, mockFs as _mockFs, outcomes } from '../helpers.js'
+import { accountOf, testMutators, sourceCode, genericArrowSource, noop, fakePool, fakePoolRunner, mockFs as _mockFs, outcomes } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -94,33 +94,8 @@ describe('runParallel', () => {
       expect.arrayContaining([expect.objectContaining({ line: 1 })]),
       expect.objectContaining({ timeout: undefined })
     )
-    expect(result.killed).toBe(1)
-    expect(result.survived).toBe(0)
-  })
-
-  it('returns same shape as runSingle: survived, killed, timedOut, jsonData', async () => {
-    mockFs({ [resolve('src/a.js')]: sourceCode })
-    const poolRun = vi.fn().mockResolvedValue(outcomes({
-      killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
-      survived: [],
-      timedOut: []
-    }))
-    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
-
-    const result = await runParallel({
-      sourceFile: resolve('src/a.js'),
-      mutationConfig,
-      createRunner: vi.fn(),
-      workerCount: 2,
-      out: noop
-    })
-
-    expect(result).toHaveProperty('survived', 0)
-    expect(result).toHaveProperty('killed', 1)
-    expect(result).toHaveProperty('timedOut', 0)
-    expect(result).toHaveProperty('jsonData')
-    expect(result.jsonData).toHaveProperty('path')
-    expect(result.jsonData).toHaveProperty('mutants')
+    expect(accountOf(result).killed).toBe(1)
+    expect(accountOf(result).survived).toBe(0)
   })
 
   it('passes timeout to pool.run', async () => {
@@ -384,28 +359,6 @@ describe('runParallel', () => {
     expect(progressLines[0]).toContain('survived')
   })
 
-  it('filters JSON to only survivors when survivorsOnly is true', async () => {
-    mockFs({ [resolve('src/a.js')]: sourceCode })
-    const mutation = { line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}' }
-    const poolRun = vi.fn().mockResolvedValue(outcomes({
-      killed: [{ ...mutation, killedBy: ['t.js'] }],
-      survived: [],
-      timedOut: []
-    }))
-    createPool.mockReturnValue({ ...fakePool(), run: poolRun, close: vi.fn().mockResolvedValue() })
-
-    const result = await runParallel({
-      sourceFile: resolve('src/a.js'),
-      mutationConfig,
-      createRunner: vi.fn(),
-      workerCount: 2,
-      survivorsOnly: true,
-      out: noop
-    })
-
-    expect(result.jsonData.mutants).toHaveLength(0)
-  })
-
   it('reuses external pool when provided instead of creating a new one', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const poolRun = vi.fn().mockResolvedValue(outcomes({
@@ -429,7 +382,7 @@ describe('runParallel', () => {
     expect(externalPool.switchFile).toHaveBeenCalledWith(resolve('src/a.js'))
     expect(poolRun).toHaveBeenCalled()
     expect(poolClose).not.toHaveBeenCalled()
-    expect(result.killed).toBe(1)
+    expect(accountOf(result).killed).toBe(1)
   })
 
   it('emits ordered progress without polluting mutation objects', async () => {
@@ -567,7 +520,13 @@ describe('runParallel, before it runs any mutant', () => {
 
     const { result, errors } = await runOnPool(pool)
 
-    expect(result).toEqual({ error: true })
+    expect(result).toEqual({
+      path: join('src', 'a.js'),
+      status: 'aborted',
+      reason: 'its tests did not pass on the original source',
+      mutants: [],
+      failures: [{ file: 'tests/a.test.js', test: 'adds', cause: undefined }]
+    })
     expect(pool.run).not.toHaveBeenCalled()
     expect(errors).toBe(PREFLIGHT_ABORT_MSG
       + '\nFailing tests:\n  tests/a.test.js › adds\n    AssertionError: no\n')
@@ -580,7 +539,12 @@ describe('runParallel, before it runs any mutant', () => {
 
     const { result, errors } = await runOnPool(pool, { preflightTimeout: 90_000 })
 
-    expect(result).toEqual({ error: true })
+    expect(result).toEqual({
+      path: join('src', 'a.js'),
+      status: 'aborted',
+      reason: 'its tests did not finish on the original source within 90 seconds',
+      mutants: []
+    })
     expect(pool.run).not.toHaveBeenCalled()
     expect(errors).toBe(preflightTimeoutMessage(90_000))
   })
@@ -595,7 +559,7 @@ describe('runParallel, before it runs any mutant', () => {
 
     const { result } = await runOnPool(pool)
 
-    expect(result.jsonData.baseline).toBe(412)
+    expect(result.baseline).toBe(412)
   })
 
   it('closes the pool it made when the tests fail on the original', async () => {
@@ -1081,7 +1045,7 @@ describe('runParallel with a file that does not parse', () => {
   })
 
   it('puts the parse error in the file\'s report entry', () => {
-    expect(result.jsonData.parseError).toMatch(/^Unexpected token/)
+    expect(result.parseError).toMatch(/^Unexpected token/)
   })
 
   it('says the file is not tested, not that all mutations were killed', () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { resolve } from 'node:path'
-import { computeDeltas, writeMergedReport } from '../../../src/cli/incremental-report.js'
+import { computeDeltas } from '../../../src/cli/incremental-report.js'
 import { mutationId } from '../../../src/core/mutation-id.js'
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -367,37 +367,6 @@ describe('incremental deltas', () => {
   })
 })
 
-describe('writeMergedReport', () => {
-  it('does not mutate the fileResults object when merging cached files', () => {
-    const fileResults = {
-      'src/changed.js': {
-        mutants: [{ id: 'x1', name: 'x', status: 'killed', killedBy: ['t.test.js'] }]
-      }
-    }
-    const originalKeys = Object.keys(fileResults)
-    const previousReport = {
-      files: {
-        'src/cached.js': {
-          mutants: [{ id: 'z1', name: 'z', status: 'killed', killedBy: ['t.test.js'] }]
-        }
-      }
-    }
-
-    writeMergedReport({ log: () => {}, error: () => {} }, {
-      config: { reportDir: 'reports/mutation', reportPath: 'reports/mutation/report.json' },
-      previous: { previousReport },
-      classification: {
-        unchangedSources: ['src/cached.js'],
-        currentHashes: {},
-        currentTestHashes: {}
-      },
-      fileResults
-    })
-
-    expect(Object.keys(fileResults)).toEqual(originalKeys)
-  })
-})
-
 describe('computeDeltas', () => {
   it('defaults line to 0 when mutant has no location', () => {
     const previousReport = {
@@ -435,5 +404,26 @@ describe('computeDeltas', () => {
 
     const deltas = computeDeltas(previousReport, newFileResults, classification)
     expect(deltas.fixes[0].name).toBe('x')
+  })
+})
+
+describe('what computeDeltas makes of a mutant', () => {
+  const reportWith = status => ({ files: { 'a.js': {
+    mutants: status ? [{ id: 'x1', name: 'x', status, line: 1 }] : []
+  } } })
+
+  it.each([
+    ['survived', 'killed', 'a fix', { fixes: 1, regressions: 0 }],
+    ['survived', 'survived', 'neither', { fixes: 0, regressions: 0 }],
+    ['killed', 'survived', 'a regression', { fixes: 0, regressions: 1 }],
+    ['killed', 'killed', 'neither', { fixes: 0, regressions: 0 }],
+    [undefined, 'survived', 'a regression', { fixes: 0, regressions: 1 }],
+    [undefined, 'killed', 'neither', { fixes: 0, regressions: 0 }]
+  ])('that was %s and is %s is %s', (before, after, _name, expected) => {
+    const { fixes, regressions } = computeDeltas(
+      reportWith(before), reportWith(after).files, { unchangedSources: [] })
+
+    expect({ fixes: fixes.length, regressions: regressions.length })
+      .toEqual(expected)
   })
 })

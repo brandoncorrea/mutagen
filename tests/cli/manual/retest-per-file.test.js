@@ -39,7 +39,7 @@ describe('--retest over two files whose survivors all still exist', () => {
   })
 
   it('says of neither file that a survivor no longer exists', () => {
-    expect(logs).not.toContain('no longer exist')
+    expect(logs).not.toContain('not found where')
   })
 
   it('retests both survivors, and counts none skipped', () => {
@@ -73,11 +73,11 @@ describe('--retest over a file one of whose survivors moved, beside a file whose
   })
 
   it('says the moved one no longer exists, of its own file', () => {
-    expect(logs).toContain('src/a.js: 1 survivor(s) no longer exist (line shifted or code deleted)')
+    expect(logs).toContain('src/a.js: 1 survivor(s) not found where they were (line shifted or code changed)')
   })
 
   it('names no survivor of the other file as gone', () => {
-    expect(logs).not.toMatch(/src\/b\.js: \d+ survivor\(s\) no longer exist/)
+    expect(logs).not.toMatch(/src\/b\.js: \d+ survivor\(s\) not found/)
   })
 
   it('retests the survivors still there, in both files', () => {
@@ -87,7 +87,9 @@ describe('--retest over a file one of whose survivors moved, beside a file whose
 
   it('counts the moved one alone as skipped', () => {
     expect(logs).toContain('Retested: 2  |  Killed: 2  |  Still surviving: 0  |  Skipped: 1  |  Errors: 0')
-    expect(logs).toContain('1 could not be retested (code changed).')
+    expect(logs).toContain(
+      'This retest shows nothing of 1 survivor(s) not found where they were.'
+        + ' Run these sources in full: src/a.js.')
   })
 })
 
@@ -102,8 +104,8 @@ describe('--retest over a file whose survivors are all gone, beside one whose ar
   })
 
   it('says all its survivors are gone, as one survivor', () => {
-    expect(logs).toContain('src/a.js: 1 survivor(s) no longer exist (line shifted or code deleted)')
-    expect(logs).toContain('src/a.js: no matching mutations — all survivors gone')
+    expect(logs).toContain('src/a.js: 1 survivor(s) not found where they were (line shifted or code changed)')
+    expect(logs).not.toContain('src/a.js: retesting')
   })
 
   it('still retests the other file\'s survivor', () => {
@@ -117,7 +119,10 @@ describe('--retest over a report with a file that has no survivors', () => {
   beforeEach(async () => {
     ({ logs } = await retest(
       {
-        files: { 'src/a.js': { total: 1 }, 'src/b.js': { total: 1 } },
+        files: {
+          'src/a.js': { killed: 0, total: 1 },
+          'src/b.js': { killed: 1, total: 1 }
+        },
         survivors: [survivor('src/a.js')]
       },
       { 'src/a.js': sourceCode, 'src/b.js': sourceCode }
@@ -145,7 +150,7 @@ describe('--retest over a file that does not parse, beside one whose survivors a
   })
 
   it('says of neither file that a survivor no longer exists', () => {
-    expect(logs).not.toContain('no longer exist')
+    expect(logs).not.toContain('not found where')
   })
 
   it('counts none skipped', () => {
@@ -164,12 +169,15 @@ describe('--retest over a file that no longer exists, beside one whose survivors
   })
 
   it('names no survivor of the other file as gone', () => {
-    expect(logs).not.toContain('no longer exist')
+    expect(logs).not.toMatch(/src\/b\.js: \d+ survivor\(s\) not found/)
   })
 
   it('counts its survivors alone as skipped, since its code is gone', () => {
     expect(logs).toContain('Retested: 1  |  Killed: 1  |  Still surviving: 0  |  Skipped: 1  |  Errors: 0')
-    expect(logs).toContain('1 could not be retested (code changed).')
+    expect(logs).toContain(
+      'This retest shows nothing of 1 survivor(s) not found where they were.'
+        + ' Not found, so run them in full where they are now, if they moved:'
+        + ' src/a.js.')
   })
 })
 

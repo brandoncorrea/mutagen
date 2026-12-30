@@ -12,7 +12,8 @@ describe('printDiffReport', () => {
       ],
       regressions: [],
       newMutants: [],
-      removedMutants: []
+      removedMutants: [],
+      undecided: []
     }
     const before = { files: { 'a.js': { mutants: [makeMutant('m1', 'x', 'survived')] } } }
     const after = { files: { 'a.js': { mutants: [makeMutant('m1', 'x', 'killed')] } } }

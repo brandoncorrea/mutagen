@@ -5,6 +5,7 @@
 import { resolve } from 'node:path'
 
 import { MAX_PREFLIGHT_TIMEOUT_MS } from '../core/preflight-limit.js'
+import { isString } from './shared.js'
 
 const usageMessage = `\
 Usage: mutagen <source-file>... [options]
@@ -30,23 +31,26 @@ Options:
   --preflight-timeout N
                      How long the tests have to finish on the original
                      source, in ms (default: 5 minutes)
-  --parallel [N]     Run mutations in parallel (default: 2 workers, max 32)
+  --parallel [N]     Run mutations in parallel, on 1 to 32 workers
+                     (default: 2)
   --quiet            Suppress per-mutation output; print summary to stderr
   --progress         Show compact per-file dot notation progress on stderr
   --survivors-only   Only display surviving mutations in output; the JSON
-                     report keeps inconclusive and errored ones too
+                     report holds every mutation all the same
   --min-score N      Exit 1 if mutation score is below N percent, a
                      mutant errored, a file could not be parsed or its
                      tests did not pass on the original source
-  --changed          Only test files changed in git (--all and --incremental)
+  --changed [base]   Only run the source files git says have changed since
+                     HEAD, or on this branch since it left the base, say
+                     origin/main (--all and --incremental)
 
 Exit codes:
-  0    All mutants were killed (or dry-run/diff succeeded)
+  0    All mutants were killed, or there were none to run (or
+       dry-run/diff succeeded)
   1    Surviving, inconclusive or errored mutants, a file that could not
-       be parsed or whose tests did not pass on the original source, or
-       errors; with --min-score, a score below it, an errored mutant, or
-       a file that could not be parsed or whose tests did not pass on
-       the original source`
+       be parsed or whose tests did not pass on the original source, no
+       source files, or errors; with --min-score, all of these but the
+       surviving and inconclusive mutants, and a score below it`
 
 const diffMessage =
   'Usage: npx mutagen --diff <before.json> <after.json> [--json]'
@@ -72,14 +76,15 @@ export function parseArgs(argv) {
 
 const BOOLEAN_FLAGS = new Set([
   '--all', '--incremental', '--dry-run', '--quiet', '--progress',
-  '--survivors-only', '--changed', '--help', '-h'
+  '--survivors-only', '--help', '-h'
 ])
 // Flags that take the argument after them, whatever it is
 const VALUE_FLAGS = new Set([
   '--line', '--timeout', '--preflight-timeout', '--min-score'
 ])
 // Flags that take the argument after them unless it is another flag
-const OPTIONAL_VALUE_FLAGS = new Set(['--parallel', '--json', '--retest'])
+const OPTIONAL_VALUE_FLAGS =
+  new Set(['--parallel', '--json', '--retest', '--changed'])
 const DIFF_FILE_COUNT = 2
 
 /**
@@ -112,15 +117,23 @@ function scanArgs(argv) {
   return { positionals, unknown, repeated }
 }
 
+/** Whether no value is there. A blank one is, though a wrong one. */
 function isFlagLike(arg) {
-  return !arg || arg.startsWith('--')
+  return arg === undefined || arg.startsWith('--')
 }
 
 /** The error for files a mode has no use for, or undefined. */
 function unusedFilesError(mode, positionals) {
   if (positionals.length)
-    return { error: `${mode} does not take these files: ${positionals.join(', ')}` }
+    return { error: `${mode} does not take these files: ${named(positionals)}` }
 }
+
+/** The arguments as they were given, a blank one in quotes, to be seen. */
+const named = args =>
+  args.map(arg => isBlank(arg) ? `'${arg}'` : arg).join(', ')
+
+/** Whether it is what a script passes on from a variable that isn't set. */
+const isBlank = arg => !arg.trim()
 
 function incrementalOptions(argv, positionals) {
   const stray = unusedFilesError('--incremental', positionals)
@@ -151,15 +164,19 @@ function commonOptions(argv) {
   if (parallel?.error) return parallel
   const minScore = parseNumericFlag(argv, '--min-score')
   if (minScore?.error) return minScore
+  const jsonOutput = parseJsonOutput(argv)
+  if (jsonOutput?.error) return jsonOutput
+  const changed = parseChanged(argv)
+  if (changed?.error) return changed
   return {
     timeout,
     preflightTimeout,
     parallel,
-    jsonOutput: parseJsonOutput(argv),
+    jsonOutput,
     quiet: hasFlag(argv, '--quiet'),
     progress: hasFlag(argv, '--progress'),
     survivorsOnly: hasFlag(argv, '--survivors-only'),
-    changed: hasFlag(argv, '--changed'),
+    changed,
     minScore
   }
 }
@@ -170,11 +187,13 @@ function diffOptions(argv, positionals) {
   const diffIdx = argv.indexOf('--diff')
   if (argv.length < diffIdx + 3)
     return { error: diffMessage }
+  const jsonOutput = parseJsonOutput(argv)
+  if (jsonOutput?.error) return jsonOutput
   return {
     diffMode: true,
     beforeFile: resolve(argv[diffIdx + 1]),
     afterFile: resolve(argv[diffIdx + 2]),
-    jsonOutput: parseJsonOutput(argv)
+    jsonOutput
   }
 }
 
@@ -183,7 +202,7 @@ function retestOptions(argv, positionals) {
   if (stray) return stray
   const idx = argv.indexOf('--retest')
   const next = argv[idx + 1]
-  if (isFlagLike(next))
+  if (isFlagLike(next) || isBlank(next))
     return { error: retestMessage }
   const timeout = parseNumericFlag(argv, '--timeout', { positive: true })
   if (timeout?.error) return timeout
@@ -191,19 +210,23 @@ function retestOptions(argv, positionals) {
   if (preflightTimeout?.error) return preflightTimeout
   const parallel = parseParallel(argv)
   if (parallel?.error) return parallel
+  const jsonOutput = parseJsonOutput(argv)
+  if (jsonOutput?.error) return jsonOutput
   return {
     retestMode: true,
     retestReport: resolve(next),
     timeout,
     preflightTimeout,
     parallel,
-    jsonOutput: parseJsonOutput(argv),
+    jsonOutput,
     quiet: hasFlag(argv, '--quiet'),
     progress: hasFlag(argv, '--progress')
   }
 }
 
 function sourceFileOptions(argv, files) {
+  if (hasFlag(argv, '--changed'))
+    return { error: '--changed needs --all or --incremental' }
   if (!files.length)
     return { error: usageMessage }
   const sourceFiles = files.map(file => resolve(file))
@@ -241,17 +264,18 @@ function parseParallelValue(args, idx) {
   if (isFlagLike(next))
     return true
   const value = Number(next)
-  if (isInvalidNumber(value))
-    return { error: '--parallel requires a numeric value' }
-  if (value > MAX_PARALLEL)
-    return { error: `--parallel maximum is ${MAX_PARALLEL}` }
+  if (!Number.isInteger(value) || value < 1 || value > MAX_PARALLEL)
+    return {
+      error: `--parallel takes a whole number from 1 to ${MAX_PARALLEL}`
+    }
   return value
 }
 
 function parseNumericFlag(args, flag, { positive } = {}) {
   const idx = args.indexOf(flag)
   if (idx < 0) return
-  const value = Number(args[idx + 1])
+  const given = args[idx + 1]
+  const value = given?.trim() ? Number(given) : NaN
   if (isInvalidNumber(value) || (positive && !value)) {
     const adj = positive ? 'positive ' : ''
     return { error: `${flag} requires a ${adj}numeric value` }
@@ -268,12 +292,25 @@ function parsePreflightTimeout(args) {
 }
 
 function parseJsonOutput(argv) {
-  const idx = argv.indexOf('--json')
+  const path = parseOptionalValue(argv, '--json')
+  return isString(path) && isBlank(path)
+    ? { error: `--json takes a path, or - for stdout, not '${path}'` }
+    : path
+}
+
+function parseChanged(argv) {
+  const base = parseOptionalValue(argv, '--changed')
+  return isString(base) && (isBlank(base) || base.startsWith('-'))
+    ? { error: `--changed takes a branch or a commit, not ${named([base])}` }
+    : base
+}
+
+/** The value after the flag, true when it has none, false without it. */
+function parseOptionalValue(argv, flag) {
+  const idx = argv.indexOf(flag)
   if (idx < 0) return false
   const next = argv[idx + 1]
-  if (isFlagLike(next))
-    return true
-  return next
+  return isFlagLike(next) ? true : next
 }
 
 function hasFlag(argv, flag) {

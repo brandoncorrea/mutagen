@@ -27,7 +27,7 @@ import { run, isMain } from '../../src/bin/mutagen.js'
 import { createManualRunner } from '../../src/cli/manual.js'
 import { createTempCopy } from '../../src/core/temp-copy.js'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
-import { testMutators } from '../cli/helpers.js'
+import { direntsOf, testMutators } from '../cli/helpers.js'
 
 // Pre-warm vitest module cache so pathToFileURL dynamic imports are fast
 import './fixtures/test-config.js'
@@ -233,7 +233,8 @@ describe('bin/mutagen CLI', () => {
       if (enc === 'utf-8') return sourceCode
       return Buffer.from(sourceCode)
     })
-    readdirSync.mockReturnValue(['src/a.js', 'src/vendor/v.js'])
+    readdirSync.mockImplementation(
+      cwd => direntsOf(cwd, ['src/a.js', 'src/vendor/v.js']))
 
     const runner = {
       run: vi.fn()

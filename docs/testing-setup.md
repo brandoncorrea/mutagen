@@ -189,7 +189,7 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 ### What NOT to mock
 
 - The AST engine (`ast-engine.js`) — test it directly with real source strings
-- Mutation status functions (`isKilled`, `isAlive`, `calculateScore`) — pure functions, no I/O
+- Mutation status functions (`isKilled`, `isAlive`) and the account of a run (`accountFor`) — pure functions, no I/O
 - Report data computation (`buildStructuredReport`) — pure functions, test with real data
 
 ## Shared Test Helpers
@@ -210,9 +210,19 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | `makeMutant(id, name, status, line)` | Creates a mutant object for report tests |
 | `capture()` | Returns `{ out, lines }` for capturing log output |
 | `hashOf(content)` | SHA-256 hash prefix for incremental mode tests |
+| `reportOfSurvivorsAt(survivors)` | The report of a run in which these mutants survived, for `--retest` |
+| `direntsOf(root, files, folders)` | What `readdirSync` gives for a folder with these files, asked for their types |
 | `twoMutantSource` | A source with two mutants: `'if (a === b && c === d) {}'` |
 | `threeMutantSource` | A source with three mutants: `'if (a === b && c === d && e === f) {}'` |
 | `runnerWithLoopingRuns(results)` | A runner whose runs come to `results` in turn, `LOOPS` for one that never ends until the runner's `abort()`; each run waits for the one before it, as one Vitest's do |
+
+### `tests/cli/memory-project.js`
+
+| Export | Purpose |
+|--------|---------|
+| `createMemoryProject(fs, createTempCopy, files)` | A project held in memory, given the mocks of `node:fs` and `createTempCopy`: `run(argv, config)` for the exit code and what was printed, `runner(config)` for the API, `readReport()`, `read(path)`, `write(path, text)`. Its runner's verdict on a mutant is written in the mutant |
+| `sourceWith(counts)` | A source with that many mutants of each verdict: `killed`, `timeout`, `survived`, `inconclusive`, `errored` |
+| `reportOfSurvivors(path, source)` | A report in which every mutant of the source survived |
 
 ### `tests/runners/reported-tasks.js`
 
@@ -258,7 +268,7 @@ instead. They take a few seconds each, so they run apart from the unit tests
 |--------|---------|
 | `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `writeFile(path, text)`, `resolve`, `throughSymlink()` (a path to the project through a symlink), `testFilesRun`, `forgetRuns`, `vitestStarts()` (how many Vitests started on a config that `recordStartOfVitest()` begins), `stuckWorkersFound()` (what a test file that `checkForStuckWorkers()` begins found of each worker stuck in a loop before it: `ended` or `running`), `remove` (the teardown) |
 | `buildProject(root, files)` | Builds such a project alone, on any platform, with nothing to end a process left running in it: for a test whose runs end by themselves |
-| `createProjectAnywhere(files)` | Such a project in a temp directory, for a test that runs on Windows too: `root`, `resolve`, `write(path, text)`, `linkedRoot()` (its root through a symlink, or a junction on Windows), `runMutagen(args)` (its exit code, and the mutants of the one source it reports on), `runMutagenForReport(args)` (its exit code and output, and the report's entry for each source), `copiesLeft()` (the copies of the project mutagen has left behind), `runMutagenForOutput(args)` (its exit code and output), `installVitestThatOnlySaysItIs(version)`, `remove` |
+| `createProjectAnywhere(files)` | Such a project in a temp directory, for a test that runs on Windows too: `root`, `resolve`, `write(path, text)`, `linkedRoot()` (its root through a symlink, or a junction on Windows), `git(...args)` (in the folder that holds the project's), `runMutagen(args)` (its exit code and output, its report, and the mutants of the first source in it), `copiesLeft()` (the copies of the project mutagen has left behind), `runMutagenForOutput(args)` (its exit code and output), `installVitestThatOnlySaysItIs(version)`, `remove` |
 | `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
 | `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
 | `ORIGINAL_MATH`, `ORIGINAL_TOTAL` | The originals of `src/math.js` and `src/total.js`, to write back after a mutant |

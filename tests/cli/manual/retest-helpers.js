@@ -9,7 +9,9 @@ import { resolve } from 'node:path'
 import { vi } from 'vitest'
 
 import { mutationId } from '../../../src/core/mutation-id.js'
-import { createTestRunner, fakeRunner, testMutators } from '../helpers.js'
+import {
+  createTestRunner, fakeRunner, reportOfSurvivorsAt, testMutators
+} from '../helpers.js'
 
 export const REPORT = 'reports/latest.json'
 
@@ -31,11 +33,13 @@ function killingRunner() {
 /**
  * Retests the report's survivors against the sources given, each by its
  * path from the working directory, with a runner from `runner` for each
- * file. With no report, there is none to read.
+ * file. The report's files are those with survivors, when it gives none.
+ * With no report, there is none to read.
  */
 export async function retest(report, sources, options = {}) {
   const { flags = [], runner = killingRunner, timeout } = options
-  serveFiles(report, sources)
+  serveFiles(
+    report && { ...reportOfSurvivorsAt(report.survivors), ...report }, sources)
   const lines = []
   const errors = []
   const manual = createTestRunner({

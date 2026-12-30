@@ -72,9 +72,9 @@ describe('parseArgs', () => {
       expect(result.help).toMatch(/1 .*a file that could not\s+be parsed or whose tests did not pass on the original source/)
     })
 
-    it('says that with --min-score the score decides, but an errored mutant, or a file not parsed or whose tests did not pass, still fails a run', () => {
+    it('says that with --min-score the score decides, but all else that fails a run still does', () => {
       const result = parseArgs(['--help'])
-      expect(result.help).toMatch(/with --min-score, a score below it, an errored mutant, or\s+a file that could not be parsed or whose tests did not pass on\s+the original source/)
+      expect(result.help).toMatch(/with --min-score, all of these but the\s+surviving and inconclusive mutants, and a score below it/)
     })
 
     it('says --min-score fails a run with a file it could not parse or whose tests did not pass on the original source', () => {
@@ -289,10 +289,9 @@ describe('parseArgs', () => {
     it('returns error when --parallel exceeds maximum', () =>
       expectErrorResult('--all', '--parallel', '999'))
 
-    it('accepts --parallel 0 as valid', () => {
-      const result = parseArgs(['--all', '--parallel', '0'])
-      expect(result.parallel).toBe(0)
-      expect(result).not.toHaveProperty('error')
+    it.each(['0', '0.5', '1.5', '33', '-1', 'abc', ' '])('takes no %j for a number of workers, and says what it takes', value => {
+      const result = parseArgs(['--all', '--parallel', value])
+      expect(result.error).toBe('--parallel takes a whole number from 1 to 32')
     })
 
     it('accepts --parallel 1 as valid', () => {
@@ -459,6 +458,9 @@ describe('parseArgs', () => {
       expect(result.error).toBe('--min-score requires a numeric value')
     })
 
+    it.each(['', ' '])('returns error when --min-score is blank, as an unset variable leaves it: %j', value =>
+      expectErrorResult('--all', '--min-score', value))
+
     it('returns error when --min-score value is non-numeric', () =>
       expectErrorResult('--all', '--min-score', 'abc'))
 
@@ -528,9 +530,25 @@ describe('parseArgs', () => {
       expect(result.changed).toBeUndefined()
     })
 
-    it('is not recognized in single-file mode (no effect)', () => {
-      const result = parseArgs(['source.js', '--changed'])
-      expect(result).not.toHaveProperty('error')
+    it('takes a base', () => {
+      const result = parseArgs(['--all', '--changed', 'origin/main', '--quiet'])
+      expect(result.changed).toBe('origin/main')
+      expect(result.quiet).toBe(true)
+    })
+
+    it('takes no single-dash option for a base', () => {
+      const result = parseArgs(['--all', '--changed', '-q'])
+      expect(result.error)
+        .toBe('--changed takes a branch or a commit, not -q')
+    })
+
+    it.each([
+      [['source.js', '--changed']],
+      // Which has taken source.js for the base
+      [['--changed', 'source.js']]
+    ])('needs a mode that runs the config\'s sources: %s', argv => {
+      expect(parseArgs(argv).error)
+        .toBe('--changed needs --all or --incremental')
     })
   })
 
@@ -591,5 +609,29 @@ describe('parseArgs', () => {
 
     it('returns error when --timeout is 0 (source file)', () =>
       expectErrorResult('source.js', '--timeout', '0'))
+  })
+
+  describe('a value that is blank, as an unset variable leaves it', () => {
+    it.each([
+      [['--all', '--changed', ''],
+        "--changed takes a branch or a commit, not ''"],
+      [['--incremental', '--changed', ' '],
+        "--changed takes a branch or a commit, not ' '"],
+      [['--all', '--parallel', ''],
+        '--parallel takes a whole number from 1 to 32'],
+      [['source.js', '--json', ''],
+        "--json takes a path, or - for stdout, not ''"],
+      [['--retest', 'last.json', '--json', ''],
+        "--json takes a path, or - for stdout, not ''"],
+      [['--diff', 'a.json', 'b.json', '--json', ''],
+        "--json takes a path, or - for stdout, not ''"],
+      [['--all', ''], "--all does not take these files: ''"]
+    ])('is refused, naming what it was given to: %j', (argv, message) => {
+      expect(parseArgs(argv).error).toBe(message)
+    })
+
+    it.each(['', ' '])('is no report to retest: %j', blank => {
+      expect(parseArgs(['--retest', blank]).error).toMatch(/^Usage: /)
+    })
   })
 })

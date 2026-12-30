@@ -28,7 +28,8 @@ import { readFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
 import {
   testMutators, sourceCode, mockFs as _mockFs, fakeWorktree,
-  createTestRunner, runnerAfterPreflight, outcomes, hashOf, setupPool
+  createTestRunner, runnerAfterPreflight, outcomes, hashOf, setupPool,
+  reportOfSurvivorsAt
 } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
@@ -277,15 +278,12 @@ describe.each([
 ])('the exit code of %s, which takes no --min-score', (_mode, flags) => {
   /** Retests the one survivor the last report gives the source. */
   function retestSurvivorOf(source, moreFlags) {
-    const report = {
-      files: {},
-      survivors: [{
-        id: mutationId(source, 1, '=== → !=='),
-        file: source,
-        line: 1,
-        name: '=== → !=='
-      }]
-    }
+    const report = reportOfSurvivorsAt([{
+      id: mutationId(source, 1, '=== → !=='),
+      file: source,
+      line: 1,
+      name: '=== → !=='
+    }])
     const argv = ['--retest', 'reports/latest.json', ...flags, ...moreFlags]
     return runMutagen(argv, {
       sources: [source],

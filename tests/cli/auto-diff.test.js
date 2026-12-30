@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 
 import { autoDiffSummary } from '../../src/cli/auto-diff.js'
+import { mutationId } from '../../src/core/mutation-id.js'
 import { makeMutant } from './helpers.js'
 
 function makeReport(files, survivors = []) {
@@ -240,5 +241,14 @@ describe('autoDiffSummary', () => {
     }
 
     expect(() => autoDiffSummary(previous, current)).not.toThrow()
+  })
+
+  it('finds the survivors of a report that gives them no id', () => {
+    const mutant = { id: mutationId('a.js', 4, 'x'), name: 'x', line: 4 }
+
+    expect(autoDiffSummary(
+      makeReport({}, [{ file: 'a.js', name: 'x', line: 4 }]),
+      { 'a.js': { mutants: [{ ...mutant, status: 'killed' }] } }
+    )).toContain('+1 newly killed')
   })
 })

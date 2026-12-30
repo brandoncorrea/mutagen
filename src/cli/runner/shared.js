@@ -47,9 +47,10 @@ function count(number, unit) {
  * Runs the tests against the original source, unless the runner already
  * has, and says why they fail when they do, naming test files by the paths
  * the runner gives. When they pass, it gives how long they took in ms, if
- * known, as the baseline. The options may be left out: limit is how long
- * the tests have, in ms, and noteLeftOut a leftOutNote of the whole run,
- * for a run of several sources.
+ * known, as the baseline, and when they don't, their result as aborted,
+ * with why the source is aborted as its reason. The options may be left
+ * out: limit is how long the tests have, in ms, and noteLeftOut a
+ * leftOutNote of the whole run, for a run of several sources.
  */
 export async function runPreflightTests(
   out, runner, { limit = PREFLIGHT_LIMIT_MS, noteLeftOut } = {}
@@ -124,7 +125,16 @@ function judgePreflight(
   out.error(abortMessage(preflight, limit))
   const details = describePreflightFailure(preflight)
   if (details) out.error(details)
-  return { error: true }
+  return { aborted: { ...preflight, reason: abortReason(preflight, limit) } }
+}
+
+/** Why the source is aborted, as its entry in the report says. */
+function abortReason({ brokeDown, timedOut }, limit) {
+  if (brokeDown) return 'its test runner broke down on the original source'
+  return timedOut
+    ? 'its tests did not finish on the original source within '
+      + describeDuration(limit)
+    : 'its tests did not pass on the original source'
 }
 
 function abortMessage({ brokeDown, timedOut }, limit) {

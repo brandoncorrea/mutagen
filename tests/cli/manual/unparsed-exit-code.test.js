@@ -26,7 +26,8 @@ import { readFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
 import {
   testMutators, sourceCode, mockFs as _mockFs, fakeWorktree,
-  createTestRunner, runnerAfterPreflight, outcomes, hashOf, setupPool
+  createTestRunner, runnerAfterPreflight, outcomes, hashOf, setupPool,
+  reportOfSurvivorsAt
 } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
@@ -183,7 +184,7 @@ describe.each([
   ['--retest --parallel', ['--parallel']]
 ])('the exit code of %s', (_mode, flags) => {
   const retestSurvivorsOf = (survivorFiles, files) => retest(
-    { files: {}, survivors: survivorFiles.map(survivor) }, { flags, files }
+    reportOfSurvivorsAt(survivorFiles.map(survivor)), { flags, files }
   )
 
   it('is 1 when a file with survivors no longer parses, though the tests now kill the survivors of the others', async () => {
@@ -203,15 +204,12 @@ describe.each([
 })
 
 describe('the exit code of --retest over a report that says a file did not parse', () => {
-  it('is 0 when the tests now kill every survivor, as that file has none to retest', async () => {
-    const report = {
-      files: {
-        'src/bad.js': { mutants: [], parseError: 'Unexpected token (1:10)' }
-      },
-      survivors: [survivor('src/good.js')]
-    }
+  it('is 1 though the tests now kill every survivor, as nothing is shown of that file', async () => {
+    const report = reportOfSurvivorsAt([survivor('src/good.js')])
+    report.files['src/bad.js'] =
+      { mutants: [], parseError: 'Unexpected token (1:10)' }
 
-    expect(await retest(report)).toBe(0)
+    expect(await retest(report)).toBe(1)
   })
 })
 

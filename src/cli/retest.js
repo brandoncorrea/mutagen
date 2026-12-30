@@ -4,28 +4,22 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { resolve, relative } from 'node:path'
+import { resolve } from 'node:path'
 
 import { assignMutationIds } from '../core/mutation-id.js'
-import { tryLoadJson, writeStructuredReportFile } from '../core/report-data.js'
+import { readReport } from '../core/read-report.js'
+import { untestedEntry, writeStructuredReportFile } from '../core/report-data.js'
+import { accountFor, SOURCE_STATUS } from '../core/run-account.js'
 import { runSingle, runParallel } from './runner/index.js'
 import { generateMutationsOrWarn, leftOutNote } from './runner/shared.js'
-import { printScoreLine } from './report.js'
-import { isString, totalsExitCode, HEADER_SEPARATOR } from './shared.js'
-
-/**
- * Extract retest targets from a structured report: each file with
- * survivors, mapped to the Set of its own survivors' IDs.
- */
-export function loadRetestTargets(report) {
-  const survivorIdsByFile = new Map()
-  for (const { id, file } of report.survivors || []) {
-    const survivorIds = survivorIdsByFile.get(file) ?? new Set()
-    if (id) survivorIds.add(id)
-    survivorIdsByFile.set(file, survivorIds)
-  }
-  return survivorIdsByFile
-}
+import {
+  loadRetestTargets, NONE_FOUND, retestProblem, unjudgedIn, unvouchedIn,
+  withUnjudged
+} from './retest-targets.js'
+import {
+  displayPath, isString, parallelWorkerCount, HEADER_SEPARATOR
+} from './shared.js'
+import { printScoreAndNotes, printScoreLine } from './summary.js'
 
 /**
  * Filter generated mutations to only those matching previous survivors.
@@ -43,59 +37,55 @@ export function filterMutationsToSurvivors(mutations, survivorIds) {
 /**
  * Run retest mode: load report, regenerate mutations for survivor files,
  * filter to only survivor mutations, and run them. `parsed.timeout` is
- * the timeout the run takes, the flag's or else the config's.
+ * the timeout the run takes, the flag's or else the config's. Resolves to
+ * the run's account, with a note of what the retest doesn't show, if
+ * anything, or to why there is nothing to do, with such a note too; to
+ * neither, having said so, when the report is not one to retest.
+ *
+ * What the report itself shows nothing of is in the account: the survivors
+ * killed don't make up for it.
  */
 export async function runRetest(runContext, parsed) {
   const { mutationConfig, createRunner, copyAnyway, out } = runContext
   const { timeout, retestReport: reportPath } = parsed
 
-  const report = tryLoadJson(reportPath, out)
-  if (!report) {
-    out.error(`Error: could not load report from ${reportPath}\n`)
-    return { exitCode: 1 }
-  }
-
-  if (!report.survivors?.length) {
-    out.log(`No survivors in report — nothing to retest.`)
-    return {
-      exitCode: 0,
-      stats: {
-        killed: 0,
-        survived: 0,
-        timedOut: 0,
-        fileCount: 0
-      }
-    }
+  const { report, problem } = loadRetestReport(reportPath)
+  if (problem) {
+    out.error(`Error: can't retest: ${problem}\n`)
+    return {}
   }
 
   const survivorIdsByFile = loadRetestTargets(report)
-  const fileCount = survivorIdsByFile.size
+  const unjudged = unjudgedIn(report, survivorIdsByFile)
+  const unvouched = unvouchedIn(report, survivorIdsByFile, unjudged)
+  const notice = noticeOfUnvouched(unvouched)
+  if (!survivorIdsByFile.size && !Object.keys(unjudged).length)
+    return {
+      nothingToDo: 'No survivors in report — nothing to retest.', note: notice
+    }
+
   printRetestHeader(out, reportPath, survivorIdsByFile)
 
-  const result = await retestFiles(survivorIdsByFile, {
+  const retested = await retestFiles(survivorIdsByFile, {
     mutationConfig, createRunner, copyAnyway, timeout,
     preflightTimeout: runContext.preflightTimeout,
     noteLeftOut: leftOutNote(out),
     parallel: parsed.parallel, out
   })
+  const account =
+    accountFor({ ...withUnjudged(retested, unjudged), ...unvouched })
 
-  writeRetestReport(out, parsed, fileCount, result)
-  printRetestSummary(out, result)
+  writeRetestReport(out, parsed, account)
+  printRetestSummary(out, account, accountFor(retested))
+  const notes = [noteOnUnshown(retested, unjudged), notice].filter(Boolean)
+  return { account, note: notes.join('\n') }
+}
 
-  const { totalSurvived, totalInconclusive, totalErrored } = result
-  return {
-    exitCode: totalsExitCode(result),
-    stats: {
-      killed: result.totalKilled,
-      survived: totalSurvived,
-      timedOut: result.totalTimedOut,
-      inconclusive: totalInconclusive,
-      errored: totalErrored,
-      unparsed: result.totalUnparsed,
-      aborted: result.failures,
-      fileCount
-    }
-  }
+function loadRetestReport(path) {
+  const { report, problem } = readReport(path)
+  if (problem) return { problem }
+  const reason = retestProblem(report)
+  return reason ? { problem: `${path}: ${reason}` } : { report }
 }
 
 function printRetestHeader(out, reportPath, survivorIdsByFile) {
@@ -116,48 +106,25 @@ function countSurvivors(survivorIdsByFile) {
   return count
 }
 
-const COUNTED = ['killed', 'survived', 'timedOut', 'inconclusive', 'errored']
-
+/** Each file's entry in the report, by path. */
 async function retestFiles(survivorIdsByFile, options) {
-  const totals = Object.fromEntries(COUNTED.map(count => [count, 0]))
-  let totalSkipped = 0
-  let failures = 0
-  let unparsed = 0
-  const fileResults = {}
-
-  for (const [file, survivorIds] of survivorIdsByFile) {
-    const result = await retestOneFile(file, survivorIds, options)
-    totalSkipped += result.skipped
-    if (result.unparsed) unparsed++
-    if (result.error) {
-      failures++
-    } else if (result.fileResult) {
-      for (const count of COUNTED)
-        totals[count] += result[count]
-      const { path, mutants } = result.fileResult
-      fileResults[path] = { mutants }
-    }
-  }
-
-  return {
-    totalKilled: totals.killed,
-    totalSurvived: totals.survived,
-    totalTimedOut: totals.timedOut,
-    totalInconclusive: totals.inconclusive,
-    totalErrored: totals.errored,
-    totalSkipped,
-    totalUnparsed: unparsed,
-    failures,
-    fileResults
-  }
+  const files = {}
+  for (const [file, survivorIds] of survivorIdsByFile)
+    files[file] = await retestOneFile(file, survivorIds, options)
+  return files
 }
 
+/**
+ * The file's entry, with how many of its survivors are no longer there to
+ * be retested as skipped, when any are.
+ */
 async function retestOneFile(file, survivorIds, options) {
   const { out } = options
-  const loaded = loadRetestMutations(file, survivorIds, options)
-  if (loaded.done) return loaded.result
+  const { entry, matched, skipped, absPath } =
+    loadRetestMutations(file, survivorIds, options)
+  const skips = skipped ? { skipped } : {}
+  if (entry) return { ...entry, ...skips }
 
-  const { matched, skipped, absPath } = loaded
   out.log(`  ${file}: retesting ${matched.length} mutation(s)`)
 
   const opts = {
@@ -173,121 +140,129 @@ async function retestOneFile(file, survivorIds, options) {
     retestMutations: matched
   }
 
-  const result = await runResult(options.parallel, opts)
-  if (result.error) return { skipped, error: true }
-  return toRetestResult(result, skipped)
+  const { path, ...retested } = await runResult(options, opts)
+  return { ...retested, ...skips }
 }
 
+/**
+ * The mutations of the file that match its survivors, or else its entry in
+ * the report, when there is none to run.
+ */
 function loadRetestMutations(file, survivorIds, { mutationConfig, out }) {
   const absPath = resolve(file)
-  let source
-  try {
-    source = readFileSync(absPath, 'utf-8')
-  } catch {
+  const source = readSource(absPath)
+  if (source === undefined) {
     out.error(`  Skipping ${file} — file not found\n`)
-    return { done: true, result: { skipped: survivorIds.size } }
+    return { entry: FILE_GONE, skipped: survivorIds.size }
   }
 
   const { mutations: allMutations, parseError } = generateMutationsOrWarn(
     out, source, mutationConfig, { sourceFile: absPath }
   )
-  if (parseError)
-    return { done: true, result: { skipped: 0, unparsed: true } }
+  if (parseError) return { entry: { mutants: [], parseError } }
 
-  const relPath = relative(process.cwd(), absPath)
-  assignMutationIds(allMutations, relPath)
+  assignMutationIds(allMutations, displayPath(file))
   const { matched, skipped } = filterMutationsToSurvivors(
     allMutations, survivorIds
   )
 
   if (skipped)
     out.log(
-      `  ${file}: ${skipped} survivor(s) no longer exist`
-      + ` (line shifted or code deleted)`
+      `  ${file}: ${skipped} survivor(s) not found where they were`
+      + ` (line shifted or code changed)`
     )
 
-  if (!matched.length) {
-    out.log(
-      `  ${file}: no matching mutations — all survivors gone`
-    )
-    return { done: true, result: { skipped } }
-  }
+  if (!matched.length) return { entry: NONE_FOUND, skipped }
 
-  return { done: false, matched, skipped, absPath }
+  return { matched, skipped, absPath }
 }
 
-function toRetestResult(result, skipped) {
-  const { killed, survived, timedOut, inconclusive, errored, jsonData } =
-    result
-  return {
-    skipped,
-    killed,
-    survived,
-    timedOut,
-    inconclusive,
-    errored,
-    fileResult: {
-      path: jsonData.path,
-      mutants: jsonData.mutants
-    }
+const FILE_GONE =
+  untestedEntry(SOURCE_STATUS.LEFT_OUT, 'the file was not found')
+
+/** The source's text, or undefined when there is no such file to read. */
+function readSource(path) {
+  try {
+    return readFileSync(path, 'utf-8')
+  } catch {
+    return undefined
   }
 }
 
-function runResult(parallel, options) {
-  const workerCount = typeof parallel === 'number'
-    ? parallel : undefined
+function runResult({ parallel }, options) {
   return parallel
-    ? runParallel({ ...options, workerCount })
+    ? runParallel({ ...options, workerCount: parallelWorkerCount(parallel) })
     : runSingle(options)
 }
 
-function writeRetestReport(out, parsed, fileCount, result) {
-  if (!parsed.jsonOutput) return
-  const outputPath = isString(parsed.jsonOutput)
-    ? parsed.jsonOutput
+function writeRetestReport(out, { jsonOutput }, account) {
+  if (!jsonOutput) return
+  const outputPath = isString(jsonOutput)
+    ? jsonOutput
     : 'reports/mutation/retest-report.json'
-  const stats = writeStructuredReportFile(
-    outputPath, result.fileResults
-  )
-  printScoreLine(
-    out, { ...stats, unparsed: result.totalUnparsed, aborted: result.failures },
-    fileCount, outputPath
-  )
+  writeStructuredReportFile(outputPath, account.files)
+  printScoreLine(out, account, outputPath)
 }
 
-function printRetestSummary(out, result) {
-  const { totalKilled, totalSurvived, totalTimedOut } = result
-  const { totalInconclusive, totalErrored, totalSkipped, failures } = result
-  const { totalUnparsed } = result
-  const undecided = totalInconclusive + totalErrored
+function printRetestSummary(out, account, retested) {
+  const { aborted, skipped, passed } = account
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`RETEST SUMMARY`)
   out.log(HEADER_SEPARATOR)
   out.log(
-    `Retested: ${totalKilled + totalSurvived + undecided}`
-    + `  |  Killed: ${totalKilled}`
-    + `  |  Still surviving: ${totalSurvived}`
-    + `  |  Skipped: ${totalSkipped}`
-    + `  |  Errors: ${failures}`
+    `Retested: ${retested.total}`
+    + `  |  Killed: ${retested.killed}`
+    + `  |  Still surviving: ${retested.survived}`
+    + `  |  Skipped: ${skipped}`
+    + `  |  Errors: ${aborted}`
   )
-  if (totalTimedOut)
-    out.log(`Timed out: ${totalTimedOut} (counted as killed)`)
-  if (totalInconclusive)
-    out.log(`Inconclusive: ${totalInconclusive} (not shown killed)`)
-  if (totalErrored)
-    out.log(`Errored: ${totalErrored} (runs that broke down, or not run)`)
-  if (totalUnparsed)
-    out.log(`Not parsed: ${totalUnparsed} (no mutants, not tested)`)
+  printScoreAndNotes(out, account)
   out.log(HEADER_SEPARATOR)
 
-  const allKilled =
-    !totalSurvived && !undecided && !failures && !totalUnparsed
-  if (allKilled && !totalSkipped)
-    out.log(`\nAll previous survivors are now killed!`)
-  else if (allKilled)
-    out.log(
-      `\nAll retestable survivors are now killed.`
-      + ` ${totalSkipped} could not be retested (code changed).`
-    )
+  if (passed && retested.total)
+    out.log(`\nAll ${skipped ? 'retested' : 'previous'} survivors are now killed!`)
   out.log('')
+}
+
+/**
+ * What the retest shows nothing of, and how to find out: the sources to
+ * run in full. Undefined when it shows what became of every mutant.
+ */
+function noteOnUnshown(retested, unjudged) {
+  const account = accountFor(withUnjudged(retested, unjudged))
+  const paths = Object.keys(account.files)
+    .filter(path => account.files[path].skipped || unjudged[path])
+  if (!paths.length) return
+  const isGone = path => readSource(resolve(path)) === undefined
+  const toRun = paths.filter(path => !isGone(path))
+  return [
+    accountFor(retested).total ? '' : 'No survivor was retested.',
+    `This retest shows nothing of ${unshown(account, unjudged)}.`,
+    listed('Run these sources in full', toRun),
+    listed('Not found, so run them in full where they are now, if they moved',
+      paths.filter(isGone))
+  ].filter(Boolean).join(' ')
+}
+
+/** Says that the report can't vouch for some sources, if there are any. */
+function noticeOfUnvouched(unvouched) {
+  const count = Object.keys(unvouched).length
+  if (count)
+    return `The last report can't vouch for ${count} source(s): an earlier`
+      + ' version wrote the same entry for a source with nothing to mutate'
+      + ' and for one it couldn\'t parse. A new run of them settles which:'
+      + ' --all, or --incremental on that report.'
+}
+
+function unshown({ skipped }, unjudged) {
+  const isUnjudged = Object.values(unjudged)
+    .some(({ untested, mutants }) => untested || mutants.length)
+  return [
+    skipped && `${skipped} survivor(s) not found where they were`,
+    isUnjudged && 'what the last report has no verdict on'
+  ].filter(Boolean).join(', nor of ')
+}
+
+function listed(label, paths) {
+  return paths.length ? `${label}: ${paths.join(', ')}.` : ''
 }

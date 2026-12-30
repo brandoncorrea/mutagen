@@ -5,10 +5,10 @@
  * and nothing here ends a process left running.
  */
 
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import {
-  mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync,
-  unlinkSync, writeFileSync
+  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
+  symlinkSync, unlinkSync, writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,12 +28,6 @@ export function createProjectAnywhere(files) {
     realpathSync.native(mkdtempSync(join(tmpdir(), 'mutagen-anywhere-')))
   const root = join(folder, 'project')
   buildProject(root, files)
-  const runWithReport = async args => {
-    const run =
-      await runMutagenIn(root, folder, [...args, '--quiet', '--json', REPORT])
-    const { files } = JSON.parse(readFileSync(join(root, REPORT), 'utf-8'))
-    return { ...run, files }
-  }
   return {
     root,
     resolve: path => join(root, path),
@@ -44,6 +38,9 @@ export function createProjectAnywhere(files) {
       symlinkSync(root, link, 'junction')
       return link
     },
+    /** Runs git in the folder that holds the project's. */
+    git: (...args) => execFileSync(
+      'git', [...GIT_SETTINGS, ...args], { cwd: folder, stdio: 'pipe', env: environment() }),
     /**
      * Has the project's Vitest say it is this version, and start nothing: in
      * place of the link to the one installed here.
@@ -62,18 +59,18 @@ export const createVitest = () => { throw new Error('started') }
     runMutagenForOutput: args => runMutagenIn(root, folder, args),
     /**
      * Runs mutagen on the project with a JSON report. Resolves to its exit
-     * code, and the mutants of the one source it reports on.
+     * code, what it printed, its report, if it wrote one, and the mutants
+     * of the first source in it.
      */
     async runMutagen(args) {
-      const { exitCode, files } = await runWithReport(args)
-      const [{ mutants }] = Object.values(files)
-      return { exitCode, mutants }
+      const run =
+        await runMutagenIn(root, folder, [...args, '--quiet', '--json', REPORT])
+      const path = join(root, REPORT)
+      if (!existsSync(path)) return run
+      const report = JSON.parse(readFileSync(path, 'utf-8'))
+      const [{ mutants } = {}] = Object.values(report.files)
+      return { ...run, report, mutants }
     },
-    /**
-     * Runs mutagen likewise. Resolves to its exit code, its output, and the
-     * report's entry for each source.
-     */
-    runMutagenForReport: args => runWithReport(args),
     /** The copies of the project that mutagen has left behind. */
     copiesLeft: () =>
       readdirSync(folder).filter(name => name.startsWith('mutagen-')),
@@ -83,12 +80,30 @@ export const createVitest = () => { throw new Error('started') }
 
 const REPORT = 'report.json'
 
+// Whatever the machine's own settings are
+const GIT_SETTINGS = [
+  'user.name=test', 'user.email=test@example.com',
+  'commit.gpgSign=false', 'core.autocrlf=false', 'init.defaultBranch=main'
+].flatMap(setting => ['-c', setting])
+
+/**
+ * This process's environment, less what a git hook sets, as it would lead
+ * git to the repository the hook runs in, and with git's messages in
+ * English.
+ */
+function environment() {
+  const own = Object.entries(process.env)
+    .filter(([name]) => !name.startsWith('GIT_'))
+  return { ...Object.fromEntries(own), LC_ALL: 'C' }
+}
+
 function runMutagenIn(cwd, temp, args) {
-  const env = { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp }
+  const env = { ...environment(), TMPDIR: temp, TEMP: temp, TMP: temp }
   return new Promise(resolve => {
     execFile(
       process.execPath, [MUTAGEN, ...args], { cwd, env },
-      (error, stdout, stderr) =>
-        resolve({ exitCode: error ? error.code : 0, output: stdout + stderr }))
+      (error, stdout, stderr) => resolve({
+        exitCode: error ? error.code : 0, stdout, stderr, output: stdout + stderr
+      }))
   })
 }

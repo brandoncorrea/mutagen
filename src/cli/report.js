@@ -1,26 +1,25 @@
 /**
- * Per-run mutation report presentation.
- * Data utilities live in core/report-data.js.
+ * What a run prints of one source, once its mutants have run.
  */
 
-import {
-  calculateScore, undecidedCounts, untestedCounts
-} from '../core/mutation-status.js'
-import { HEADER_SEPARATOR, SECTION_SEPARATOR } from './shared.js'
+import { isAlive, STATUS } from '../core/mutation-status.js'
+import { accountFor } from '../core/run-account.js'
+import { SECTION_SEPARATOR } from './shared.js'
+import { describeScore } from './summary.js'
 
-export function printRunReport(mutations, results, out, { parseError } = {}) {
-  const { killed, survived, timedOut = [] } = results
-  const { inconclusive = [], errored = [] } = results
-  const allKilled = [...killed, ...timedOut]
+/** Prints the source's report, from its entry in the run's report. */
+export function printRunReport(out, { path, ...entry }) {
+  const { mutants, parseError } = entry
+  const account = accountFor({ [path]: entry })
 
-  writeSummary(out, mutations, allKilled, results)
-  writeScore(out, mutations.length, allKilled.length)
-  if (survived.length)
-    writeSurvivors(out, survived)
-  writeUndecided(out, inconclusive, errored)
+  writeCounts(out, account)
+  writeSurvivors(out, mutants.filter(isAlive))
+  writeUndecided(out, mutants)
   if (parseError)
     writeNotParsed(out, parseError)
-  else if (allKilled.length === mutations.length)
+  else if (!account.total)
+    out.log(`\nNo mutants: there was nothing to test.`)
+  else if (account.killed === account.total)
     out.log(`\nALL mutations killed. Tests are strong.`)
 
   out.log(`\n${SECTION_SEPARATOR}\n`)
@@ -31,38 +30,47 @@ function writeNotParsed(out, parseError) {
   out.log(`  The file has no mutants, so it is not tested.`)
 }
 
-function writeSummary(out, mutations, killed, results) {
-  const { survived, inconclusive = [], errored = [] } = results
+function writeCounts(out, account) {
+  const { total, killed, survived, inconclusive, errored } = account
   out.log(`\n${SECTION_SEPARATOR}`)
   out.log(`MUTATION REPORT`)
   out.log(SECTION_SEPARATOR)
   out.log(
-    `Total: ${mutations.length}`
-    + `  |  Killed: ${killed.length}`
-    + `  |  Survived: ${survived.length}`
-    + (inconclusive.length ? `  |  Inconclusive: ${inconclusive.length}` : '')
-    + (errored.length ? `  |  Errored: ${errored.length}` : '')
+    `Total: ${total}  |  Killed: ${killed}  |  Survived: ${survived}`
+    + (inconclusive ? `  |  Inconclusive: ${inconclusive}` : '')
+    + (errored ? `  |  Errored: ${errored}` : '')
   )
+  out.log(`Mutation score: ${describeScore(account)}`)
+}
+
+function writeSurvivors(out, survivors) {
+  if (!survivors.length) return
+  out.log(`\nSURVIVING MUTATIONS:`)
+  for (const mutant of survivors)
+    writeMutant(out, mutant)
 }
 
 /**
- * Mutations whose runs showed neither a kill nor a survival, with what
- * left them so: the test files that did not finish, and the errors.
+ * Mutants whose runs showed neither a kill nor a survival, with what left
+ * them so: the test files that did not finish, and the errors.
  */
-function writeUndecided(out, inconclusive, errored) {
+function writeUndecided(out, mutants) {
+  const withStatus = status => mutants.filter(each => each.status === status)
+  const inconclusive = withStatus(STATUS.INCONCLUSIVE)
   if (inconclusive.length) {
     out.log(`\nINCONCLUSIVE MUTATIONS:`)
-    for (const mutation of inconclusive) {
-      writeMutation(out, mutation)
-      writeList(out, 'Unfinished:', mutation.unfinished)
-      writeList(out, 'Errors:    ', mutation.errors)
+    for (const mutant of inconclusive) {
+      writeMutant(out, mutant)
+      writeList(out, 'Unfinished:', mutant.unfinished)
+      writeList(out, 'Errors:    ', mutant.errors)
     }
   }
+  const errored = withStatus(STATUS.ERROR)
   if (errored.length) {
     out.log(`\nERRORED MUTATIONS:`)
-    for (const mutation of errored) {
-      writeMutation(out, mutation)
-      out.log(`  Error:      ${mutation.error}`)
+    for (const mutant of errored) {
+      writeMutant(out, mutant)
+      out.log(`  Error:      ${mutant.error}`)
     }
   }
 }
@@ -71,42 +79,11 @@ function writeList(out, label, items) {
   if (items?.length) out.log(`  ${label} ${items.join(', ')}`)
 }
 
-function writeScore(out, total, killed) {
-  out.log(`Mutation score: ${calculateScore(killed, total).toFixed(1)}%`)
-}
-
-function writeSurvivors(out, mutations) {
-  out.log(`\nSURVIVING MUTATIONS:`)
-  for (const mutation of mutations)
-    writeMutation(out, mutation)
-}
-
-export function formatQuietSummary(stats) {
-  const { killed, survived, timedOut, fileCount } = stats
-  const { inconclusive = 0, errored = 0 } = stats
-  const effectiveKilled = killed + timedOut
-  const total = effectiveKilled + survived + inconclusive + errored
-  const score = calculateScore(effectiveKilled, total).toFixed(1)
-  return `Score: ${score}% (${effectiveKilled}/${total})`
-    + ` | ${survived} survivors${undecidedCounts(stats)}`
-    + `${untestedCounts(stats)} | ${fileCount} files`
-}
-
-export function printScoreLine(out, stats, fileCount, outputPath) {
-  const { score, killed, total, survived } = stats
-  const dest = outputPath === '-' ? 'stdout' : outputPath
-  out.error(
-    `Score: ${score}% (${killed}/${total})`
-    + ` | ${survived} survivors${undecidedCounts(stats)}`
-    + `${untestedCounts(stats)} | ${fileCount} files → ${dest}\n`
-  )
-}
-
 export function printAutoDiffLine(out, summary) {
   if (summary) out.error(`  Δ ${summary}\n`)
 }
 
-function writeMutation(out, { id, line, name, original, mutated, coveredBy }) {
+function writeMutant(out, { id, line, name, original, mutated, coveredBy }) {
   const prefix = id ? `[${id}] ` : ''
   out.log(`\n  ${prefix}Line ${line}: ${name}`)
   out.log(`  Original: ${original}`)

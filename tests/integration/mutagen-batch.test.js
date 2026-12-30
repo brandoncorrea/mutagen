@@ -243,7 +243,7 @@ describe.skipIf(ON_WINDOWS)('mutagen --all, when a source\'s tests fail on the o
         projectWhoseMiddleSourceFailsOnTheOriginal())
       try {
         const run = await runMutagen(project, args)
-        runs[mode] = { ...run, sources: sourcesIn(project) }
+        runs[mode] = { ...run, files: filesIn(project) }
       } finally {
         project.remove()
       }
@@ -255,7 +255,19 @@ describe.skipIf(ON_WINDOWS)('mutagen --all, when a source\'s tests fail on the o
     stderr.slice(stderr.indexOf('\nABORT'), stderr.indexOf('Score:'))
 
   it.each(Object.keys(MODES))('judges none of its mutants, and the others\' all, in %s', mode => {
-    expect(runs[mode].sources).toEqual(['src/double.js', 'src/math.js'])
+    const { files } = runs[mode]
+    expect(Object.entries(files).map(([path, { status }]) => [path, status]))
+      .toEqual([
+        ['src/double.js', 'judged'],
+        ['src/failing.js', 'aborted'],
+        ['src/math.js', 'judged']
+      ])
+    expect(files['src/failing.js']).toMatchObject({
+      reason: 'its tests did not pass on the original source',
+      score: null,
+      mutants: [],
+      failures: [{ file: 'tests/failing.test.js', test: 'adds', cause: 'error' }]
+    })
   })
 
   it('says why, naming the test that failed and its error', () => {
@@ -303,6 +315,7 @@ describe.skipIf(ON_WINDOWS)('mutagen --all, when a source\'s tests do not finish
   it.each(Object.keys(MODES))('judges none of its mutants, and the next source\'s as its tests say, in %s', mode => {
     expect(runs[mode].verdicts).toEqual({
       'src/double.js': [expect.objectContaining({ name: '* → /', status: 'killed' })],
+      'src/failing.js': [],
       'src/math.js': [
         expect.objectContaining({ name: '+ → -', status: 'killed' }),
         expect.objectContaining({ name: '> → >=', status: 'survived' })
@@ -321,10 +334,10 @@ describe.skipIf(ON_WINDOWS)('mutagen --all, when a source\'s tests do not finish
   })
 })
 
-/** The sources the run's report has an entry for. */
-function sourcesIn(project) {
+/** The entry of each source in the run's report, by path. */
+function filesIn(project) {
   const report = JSON.parse(readFileSync(project.resolve(REPORT), 'utf-8'))
-  return Object.keys(report.files)
+  return report.files
 }
 
 /**
@@ -332,8 +345,7 @@ function sourcesIn(project) {
  * the test files that killed it or ran against it.
  */
 function verdictsIn(project) {
-  const report = JSON.parse(readFileSync(project.resolve(REPORT), 'utf-8'))
-  return Object.fromEntries(Object.entries(report.files).map(
+  return Object.fromEntries(Object.entries(filesIn(project)).map(
     ([source, { mutants }]) => [source, mutants.map(
       ({ name, status, killedBy, coveredBy }) =>
         ({ name, status, killedBy, coveredBy }))]))
@@ -346,7 +358,6 @@ function statusesIn(verdicts) {
 
 /** Each mutant of the source in the run's report: its name and verdict. */
 function outcomesIn(project, source) {
-  const report = JSON.parse(readFileSync(project.resolve(REPORT), 'utf-8'))
-  return report.files[source].mutants.map(
+  return filesIn(project)[source].mutants.map(
     ({ name, status, killedBy }) => ({ name, status, killedBy }))
 }

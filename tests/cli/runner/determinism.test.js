@@ -28,7 +28,7 @@ import { runSingle, runParallel } from '../../../src/cli/runner/index.js'
 import { prepareMutationConfig } from '../../../src/core/generate.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync } from 'node:fs'
-import { noop, mockFs as _mockFs } from '../helpers.js'
+import { accountOf, noop, mockFs as _mockFs } from '../helpers.js'
 
 const mutators = [
   {
@@ -133,14 +133,12 @@ describe('runSingle vs runParallel result determinism', () => {
       out: noop
     })
 
-    const seqTotal = seqResult.killed + seqResult.survived + seqResult.timedOut
-    const parTotal = parResult.killed + parResult.survived + parResult.timedOut
-
-    expect(seqTotal).toBe(parTotal)
-    expect(seqTotal).toBeGreaterThan(0)
+    const { total } = accountOf(seqResult)
+    expect(accountOf(parResult).total).toBe(total)
+    expect(total).toBeGreaterThan(0)
   })
 
-  it('produces same jsonData mutant IDs in both modes', async () => {
+  it('produces the same mutant IDs in both modes', async () => {
     mockFs({ [sourceFile]: multiSource })
 
     const seqResult = await runSingle({
@@ -157,11 +155,11 @@ describe('runSingle vs runParallel result determinism', () => {
     })
 
     // Same number of mutants in JSON report
-    expect(seqResult.jsonData.mutants.length).toBe(parResult.jsonData.mutants.length)
+    expect(seqResult.mutants.length).toBe(parResult.mutants.length)
 
     // Same mutant IDs (sorted, since parallel order may differ)
-    const seqIds = seqResult.jsonData.mutants.map(mutant => mutant.id).sort()
-    const parIds = parResult.jsonData.mutants.map(mutant => mutant.id).sort()
+    const seqIds = seqResult.mutants.map(mutant => mutant.id).sort()
+    const parIds = parResult.mutants.map(mutant => mutant.id).sort()
     expect(seqIds).toEqual(parIds)
   })
 
@@ -180,10 +178,10 @@ describe('runSingle vs runParallel result determinism', () => {
 
     // Same worker count should always produce identical results
     for (let i = 1; i < results.length; i++) {
-      expect(results[i].killed).toBe(results[0].killed)
-      expect(results[i].survived).toBe(results[0].survived)
-      expect(results[i].timedOut).toBe(results[0].timedOut)
-      expect(results[i].jsonData.mutants.length).toBe(results[0].jsonData.mutants.length)
+      expect(accountOf(results[i]).killed).toBe(accountOf(results[0]).killed)
+      expect(accountOf(results[i]).survived).toBe(accountOf(results[0]).survived)
+      expect(accountOf(results[i]).timedOut).toBe(accountOf(results[0]).timedOut)
+      expect(results[i].mutants.length).toBe(results[0].mutants.length)
     }
   })
 
@@ -199,9 +197,9 @@ describe('runSingle vs runParallel result determinism', () => {
     }
 
     for (let i = 1; i < results.length; i++) {
-      expect(results[i].killed).toBe(results[0].killed)
-      expect(results[i].survived).toBe(results[0].survived)
-      expect(results[i].timedOut).toBe(results[0].timedOut)
+      expect(accountOf(results[i]).killed).toBe(accountOf(results[0]).killed)
+      expect(accountOf(results[i]).survived).toBe(accountOf(results[0]).survived)
+      expect(accountOf(results[i]).timedOut).toBe(accountOf(results[0]).timedOut)
     }
   })
 
@@ -218,13 +216,13 @@ describe('runSingle vs runParallel result determinism', () => {
     }
 
     for (let i = 1; i < results.length; i++) {
-      expect(results[i].killed).toBe(results[0].killed)
-      expect(results[i].survived).toBe(results[0].survived)
-      expect(results[i].timedOut).toBe(results[0].timedOut)
+      expect(accountOf(results[i]).killed).toBe(accountOf(results[0]).killed)
+      expect(accountOf(results[i]).survived).toBe(accountOf(results[0]).survived)
+      expect(accountOf(results[i]).timedOut).toBe(accountOf(results[0]).timedOut)
     }
   })
 
-  it('preserves all jsonData fields in both modes', async () => {
+  it('gives an entry with every field in both modes', async () => {
     mockFs({ [sourceFile]: multiSource })
 
     const seqResult = await runSingle({
@@ -240,16 +238,15 @@ describe('runSingle vs runParallel result determinism', () => {
       out: noop
     })
 
-    // Both modes produce jsonData with path and mutants
-    expect(seqResult.jsonData).toHaveProperty('path')
-    expect(seqResult.jsonData).toHaveProperty('mutants')
-    expect(parResult.jsonData).toHaveProperty('path')
-    expect(parResult.jsonData).toHaveProperty('mutants')
-    expect(seqResult.jsonData.path).toBe(parResult.jsonData.path)
+    expect(seqResult).toHaveProperty('path')
+    expect(seqResult).toHaveProperty('mutants')
+    expect(parResult).toHaveProperty('path')
+    expect(parResult).toHaveProperty('mutants')
+    expect(seqResult.path).toBe(parResult.path)
 
     const mutants = [
-      ...seqResult.jsonData.mutants,
-      ...parResult.jsonData.mutants
+      ...seqResult.mutants,
+      ...parResult.mutants
     ]
 
     // Every mutant has required fields

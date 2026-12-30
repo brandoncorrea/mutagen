@@ -45,10 +45,10 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runBatch(false, null)
 
-      expect(result.totalKilled).toBe(1)
-      expect(result.totalSurvived).toBe(0)
-      expect(result.totalTimedOut).toBe(0)
-      expect(result.failures).toBe(0)
+      expect(result.killed).toBe(1)
+      expect(result.survived).toBe(0)
+      expect(result.timedOut).toBe(0)
+      expect(result.aborted).toBe(0)
     })
 
     it('counts surviving mutations', async () => {
@@ -64,8 +64,8 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runBatch(false, null)
 
-      expect(result.totalSurvived).toBe(1)
-      expect(result.totalKilled).toBe(0)
+      expect(result.survived).toBe(1)
+      expect(result.killed).toBe(0)
     })
 
     it('counts preflight failure as error', async () => {
@@ -78,9 +78,9 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runBatch(false, null)
 
-      expect(result.failures).toBe(1)
-      expect(result.totalKilled).toBe(0)
-      expect(result.totalSurvived).toBe(0)
+      expect(result.aborted).toBe(1)
+      expect(result.killed).toBe(0)
+      expect(result.survived).toBe(0)
     })
 
     it('writes JSON report when requested', async () => {
@@ -154,7 +154,7 @@ describe('createManualRunner', () => {
       const result = await manual.runBatch(false, null)
 
       expect(result).toMatchObject({
-        totalKilled: 0, totalSurvived: 0, totalErrored: 1
+        killed: 0, survived: 0, errored: 1
       })
     })
 
@@ -187,8 +187,8 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runBatch(false, 100)
 
-      expect(result.totalKilled).toBe(1)
-      expect(result.totalTimedOut).toBe(1)
+      expect(result.killed).toBe(1)
+      expect(result.timedOut).toBe(1)
     })
 
     it('writes structured report to custom path when jsonOutput is a path', async () => {
@@ -431,15 +431,15 @@ describe('createManualRunner with a file that does not parse', () => {
   it('counts it, and says so in the batch summary', async () => {
     const { result, logs } = await runBatchOver({ 'src/bad.js': 'const a = ;' })
 
-    expect(result.totalUnparsed).toBe(1)
+    expect(result.unparsed).toBe(1)
     expect(logs).toContain('Not parsed: 1 (no mutants, not tested)')
   })
 
   it('has no such line, and no parseError in the entry, when every file parses', async () => {
     const { result, logs } = await runBatchOver({ 'src/a.js': sourceCode })
 
-    expect(result.totalUnparsed).toBe(0)
-    expect(result.fileResults['src/a.js']).not.toHaveProperty('parseError')
+    expect(result.unparsed).toBe(0)
+    expect(result.files['src/a.js']).not.toHaveProperty('parseError')
     expect(logs).not.toContain('Not parsed')
   })
 

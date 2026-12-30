@@ -17,9 +17,13 @@ vi.mock('../../../src/core/temp-copy.js')
 
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
-import { testMutators, sourceCode, hashOf, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
+import { testMutators, sourceCode, hashOf, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, direntsOf } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
+
+function mockDir(files) {
+  readdirSync.mockImplementation(cwd => direntsOf(cwd, files))
+}
 
 
 beforeEach(() => {
@@ -30,7 +34,7 @@ beforeEach(() => {
 
 describe('createManualRunner with include/exclude globs', () => {
   it('resolves include globs to sources at creation time', async () => {
-    readdirSync.mockReturnValue(['src/a.js', 'src/b.js', 'lib/c.ts'])
+    mockDir(['src/a.js', 'src/b.js', 'lib/c.ts'])
     mockFs({
       [resolve('src/a.js')]: sourceCode,
       [resolve('src/b.js')]: sourceCode
@@ -47,12 +51,12 @@ describe('createManualRunner with include/exclude globs', () => {
     })
     const result = await manual.runBatch(false, null)
 
-    expect(result.totalKilled).toBe(2)
-    expect(result.failures).toBe(0)
+    expect(result.killed).toBe(2)
+    expect(result.aborted).toBe(0)
   })
 
   it('applies exclude testMutators to filter out files', async () => {
-    readdirSync.mockReturnValue(['src/a.js', 'src/vendor/b.js'])
+    mockDir(['src/a.js', 'src/vendor/b.js'])
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = fakeRunner([
       { passed: true }, { passed: false, killedBy: ['t.js'] }
@@ -66,12 +70,12 @@ describe('createManualRunner with include/exclude globs', () => {
     })
     const result = await manual.runBatch(false, null)
 
-    expect(result.totalKilled).toBe(1)
-    expect(result.failures).toBe(0)
+    expect(result.killed).toBe(1)
+    expect(result.aborted).toBe(0)
   })
 
   it('explicit sources takes precedence over include/exclude', async () => {
-    readdirSync.mockReturnValue(['src/a.js', 'src/b.js'])
+    mockDir(['src/a.js', 'src/b.js'])
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = fakeRunner([
       { passed: true }, { passed: false, killedBy: ['t.js'] }
@@ -86,11 +90,11 @@ describe('createManualRunner with include/exclude globs', () => {
     const result = await manual.runBatch(false, null)
 
     // Only src/a.js should run (from explicit sources), not src/b.js
-    expect(result.totalKilled).toBe(1)
+    expect(result.killed).toBe(1)
   })
 
   it('passes cwd to glob resolution', () => {
-    readdirSync.mockReturnValue([])
+    mockDir([])
 
     createTestRunner({
       mutators: testMutators,
@@ -99,11 +103,27 @@ describe('createManualRunner with include/exclude globs', () => {
       createRunner: vi.fn()
     })
 
-    expect(readdirSync).toHaveBeenCalledWith('/my/project', { recursive: true })
+    expect(readdirSync).toHaveBeenCalledWith(
+      '/my/project', { recursive: true, withFileTypes: true })
+  })
+
+  it('names the working directory when a pattern matches no file and no cwd is set', async () => {
+    mockDir(['src/a.js'])
+    const lines = []
+
+    const manual = createTestRunner({
+      mutators: testMutators,
+      include: ['src/*.js', 'lib/*.js'],
+      out: { ...noop, log: line => lines.push(line) }
+    })
+
+    expect(await manual.run(['--all'])).toBe(1)
+    expect(lines.join('\n'))
+      .toContain(`No file in ${process.cwd()} matches lib/*.js, in include.`)
   })
 
   it('resolves testInclude globs for incremental test tracking', async () => {
-    readdirSync.mockReturnValue(['src/a.js', 'tests/a.test.js'])
+    mockDir(['src/a.js', 'tests/a.test.js'])
     const src = resolve('src/a.js')
     const testFile = resolve('tests/a.test.js')
     const srcHash = hashOf(sourceCode)
@@ -138,12 +158,12 @@ describe('createManualRunner with include/exclude globs', () => {
     const result = await manual.runIncremental(false, null)
 
     // Source hash matches, but test changed via testInclude glob → source re-run
-    expect(result.totalKilled).toBe(1)
+    expect(result.killed).toBe(1)
     expect(runner.run).toHaveBeenCalled()
   })
 
   it('explicit testSources takes precedence over testInclude', async () => {
-    readdirSync.mockReturnValue(['tests/a.test.js', 'tests/b.test.js'])
+    mockDir(['tests/a.test.js', 'tests/b.test.js'])
     const src = resolve('src/a.js')
     const testFileA = resolve('tests/a.test.js')
     const srcHash = hashOf(sourceCode)
@@ -177,11 +197,11 @@ describe('createManualRunner with include/exclude globs', () => {
 
     // Explicit testSources used (a.test.js unchanged) → cached
     expect(createRunner).not.toHaveBeenCalled()
-    expect(result.totalKilled).toBe(1)
+    expect(result.killed).toBe(1)
   })
 
   it('applies testExclude when resolving testInclude globs', () => {
-    readdirSync.mockReturnValue(['tests/a.test.js', 'tests/fixtures/helper.test.js'])
+    mockDir(['tests/a.test.js', 'tests/fixtures/helper.test.js'])
 
     const manual = createTestRunner({
       mutators: testMutators,

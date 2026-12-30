@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -65,11 +65,12 @@ describe('the retest summary', () => {
   it('sets its counts between rules, and ends with a blank line', async () => {
     const { lines } = await retest(report, sources)
 
-    expect(lines.slice(-7)).toEqual([
+    expect(lines.slice(-8)).toEqual([
       `\n${HEADER_SEPARATOR}`,
       'RETEST SUMMARY',
       HEADER_SEPARATOR,
       'Retested: 1  |  Killed: 1  |  Still surviving: 0  |  Skipped: 0  |  Errors: 0',
+      'Score: 100.0% (1/1)',
       HEADER_SEPARATOR,
       '\nAll previous survivors are now killed!',
       ''
@@ -141,7 +142,7 @@ describe('the retest summary', () => {
       runner, flags: ['--quiet']
     })
 
-    expect(errors).toContain('Score: 100.0% (0/0) | 0 survivors | 1 aborted (not tested) | 1 files\n')
+    expect(errors).toContain('Score: none (no mutant ran) | 0 survivors | 1 aborted (not tested) | 1 files\n')
   })
 
   it('names a file whose tests fail on the original in the --json score line too', async () => {
@@ -152,6 +153,85 @@ describe('the retest summary', () => {
     })
 
     expect(errors).toContain('| 0 survivors | 1 aborted (not tested) | 1 files → r.json\n')
+  })
+})
+
+describe('the end of a retest, when it shows nothing of some mutants', () => {
+  // As mutagen spells them, by which it finds a survivor again
+  const [A, B, C] = ['a.js', 'b.js', 'c.js'].map(name => join('src', name))
+  const MOVED = `\n${sourceCode}`
+  const survived = file => ({ ...survivor(file), status: 'survived' })
+  const ended = (file, status) => ({ ...survivor(file, 2), status })
+
+  /** What the retest says from its summary on, and its last line, the note. */
+  async function endOf(files, sources) {
+    const survivors = Object.values(files)
+      .flatMap(({ mutants }) => mutants)
+      .filter(({ status }) => status === 'survived')
+    const { lines } = await retest({ files, survivors }, sources)
+    const summary = lines.slice(lines.indexOf('RETEST SUMMARY')).join('\n')
+    return { summary, note: lines.at(-1) }
+  }
+
+  it('claims no kill, and says none was retested, when no survivor was found', async () => {
+    const { summary, note } =
+      await endOf({ [A]: { mutants: [survived(A)] } }, { [A]: MOVED })
+
+    expect(summary).not.toContain('now killed')
+    expect(note).toBe('No survivor was retested. This retest shows nothing of'
+      + ' 1 survivor(s) not found where they were.'
+      + ` Run these sources in full: ${A}.`)
+  })
+
+  it('claims the kill of the retested survivors alone when some were not found', async () => {
+    const files = Object.fromEntries(
+      [A, B, C].map(file => [file, { mutants: [survived(file)] }]))
+
+    const { summary, note } =
+      await endOf(files, { [A]: sourceCode, [B]: MOVED, [C]: MOVED })
+
+    expect(summary).toContain('\nAll retested survivors are now killed!\n')
+    expect(note).toBe('This retest shows nothing of'
+      + ' 2 survivor(s) not found where they were.'
+      + ` Run these sources in full: ${B}, ${C}.`)
+  })
+
+  it.each([
+    ['has no verdict on', { mutants: [ended(B, 'error')] }],
+    ['did not test', { status: 'aborted', reason: 'why', mutants: [] }]
+  ])('names what the last report %s, which it does not count as retested', async (_, entry) => {
+    const { summary, note } = await endOf(
+      { [A]: { mutants: [survived(A)] }, [B]: entry },
+      { [A]: sourceCode, [B]: sourceCode })
+
+    expect(summary).toContain('Retested: 1  |  Killed: 1  |')
+    expect(note).toBe('This retest shows nothing of'
+      + ` what the last report has no verdict on. Run these sources in full: ${B}.`)
+  })
+
+  it('names both, one after the other', async () => {
+    const { note } = await endOf(
+      { [A]: { mutants: [survived(A)] }, [B]: { mutants: [ended(B, 'error')] } },
+      { [A]: MOVED, [B]: sourceCode })
+
+    expect(note).toBe('No survivor was retested. This retest shows nothing of'
+      + ' 1 survivor(s) not found where they were,'
+      + ' nor of what the last report has no verdict on.'
+      + ` Run these sources in full: ${A}, ${B}.`)
+  })
+
+  it('says of survivors an earlier retest did not find only that', async () => {
+    const { summary, note } = await endOf(
+      {
+        [A]: { mutants: [survived(A)] },
+        [B]: { mutants: [ended(B, 'killed')], skipped: 2 }
+      },
+      { [A]: sourceCode, [B]: sourceCode })
+
+    expect(summary).toContain('  |  Skipped: 2  |')
+    expect(note).toBe('This retest shows nothing of'
+      + ' 2 survivor(s) not found where they were.'
+      + ` Run these sources in full: ${B}.`)
   })
 })
 
@@ -169,12 +249,13 @@ describe('a retest of a report that cannot be loaded', () => {
   it('says which report', async () => {
     const { errors } = await retest(undefined, sources)
 
-    expect(errors).toContain(`Error: could not load report from ${resolve(REPORT)}\n`)
+    expect(errors).toMatch(/^Error: can't retest: could not read .*latest\.json/)
   })
 })
 
 describe('a retest of a report with no survivors', () => {
-  const noSurvivors = { survivors: [] }
+  const noSurvivors =
+    { files: { 'src/a.js': { killed: 1, total: 1 } }, survivors: [] }
 
   it('says there is nothing to retest', async () => {
     const { logs } = await retest(noSurvivors, sources)
@@ -182,11 +263,12 @@ describe('a retest of a report with no survivors', () => {
     expect(logs).toBe('No survivors in report — nothing to retest.')
   })
 
-  it('closes --quiet with a score of no mutants in no files', async () => {
-    const { errors } = await retest(noSurvivors, sources, {
+  it('says so with --quiet too, and passes', async () => {
+    const { errors, exitCode } = await retest(noSurvivors, sources, {
       flags: ['--quiet']
     })
 
-    expect(errors).toBe('Score: 100.0% (0/0) | 0 survivors | 0 files\n')
+    expect(errors).toBe('No survivors in report — nothing to retest.\n')
+    expect(exitCode).toBe(0)
   })
 })

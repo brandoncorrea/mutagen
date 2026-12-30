@@ -69,7 +69,7 @@ describe('createManualRunner', () => {
       const result = await manual.runIncremental(false, null)
 
       // Source hash matches, but test changed → source re-run
-      expect(result.totalKilled).toBe(1)
+      expect(result.killed).toBe(1)
       expect(runner.run).toHaveBeenCalled()
     })
 
@@ -106,7 +106,7 @@ describe('createManualRunner', () => {
       const result = await manual.runIncremental(false, null)
 
       // Source hash matches, but surviving mutation + changed test → re-run
-      expect(result.totalKilled).toBe(1)
+      expect(result.killed).toBe(1)
       expect(runner.run).toHaveBeenCalled()
     })
 
@@ -140,39 +140,6 @@ describe('createManualRunner', () => {
       await manual.runIncremental(false, null)
 
       expect(runner.run).toHaveBeenCalled()
-    })
-
-    it('reruns a source whose mutants errored in a --survivors-only run', async () => {
-      const files = {
-        [resolve('src/a.js')]: sourceCode,
-        [resolve('test/a.test.js')]: 'test code'
-      }
-      mockFs(files)
-      const broken = runnerAfterPreflight(vi.fn()
-        .mockRejectedValue(new Error('worker crashed')))
-      await createTestRunner({
-        mutators: testMutators,
-        sources: ['src/a.js'],
-        testSources: ['test/a.test.js'],
-        createRunner: vi.fn().mockResolvedValue(broken)
-      }).run(['--incremental', '--survivors-only', '--json'])
-      const report = writeFileSync.mock.calls
-        .filter(([path]) => path === resolve(reportPath)).at(-1)[1]
-
-      existsSync.mockReturnValue(true)
-      mockFs({ ...files, [reportPath]: report })
-      const healthy = fakeRunner([
-        { passed: true },
-        { passed: false, killedBy: ['test/a.test.js'] }
-      ])
-      await createTestRunner({
-        mutators: testMutators,
-        sources: ['src/a.js'],
-        testSources: ['test/a.test.js'],
-        createRunner: vi.fn().mockResolvedValue(healthy)
-      }).run(['--incremental', '--survivors-only', '--json'])
-
-      expect(healthy.run).toHaveBeenCalled()
     })
 
     it('says in its header how many sources it reruns for want of a verdict', async () => {
@@ -368,7 +335,7 @@ describe('createManualRunner', () => {
 
       // Both source and test unchanged → fully cached
       expect(createRunner).not.toHaveBeenCalled()
-      expect(result.totalKilled).toBe(1)
+      expect(result.killed).toBe(1)
     })
 
     it('invalidates source when only one of multiple killedBy tests changed', async () => {
@@ -414,7 +381,7 @@ describe('createManualRunner', () => {
 
       // Source hash unchanged, but one of two killedBy tests changed → must re-run
       // This guards against .some() being weakened to .every()
-      expect(result.totalKilled).toBe(1)
+      expect(result.killed).toBe(1)
       expect(runner.run).toHaveBeenCalled()
     })
 
@@ -453,10 +420,10 @@ describe('createManualRunner', () => {
       // Source hash matches, test changed, but no mutant's killedBy matches
       // the changed test and no mutant survived → source not invalidated
       expect(createRunner).not.toHaveBeenCalled()
-      expect(result.totalKilled).toBe(2)
+      expect(result.killed).toBe(2)
     })
 
-    it('handles structured report format without mutants arrays', async () => {
+    it('runs a file again of which the last report gives counts alone', async () => {
       const src = resolve('src/a.js')
       const testFile = resolve('test/a.test.js')
       const srcHash = hashOf(sourceCode)
@@ -474,7 +441,7 @@ describe('createManualRunner', () => {
         })
       })
 
-      const createRunner = vi.fn()
+      const createRunner = vi.fn(async () => fakeRunner([{ passed: true }, { passed: false }]))
       const manual = createTestRunner({
         mutators: testMutators,
         sources: ['src/a.js'],
@@ -482,9 +449,10 @@ describe('createManualRunner', () => {
         createRunner
       })
 
-      await expect(
-        manual.runIncremental(false, null)
-      ).resolves.not.toThrow()
+      const account = await manual.runIncremental(false, null)
+
+      expect(createRunner).toHaveBeenCalled()
+      expect(account).toMatchObject({ fileCount: 1, killed: 1, total: 1 })
     })
 
     it('prints changed test count in header when tests change', async () => {

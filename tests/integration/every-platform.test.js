@@ -119,9 +119,9 @@ describe('mutagen\'s command line, with a runner whose run() throws and that fai
     project = createProjectAnywhere(
       projectWhoseSecondRunnerBreaksDown({ run: RUN_THROWS, close }).files)
 
-    const { exitCode, output, files } = await project.runMutagenForReport(['--all'])
+    const { exitCode, output, report } = await project.runMutagen(['--all'])
 
-    expect(Object.values(files).map(({ mutants }) => mutants)).toMatchObject([
+    expect(Object.values(report.files).map(({ mutants }) => mutants)).toMatchObject([
       [{ status: 'killed' }],
       [{ status: 'error', error: 'the real reason' }],
       [{ status: 'killed' }]

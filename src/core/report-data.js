@@ -2,23 +2,17 @@
  * Shared data utilities for mutation reports.
  *
  * Mutation identity (mutationId) → core/mutation-id.js
- * Mutation status (isKilled, isAlive, scoring) → core/mutation-status.js
+ * Mutation status (isKilled, isAlive) → core/mutation-status.js
+ * Counts, scores, and what became of each source → core/run-account.js
+ * Reading a report back → core/read-report.js, by core/report-shape.js
  */
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { writeFileSync, mkdirSync } from 'node:fs'
 import { resolve, relative, dirname } from 'node:path'
 
 import { mutationId } from './mutation-id.js'
-import { STATUS, isKilled, isAlive, calculateScore } from './mutation-status.js'
-
-export function tryLoadJson(path, out) {
-  try {
-    return JSON.parse(readFileSync(path, 'utf-8'))
-  } catch (err) {
-    if (out)
-      out.error(`Warning: could not read ${path}: ${err.message}\n`)
-  }
-}
+import { STATUS, isAlive } from './mutation-status.js'
+import { accountFor, SOURCE_STATUS, sourceStatus } from './run-account.js'
 
 /** The status a mutant filed in each list of a run's outcomes has. */
 const STATUS_OF_OUTCOME = {
@@ -29,25 +23,17 @@ const STATUS_OF_OUTCOME = {
   errored: STATUS.ERROR
 }
 
-/**
- * The outcomes a --survivors-only report keeps: the mutants the tests were
- * not shown to kill. --incremental reads the inconclusive and errored ones
- * back, to run their sources again.
- */
-const NOT_SHOWN_KILLED = ['survived', 'inconclusive', 'errored']
-
-export function toJsonMutants(
-  sourceFile, results, { survivorsOnly, parseError, baseline } = {}
+/** A source's entry in the report, with its path, from its mutants' runs. */
+export function toSourceEntry(
+  sourceFile, outcomes, { parseError, baseline } = {}
 ) {
-  const relPath = relative(process.cwd(), sourceFile)
-  const toMutants = outcome => (results[outcome] ?? [])
-    .map(mutation => toMutant(relPath, mutation, STATUS_OF_OUTCOME[outcome]))
-  const outcomesKept =
-    survivorsOnly ? NOT_SHOWN_KILLED : Object.keys(STATUS_OF_OUTCOME)
+  const path = relative(process.cwd(), sourceFile)
+  const toMutants = outcome => (outcomes[outcome] ?? [])
+    .map(mutation => toMutant(path, mutation, STATUS_OF_OUTCOME[outcome]))
 
   return {
-    path: relPath,
-    mutants: outcomesKept.flatMap(toMutants),
+    path,
+    mutants: Object.keys(STATUS_OF_OUTCOME).flatMap(toMutants),
     ...(parseError && { parseError }),
     // Undefined when the runner didn't say how long its preflight took:
     // the report, written as JSON, then has none
@@ -56,50 +42,67 @@ export function toJsonMutants(
 }
 
 /**
- * Pure computation: build a structured report from file results.
- * Returns both the full report object and summary stats.
- *
- * @param {Object} fileResults - { [path]: { mutants: [...] } }
- * @param {Object} [deltas] - incremental deltas
- * @returns {{ report, stats }}
+ * The entry of a source aborted before any mutant, from what its tests did
+ * on the original source, or the error of the runner that broke down there.
  */
-export function buildStructuredReport(fileResults, deltas) {
-  const {
-    files, survivors, totalKilled, totalSurvived, totalTimedOut,
-    totalInconclusive, totalErrored, unparsed
-  } = collectStats(fileResults)
-  const total =
-    totalKilled + totalSurvived + totalInconclusive + totalErrored
-  const score = calculateScore(totalKilled, total)
-  const stats = {
-    score: roundToOneDecimal(score),
-    total,
-    killed: totalKilled,
-    survived: totalSurvived,
-    timedOut: totalTimedOut,
-    inconclusive: totalInconclusive,
-    errored: totalErrored
-  }
-
+export function toAbortedEntry(sourceFile, { killedBy, failures, ...rest }) {
+  const { unfinished, brokeDown, reason } = rest
+  const errors = brokeDown ? [brokeDown] : rest.errors
   return {
-    report: {
-      ...stats,
-      files,
-      survivors,
-      ...(deltas && { deltas })
-    },
-    stats: { ...stats, ...(unparsed && { unparsed }) }
+    path: relative(process.cwd(), sourceFile),
+    ...untestedEntry(SOURCE_STATUS.ABORTED, reason),
+    ...evidenceOf({ killedBy, failures, unfinished, errors })
+  }
+}
+
+/** The entry of a source none of whose mutants ran. */
+export function untestedEntry(status, reason) {
+  return { status, reason, mutants: [] }
+}
+
+/** The entry of a source left out as git says it has not changed since. */
+export function unchangedEntry(base) {
+  return {
+    ...untestedEntry(SOURCE_STATUS.LEFT_OUT, `unchanged since ${base}`),
+    unchangedSince: base
   }
 }
 
 /**
- * Build a structured report from file results and write to outputPath.
- * Returns computed stats for callers that need to display a summary.
+ * Pure computation: build a structured report from the run's files.
+ *
+ * @param {Object} files - each source asked for, by path, with its entry
+ * @param {Object} [options]
+ * @param {Object} [options.deltas] - incremental deltas
+ * @param {Object} [options.hashes] - the files' hashes, for --incremental
+ * @param {number} [options.minScore] - the least score the run may pass with
+ * @returns {{ report, account }}
  */
-export function writeStructuredReportFile(outputPath, fileResults, deltas, extra) {
-  const { report, stats } = buildStructuredReport(fileResults, deltas)
-  const output = extra ? { ...report, ...extra } : report
-  const json = JSON.stringify(output, null, 2)
+export function buildStructuredReport(
+  files, { deltas, hashes, minScore } = {}
+) {
+  const account = accountFor(files, minScore)
+  return {
+    account,
+    report: {
+      passed: account.passed,
+      ...countsOf(account),
+      survived: account.survived,
+      timedOut: account.timedOut,
+      inconclusive: account.inconclusive,
+      errored: account.errored,
+      files: mapEntries(files, toReportedEntry),
+      survivors: Object.entries(files).flatMap(survivorsIn),
+      ...(deltas && { deltas }),
+      ...hashes
+    }
+  }
+}
+
+/** Builds the report and writes it to outputPath. Returns its account. */
+export function writeStructuredReportFile(outputPath, files, options) {
+  const { report, account } = buildStructuredReport(files, options)
+  const json = JSON.stringify(report, null, 2)
 
   if (outputPath === '-') {
     process.stdout.write(`${json}\n`)
@@ -109,90 +112,30 @@ export function writeStructuredReportFile(outputPath, fileResults, deltas, extra
     writeFileSync(absPath, json)
   }
 
-  return stats
+  return account
 }
 
-function collectStats(fileResults) {
-  const stats = {
-    totalKilled: 0,
-    totalSurvived: 0,
-    totalTimedOut: 0,
-    totalInconclusive: 0,
-    totalErrored: 0,
-    unparsed: 0,
-    files: {},
-    survivors: []
-  }
-
-  for (const entry of Object.entries(fileResults))
-    collectStat(stats, entry)
-
-  return stats
+function countsOf({ score, killed, total }) {
+  return { score, total, killed }
 }
 
-function collectStat(stats, [path, fileData]) {
-  if (!fileData.mutants) {
-    stats.totalKilled += fileData.killed || 0
-    stats.files[path] = {
-      score: fileData.score ?? 100,
-      killed: fileData.killed || 0,
-      total: fileData.total || 0
-    }
-    return
-  }
-  const tally = tallyFileMutants(path, fileData.mutants)
-  stats.totalKilled += tally.killed
-  stats.totalSurvived += tally.survived
-  stats.totalTimedOut += tally.timedOut
-  stats.totalInconclusive += tally.inconclusive
-  stats.totalErrored += tally.errored
-  stats.survivors.push(...tally.survivors)
-  stats.files[path] = {
-    score: tally.score,
-    killed: tally.killed,
-    total: tally.total,
-    baseline: fileData.baseline,
-    mutants: fileData.mutants,
-    ...(fileData.parseError && { parseError: fileData.parseError })
-  }
-  if (fileData.parseError) stats.unparsed++
+function mapEntries(files, toEntry) {
+  return Object.fromEntries(Object.entries(files)
+    .map(([path, entry]) => [path, toEntry(path, entry)]))
 }
 
-function tallyFileMutants(path, mutants) {
-  const tallies = {
-    killed: 0,
-    timedOut: 0,
-    survived: 0,
-    inconclusive: 0,
-    errored: 0,
-    survivors: []
+function toReportedEntry(path, entry) {
+  const result = {
+    status: sourceStatus(entry),
+    ...countsOf(accountFor({ [path]: entry }))
   }
-
-  for (const mutant of mutants)
-    tallyMutant(tallies, path, mutant)
-
-  const total = mutants.length
-  const score = calculateScore(tallies.killed, total)
-  return {
-    ...tallies,
-    score: roundToOneDecimal(score),
-    total
-  }
+  // First, for a reader to find it above the mutants, and last, to replace
+  // what an entry from the last report says of itself
+  return { ...result, ...entry, ...result }
 }
 
-function tallyMutant(tallies, path, mutant) {
-  if (isKilled(mutant)) {
-    tallies.killed++
-    if (mutant.status === STATUS.TIMEOUT)
-      tallies.timedOut++
-  } else if (isAlive(mutant)) {
-    tallies.survived++
-    tallies.survivors.push(toSurvivor(path, mutant))
-  } else if (mutant.status === STATUS.INCONCLUSIVE) {
-    tallies.inconclusive++
-  } else if (mutant.status === STATUS.ERROR) {
-    tallies.errored++
-  }
+function survivorsIn([path, { mutants = [] }]) {
+  return mutants.filter(isAlive).map(mutant => toSurvivor(path, mutant))
 }
 
 function toSurvivor(file, mutant) {
@@ -209,13 +152,8 @@ function toSurvivor(file, mutant) {
   }
 }
 
-function roundToOneDecimal(n) {
-  return parseFloat(n.toFixed(1))
-}
-
 function toMutant(relPath, mutation, status) {
-  const { line, column, name, original, mutated } = mutation
-  const { killedBy, coveredBy, failures, unfinished, errors, error } = mutation
+  const { line, column, name, original, mutated, error } = mutation
   return {
     id: mutationId(relPath, line, name),
     name,
@@ -224,13 +162,20 @@ function toMutant(relPath, mutation, status) {
     column,
     original,
     mutated,
+    ...evidenceOf(mutation),
+    ...(error && { error })
+  }
+}
+
+/** What a run of the tests said, as the report has it: only what there is. */
+function evidenceOf({ killedBy, coveredBy, failures, unfinished, errors }) {
+  return {
     ...(killedBy?.length && { killedBy }),
     ...(coveredBy?.length && { coveredBy }),
     ...(failures?.length && {
       failures: failures.map(({ file, test, cause }) => ({ file, test, cause }))
     }),
     ...(unfinished?.length && { unfinished }),
-    ...(errors?.length && { errors }),
-    ...(error && { error })
+    ...(errors?.length && { errors })
   }
 }

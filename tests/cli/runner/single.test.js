@@ -21,7 +21,7 @@ import { TimedOutError } from '../../../src/core/timeout.js'
 import { CLOSE_LIMIT_MS } from '../../../src/core/close-runner.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { testMutators, sourceCode, twoMutantSource, threeMutantSource, genericArrowSource, mockFs as _mockFs, noop, LOOPS, runnerWithLoopingRuns } from '../helpers.js'
+import { accountOf, testMutators, sourceCode, twoMutantSource, threeMutantSource, genericArrowSource, mockFs as _mockFs, noop, LOOPS, runnerWithLoopingRuns } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -60,7 +60,7 @@ describe('reading the source file', () => {
       out: noop
     })
 
-    expect(result.killed).toBe(1)
+    expect(accountOf(result).killed).toBe(1)
   })
 })
 
@@ -244,27 +244,6 @@ describe('--survivors-only output filtering', () => {
     expect(perMutationLines).toHaveLength(1)
     expect(perMutationLines[0]).toContain('survived')
   })
-
-  it('filters JSON output to only survivors when survivorsOnly is true', async () => {
-    mockFs({ [resolve('src/a.js')]: sourceCode })
-    const runner = {
-      run: vi.fn()
-        .mockResolvedValueOnce({ passed: true })  // preflight
-        .mockResolvedValueOnce({ passed: true }),  // survived
-      close: vi.fn().mockResolvedValue(undefined)
-    }
-
-    const result = await runSingle({
-      sourceFile: resolve('src/a.js'),
-      mutationConfig,
-      createRunner: vi.fn().mockResolvedValue(runner),
-      survivorsOnly: true,
-      out: noop
-    })
-
-    expect(result.jsonData.mutants).toHaveLength(1)
-    expect(result.jsonData.mutants[0].status).toBe('survived')
-  })
 })
 
 describe('runSingle', () => {
@@ -314,7 +293,7 @@ describe('runSingle', () => {
       out: noop
     })
 
-    expect(result.jsonData.mutants[0].coveredBy).toEqual(['test/a.test.js'])
+    expect(result.mutants[0].coveredBy).toEqual(['test/a.test.js'])
   })
 
   it('classifies timeout errors as timed out', async () => {
@@ -333,7 +312,7 @@ describe('runSingle', () => {
       out: noop
     })
 
-    expect(result.timedOut).toBe(1)
+    expect(accountOf(result).timedOut).toBe(1)
   })
 
   it('suppresses timeout report with survivorsOnly', async () => {
@@ -401,7 +380,7 @@ describe('runSingle', () => {
       out: noop
     })
 
-    expect(result).toMatchObject({ killed: 0, timedOut: 0, errored: 1 })
+    expect(accountOf(result)).toMatchObject({ killed: 0, timedOut: 0, errored: 1 })
   })
 
   it('counts a mutant inconclusive twice as inconclusive', async () => {
@@ -421,7 +400,7 @@ describe('runSingle', () => {
     })
 
     expect(runner.run).toHaveBeenCalledTimes(3)
-    expect(result).toMatchObject({ killed: 0, survived: 0, inconclusive: 1 })
+    expect(accountOf(result)).toMatchObject({ killed: 0, survived: 0, inconclusive: 1 })
   })
 
   it('reads the test files a run names back from the temp copy', async () => {
@@ -445,7 +424,7 @@ describe('runSingle', () => {
       out: noop
     })
 
-    expect(result.jsonData.mutants[0]).toMatchObject({
+    expect(result.mutants[0]).toMatchObject({
       killedBy: [resolve('test/a.test.js')],
       failures: [{ file: resolve('test/a.test.js'), test: 'adds' }]
     })
@@ -490,7 +469,7 @@ describe('runSingle', () => {
 
     // run() is called only for mutations, not preflight
     expect(runner.run).toHaveBeenCalledTimes(1)
-    expect(result.killed).toBe(1)
+    expect(accountOf(result).killed).toBe(1)
   })
 
   it('aborts immediately when runner has preflight.passed = false', async () => {
@@ -509,7 +488,7 @@ describe('runSingle', () => {
       out: { log: () => {}, error: msg => errors.push(msg) }
     })
 
-    expect(result.error).toBe(true)
+    expect(result.status).toBe('aborted')
     expect(runner.run).not.toHaveBeenCalled()
     expect(errors.some(msg => msg.includes('ABORT'))).toBe(true)
   })
@@ -535,7 +514,7 @@ describe('a run that times out', () => {
   }
 
   const statusesOf = result =>
-    result.jsonData.mutants.map(({ status }) => status).sort()
+    result.mutants.map(({ status }) => status).sort()
 
   it('is stopped before the next mutant runs, which its own run judges', async () => {
     const runner = runnerWithLoopingRuns([
@@ -670,7 +649,7 @@ describe('a run that times out', () => {
     it('says why each mutant after it was not run', async () => {
       const result = await runRestartingOn(restartedRunner(FAILED_ON_ORIGINAL))
 
-      const errors = result.jsonData.mutants
+      const errors = result.mutants
         .filter(({ status }) => status === 'error')
         .map(({ error }) => error)
       expect(errors).toEqual(Array(2).fill(
@@ -683,7 +662,7 @@ describe('a run that times out', () => {
 
       const result = await runRestartingOn(restarted)
 
-      const errors = result.jsonData.mutants
+      const errors = result.mutants
         .filter(({ status }) => status === 'error')
         .map(({ error }) => error)
       expect(errors).toEqual(Array(2).fill(
@@ -781,7 +760,7 @@ describe('runSingle with a file that does not parse', () => {
   })
 
   it('puts the parse error in the file\'s report entry', () => {
-    expect(result.jsonData.parseError).toMatch(/^Unexpected token/)
+    expect(result.parseError).toMatch(/^Unexpected token/)
   })
 
   it('says the file is not tested, not that all mutations were killed', () => {

@@ -381,7 +381,13 @@ describe('a preflight of the Jest runner', () => {
     const runner = await createJestRunner('src/foo.js')
     const result = await runPreflightTests(out, runner)
 
-    expect(result).toEqual({ error: true })
+    expect(result).toMatchObject({ aborted: {
+      reason: 'its tests did not pass on the original source',
+      errors: [
+        expect.stringContaining('Could not read Jest\'s --json report'),
+        expect.stringContaining('No tests found')
+      ]
+    } })
     expect(errors.join('')).toBe(
       PREFLIGHT_ABORT_MSG
       + '\nErrors outside any test:\n'

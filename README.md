@@ -10,6 +10,20 @@ npm install @bwawan/mutagen
 
 ## Upgrading from 0.1
 
+**If a script reads the JSON report, change it before you upgrade.** A file
+whose tests fail on the original source was missing from `files`. It is now in
+it, with `"status": "aborted"` and `"mutants": []`. So a script that finds
+untested files by their absence from `files` passes them from this version on,
+without a word, and so does one that asks whether every mutant of a file was
+killed, as that is true of a file with none.
+
+- Go by the report's `passed`, which is what the exit code says, or accept a
+  file only when its `status` is `judged` or `no-mutants`.
+- `score` can be `null`, the run's and a file's, when no mutant ran.
+- `score` is of the mutants that ran, so 100 can stand beside
+  `"passed": false`: every mutant that ran was killed, and a file was not
+  tested.
+
 Breaking changes:
 
 - `mutagen a.js b.js` mutates both files (0.1 mutated only the first). The command
@@ -100,6 +114,30 @@ Breaking changes:
   which every file aborted. `--incremental` runs such a file again on its
   next run: 0.1 took it as cached, as it hadn't changed, and so never
   tested it until it did.
+- A run with nothing to judge no longer passes with a score of 100%. A
+  config whose `sources` and `include` name no file, or with no mutators,
+  is an error, and exits 1. A run in which no mutant ran has no score:
+  `null` in the JSON report, `none` in words.
+- `--min-score`, `--quiet` and `--progress` counted each timed-out mutant
+  twice, so a run could pass with a score under the one asked for. A run
+  that passed may now exit 1 at the same `--min-score`.
+- `--changed` works in a package folder of a repository, where it found no
+  file to run and passed, runs the files git doesn't track, and exits 1
+  when git gives no answer. It takes a base, as in
+  `--changed origin/main`. With files named on the command line, where it
+  had no effect, it is an error.
+- A score is rounded down, to tenths, so that it is never more than was
+  earned: 2,999 of 3,000 is 99.9%, not 100%. `--min-score` goes by the
+  counts, not by the rounded score.
+- A pattern in `include` that matches no file is an error, and exits 1, even
+  when others match: the files it was for would go untested.
+- `--retest` exits 1 for a file that is not a mutagen report, and for a
+  report with something in it that was not judged: a file that aborted or a
+  mutant that errored, say. It passed both, as they have no survivors.
+- `runBatch` and `runIncremental`, called in code, reject with what the
+  command would say when it would not run: for a config with no mutators,
+  say. Their result has `passed`.
+- `--parallel` takes whole numbers from 1 to 32 only.
 - The project's `.env` files are left out of the copy the tests run in. A
   suite that needs one there names it in `copyAnyway` in the config (see
   [.env files](#env-files)).
@@ -144,6 +182,9 @@ npx mutagen --incremental --quiet --json reports/mutation.json
 # Only mutate files changed in git (pairs with --all or --incremental)
 npx mutagen --all --changed --quiet --json reports/mutation.json
 
+# Only mutate what this branch has changed since it left origin/main
+npx mutagen --all --changed origin/main --quiet --json reports/mutation.json
+
 # Retest: re-run only previously-surviving mutations from a report
 npx mutagen --retest reports/mutation.json --quiet --json reports/retest.json
 
@@ -164,8 +205,8 @@ npx mutagen --all --survivors-only
 
 | Code | Meaning |
 |------|---------|
-| 0 | All mutations killed |
-| 1 | Surviving, inconclusive or errored mutations, a source file mutagen couldn't parse or whose tests didn't pass on the original source, or errors |
+| 0 | All mutations killed, or none to run: the sources have nothing to mutate, or `--changed` found none changed |
+| 1 | Surviving, inconclusive or errored mutations, a source file mutagen couldn't parse or whose tests didn't pass on the original source, a config that names no source file, or errors |
 
 With `--min-score N`, the score decides instead: mutagen exits 1 when it
 is below N%. Survived and inconclusive mutants count only through the
@@ -177,10 +218,19 @@ not tested. And so does one whose tests failed, or didn't finish in the
 time they have, on the original source before any of its mutants ran:
 mutagen aborts it, so it is not tested either.
 
-The score counts only the mutants that ran, so a run in which every file
-aborted still prints one, of none: `Score: 100.0% (0/0)`. The `--quiet`
-and `--progress` summaries, and the score line printed with a `--json`
-report, say how many files aborted, as `| 2 aborted (not tested)`.
+The score is the share of the mutants that were killed, those that timed
+out among them. It is rounded down, to tenths, so it says 100% only when
+every mutant was killed; `--min-score` goes by the counts themselves. A run in which no mutant ran has none, and says so:
+`Score: none (no mutant ran)`. The `--quiet` and `--progress` summaries, and
+the score line printed with a `--json` report, name the files that were not
+tested, as `| 2 aborted (not tested)`. The report's `passed` says what the
+exit code does.
+
+Mutagen exits 1 before it runs anything when the config's `sources` and
+`include` name no file, when a pattern in `include` matches none, though
+others do, or when the config has no mutators. With `--changed`, it
+exits 1 when git can't say what has changed, and 0 when no source has: it
+says that nothing was run, and gives no score.
 
 A dry run (`--dry-run`) tests nothing, so it exits 0, though it warns of
 each file it couldn't parse.
@@ -204,6 +254,7 @@ When `--json [path]` is used, a structured report is written:
 
 ```json
 {
+  "passed": false,
   "score": 85.7,
   "total": 14,
   "killed": 12,
@@ -213,6 +264,7 @@ When `--json [path]` is used, a structured report is written:
   "errored": 0,
   "files": {
     "src/foo.js": {
+      "status": "judged",
       "score": 100,
       "killed": 8,
       "total": 8,
@@ -230,10 +282,21 @@ When `--json [path]` is used, a structured report is written:
       }]
     },
     "src/bar.js": {
-      "score": 66.7,
+      "status": "judged",
+      "score": 66.6,
       "killed": 4,
       "total": 6,
       "mutants": []
+    },
+    "src/baz.js": {
+      "status": "aborted",
+      "reason": "its tests did not pass on the original source",
+      "score": null,
+      "killed": 0,
+      "total": 0,
+      "mutants": [],
+      "killedBy": ["tests/baz.test.js"],
+      "failures": [{ "file": "tests/baz.test.js", "test": "baz > adds", "cause": "error" }]
     }
   },
   "survivors": [
@@ -261,7 +324,22 @@ When `--json [path]` is used, a structured report is written:
 }
 ```
 
-Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, column, original, mutated, killedBy/coveredBy). `line` and `column`, counting from 1, are where the mutated syntax starts; a survivor has them too. A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them, each with its `cause` when the runner gives it: `error`, a check that failed or an error the code threw, or `time-limit`, a time limit of the test's or of its hook's. A mutant whose every failure is a `time-limit` is a `timeout`, with those failures; it also lists the test files that did not finish in `unfinished`, and the errors outside any test in `errors`, such as one that kept a test waiting. One whose run outlasted `--timeout` has none of these. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. With `--survivors-only`, the `mutants` arrays hold the survived, inconclusive and errored mutants only, the ones the tests were not shown to kill: `--incremental` reads the inconclusive and errored ones back to run their sources again. Survivors are collected into the top-level `survivors` array for quick access. An entry's `baseline` is how long the source's tests took on the original source (the preflight), in ms: the `duration` of the runner's own `preflight`, or the time mutagen measured when it ran them itself. It is there when known: a runner's `preflight` with no `duration` gives none, and a retest's report has none. `--incremental` keeps it in a cached file's entry. A file mutagen could not parse has an empty `mutants` array and a `parseError` field with the parser's message: it has no mutants, so it is not tested, and its score is not a result. Files that parse have no such field. `--incremental` runs such a file again every time, and warns again. A file whose tests failed, or didn't finish, on the original source before any of its mutants ran has no entry in `files`, as none of them ran; `--incremental` runs it again. The `deltas` field is only present in incremental mode.
+`passed` is whether the run may pass, with the `--min-score` it was given: it is `true` when mutagen exits 0. `score` is the share of the mutants that ran that were killed, rounded down to tenths, for the run and for a file, and `null` when none ran. It says nothing of a file that was not tested, so 100 can stand beside `"passed": false`.
+
+`files` names every source the run was asked for, with what became of it as its `status`:
+
+| Status | Meaning |
+|--------|---------|
+| `judged` | Its mutants were run |
+| `no-mutants` | It parsed, and there is nothing in it to mutate: a declaration file, say |
+| `not-parsed` | Mutagen could not parse it (see its `parseError`), so it is not tested |
+| `aborted` | Its tests didn't pass on the original source before any of its mutants ran, or its test runner broke down there, so it is not tested. Its `reason` says which, or that they ran out of time, `failures` lists the tests that failed, `killedBy` their files, `unfinished` the test files that did not finish, and `errors` the errors from outside any test, the runner's own when it broke down: that one has its stack, and so paths of the machine it ran on |
+| `not-run` | The run ended before it reached the file: only in the report an `--incremental` run writes as it goes |
+| `left-out` | There was no call to run it, and its `reason` says why: it is unchanged (`--changed`) since the base given as `unchangedSince`, or a retest found none of its survivors, `skipped` in number, or a retest's report can't tell whether it parsed (`maybeUnparsed`: see [Retest mode](#retest-mode)) |
+
+A run with a file that is `not-parsed`, `aborted` or `not-run` does not pass. Such a file is there with an empty `mutants` array, so "every mutant was killed" is true of it: go by its `status`. An entry in a retest's report has, as `skipped`, how many of the file's survivors were not found.
+
+Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, column, original, mutated, killedBy/coveredBy). `line` and `column`, counting from 1, are where the mutated syntax starts; a survivor has them too. A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them, each with its `cause` when the runner gives it: `error`, a check that failed or an error the code threw, or `time-limit`, a time limit of the test's or of its hook's. A mutant whose every failure is a `time-limit` is a `timeout`, with those failures; it also lists the test files that did not finish in `unfinished`, and the errors outside any test in `errors`, such as one that kept a test waiting. One whose run outlasted `--timeout` has none of these. Either way it counts among the killed. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. Survivors are collected into the top-level `survivors` array for quick access. An entry's `baseline` is how long the source's tests took on the original source (the preflight), in ms: the `duration` of the runner's own `preflight`, or the time mutagen measured when it ran them itself. It is there when known: a runner's `preflight` with no `duration` gives none. `--incremental` keeps it in a cached file's entry. A file mutagen could not parse has an empty `mutants` array and a `parseError` field with the parser's message: it has no mutants, so it is not tested, and has no score. Files that parse have no such field. `--incremental` runs such a file again every time, and warns again. It runs an `aborted` file again every time too. The `deltas` field is only present in incremental mode.
 
 ## Config file
 
@@ -343,10 +421,10 @@ lists the files it left out. It lists them once when the tests pass too (not wit
 --all --dry-run                 Preview across all sources
 --incremental                   Hash-based caching, skip unchanged
 --incremental --json            Incremental + JSON report with deltas
---parallel [N]                  Run mutations in parallel (default: 2 workers, max 32)
+--parallel [N]                  Run mutations in parallel, on 1 to 32 workers (default: 2)
 --quiet                         Suppress verbose output, one-line summary to stderr
---survivors-only                Only report surviving mutations (the JSON report keeps inconclusive and errored ones too)
---changed                       Only mutate files changed in git (--all and --incremental)
+--survivors-only                Only print surviving mutations (the JSON report holds every mutation all the same)
+--changed [base]                Only mutate files changed in git since HEAD, or on this branch since it left the base (--all and --incremental)
 --progress                      Show compact per-file dot notation progress on stderr
                                 (. killed  ! survived  T timeout  ? inconclusive  E error)
 --min-score N                   Exit 1 if mutation score is below N%, a mutant errored, or a file couldn't be parsed or its tests didn't pass on the original source
@@ -368,8 +446,8 @@ survived, was inconclusive or errored, when a file could not be parsed or its te
 not pass on the original source, or, with `--min-score`, when the score is below it.
 `--dry-run` lists each file's mutations and ends with a grand total. Put the files
 before `--json`, which takes the argument after it as its path. `--line` takes one file
-only: with several it is an error. `--changed` has no effect on files named on the
-command line.
+only: with several it is an error. So is `--changed` with files named on the command
+line.
 
 No source file and no unknown flag is ignored. These are errors, with a message naming
 them and exit code 1, before any file runs: an unknown flag, a flag given twice, a file
@@ -380,6 +458,35 @@ for the report's path, and mutagen refuses it, rather than write the report over
 An empty file, a device such as `/dev/null` and a pipe are let through: a script makes
 the first before the run. Flags a mode has no use for, `--dry-run` with `--incremental`
 or `--retest`, say, are still not refused.
+
+### Changed files
+
+`--all --changed` runs the config's sources that git says are not as they are in `HEAD`,
+staged or not. `--all --changed origin/main` runs those that differ from the last commit
+`HEAD` and `origin/main` have in common: what the branch has committed since it left
+`origin/main`, and what isn't committed yet, but nothing that only `origin/main` has
+changed. The base is a branch, a tag or a commit.
+
+Mutagen leaves out only a source git can tell is unchanged. One that git doesn't track,
+as it is new, ignored or in a submodule, runs every time, and so does one it was told not
+to look at (`git update-index --assume-unchanged` or `--skip-worktree`). It looks at the sources alone:
+a source whose tests changed, and which did not itself, is left out. The sources left out
+are in the report as `left-out`, and count neither for nor against the run.
+
+When git gives no answer, as outside a repository, or for a base it doesn't know or that
+a shallow clone has no common commit with, mutagen says what git said, runs nothing, and
+exits 1. In CI, fetch enough history for the base (`fetch-depth: 0` with
+`actions/checkout`).
+
+With `--incremental`, `--changed` leaves out only the sources the last report has no
+result for. Any other keeps the result it has, which counts as any cached one does, or
+runs again if that result can't be used: the source changed since, though committed, a
+mutant got no verdict, or survived and a test file changed, or the source was not tested.
+As without `--changed`, a kill is kept though the tests changed: only a full run proves a
+score then. A report that can't be read may have held anything, so every source runs. No
+run has judged a source without a result, so mutagen names each one it leaves out, with
+`--quiet` and `--progress` too, and the `reason` in the JSON report says "with no result
+in the last report". To judge them, run `--incremental` without `--changed`.
 
 ## Programmatic API
 
@@ -394,6 +501,13 @@ const runner = createManualRunner({
 
 runner.main()
 ```
+
+`main()` is the command: it reads the flags from the command line, and exits. To run the
+config's sources from code, call `runner.runBatch(json, timeout, sources)`, for all of them
+or those given, or `runner.runIncremental(json, timeout)`. Both resolve to the run's
+account, whose `passed` is the verdict that the command's exit code gives, with the counts,
+the `score` and the `files` of the JSON report. They reject, with what the command would
+say, where it would not run anything.
 
 For Jest projects:
 
@@ -706,7 +820,7 @@ npx mutagen --incremental --parallel 4  # Incremental + parallel
 
 ## Incremental mode
 
-Incremental mode tracks SHA-256 hashes of source and test files between runs. Only changed files (or files whose tests changed) are re-mutated, along with any file that has an inconclusive or errored mutant: neither says anything of the tests, so those are run again every time. So is a file the last report has no result for: its tests failed or didn't finish on the original source before any of its mutants ran, or the run ended before it reached the file, so it was not tested. Cached results carry forward. The JSON report includes `deltas` showing fixes and regressions since the last run.
+Incremental mode tracks SHA-256 hashes of source and test files between runs. Only changed files are re-mutated, along with any file that has an inconclusive or errored mutant: neither says anything of the tests, so those are run again every time. So is a file the last report has no result for: its tests failed or didn't finish on the original source before any of its mutants ran, or the run ended before it reached the file, so it was not tested. Cached results carry forward. **After a change in the tests, only a full run (`--all`) proves a score:** when a test file changes, `--incremental` runs again only the files with a surviving mutant, and keeps every kill of the others, though the test that made it may be weaker now or gone. The last report is not trusted further than it can be read: a file whose entry in it has any field that is damaged, or a status this version doesn't know, or one that the rest of the entry doesn't bear out, such as `not-parsed` with no `parseError`, runs again. So does one with no mutants that an earlier version wrote, as it said the same of a file it couldn't parse, and all of them do when it is no report at all. A test file is known by `testSources` or `testInclude`, and mutagen warns, on every run, of a pattern in `testInclude` that matches none, as `--incremental` can't see a change in the tests it was for. The JSON report includes `deltas` showing fixes and regressions since the last run.
 
 ```bash
 npx mutagen --incremental --json reports/mutation.json
@@ -724,11 +838,30 @@ npx mutagen --retest reports/mutation.json
 It finds each survivor again in its own file, by its line and its mutator.
 A survivor it can't find there, because its line moved or its code was
 deleted (the whole file, say), is not retested: the summary counts it as
-skipped, as it could not be retested because the code changed. A file
-mutagen can't parse is not tested, and the summary says so; its survivors
-are not counted as skipped, and the retest exits 1. A file the report
-itself says mutagen couldn't parse has no survivors, so a retest leaves it
-out: run it in full once it parses.
+skipped. A file mutagen can't parse is not tested, and the summary says so;
+its survivors are not counted as skipped, and the retest exits 1.
+
+**A retest that finds none of the survivors exits 0, and shows nothing.** So
+it says, with `--quiet` and `--progress` too, whenever it did not find them
+all, what it shows nothing of and which files to run in full:
+
+```
+No survivor was retested. This retest shows nothing of 2 survivor(s) not
+found where they were. Run these sources in full: src/a.js, src/b.js.
+```
+
+A retest runs survivors only. When the report has more that was not judged,
+a file that aborted or that mutagen couldn't parse, or a mutant that is
+inconclusive or errored, the retest names those files too, and exits 1: run
+them in full. What the retest itself finds of a file, that its tests fail
+now, say, takes the place of what the report said of it. A file that is not a
+mutagen report is an error, and exits 1.
+
+An earlier version of mutagen wrote the same entry for a source with nothing to
+mutate and for one it couldn't parse. A retest of its report can't tell which,
+so it says how many such sources there are, once, and has them in its own report
+as `left-out`, with `maybeUnparsed`. They don't change the exit code. A new run
+of them settles it: `--all`, or `--incremental` on that report.
 
 ## Diff mode
 
@@ -739,7 +872,10 @@ npx mutagen --diff before.json after.json
 npx mutagen --diff before.json after.json --json   # Machine-readable diff
 ```
 
-Returns exit code 1 if regressions are found.
+Returns exit code 1 if regressions are found, or if a file is not a mutagen
+report. A mutant that had a verdict and has none any more, as it is
+inconclusive or errored, is neither newly killed nor a regression: it is
+listed under `NO VERDICT ANY MORE`, and as `undecided` in the JSON.
 
 ## Development
 

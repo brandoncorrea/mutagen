@@ -1,9 +1,10 @@
 import { vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import { createManualRunner as _createManualRunner } from '../../src/cli/manual.js'
 import { emptyOutcomes } from '../../src/core/outcomes.js'
+import { accountFor } from '../../src/core/run-account.js'
 
 export const testMutators = [{
   name: '=== → !==',
@@ -101,6 +102,13 @@ export function makeMutant(id, name, status, line = 1) {
   return { id, name, status, line }
 }
 
+/** That many mutants of each status, by its name. */
+export function mutantsWith(counts) {
+  return Object.entries(counts).flatMap(([status, count]) =>
+    Array.from({ length: count }, (_, i) =>
+      makeMutant(`${status}-${i}`, `${status} ${i}`, status, i + 1)))
+}
+
 export function capture() {
   const lines = []
   return { out: { log: msg => lines.push(msg), error: () => {} }, lines }
@@ -113,6 +121,11 @@ export function fakeWorktree(tempRoot = '/tmp/mutagen-test') {
     mapPaths: vi.fn(paths => paths),
     cleanup: vi.fn()
   }
+}
+
+/** The account of a run of one source, whose report entry it is given. */
+export function accountOf({ path, ...entry }) {
+  return accountFor({ [path]: entry })
 }
 
 export function createTestRunner(config) {
@@ -155,4 +168,25 @@ export function setupPool(createPool, results = outcomes()) {
     ]
   }))
   return { poolRun, poolClose, poolSwitchFile }
+}
+
+/** The report of a run in which each of these mutants survived, alone. */
+export function reportOfSurvivorsAt(survivors) {
+  const files = {}
+  for (const { file } of survivors)
+    files[file] = { killed: 0, total: (files[file]?.total ?? 0) + 1 }
+  return { files, survivors }
+}
+
+/**
+ * What readdirSync gives for a folder with these files, and the folders in
+ * folders, by path from it, when it is asked for their types.
+ */
+export function direntsOf(root, files, folders = []) {
+  const direntOf = isDirectory => path => ({
+    name: basename(path),
+    parentPath: join(root, dirname(path)),
+    isDirectory: () => isDirectory
+  })
+  return [...folders.map(direntOf(true)), ...files.map(direntOf(false))]
 }

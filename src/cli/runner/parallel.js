@@ -9,8 +9,7 @@ import { relative } from 'node:path'
 
 import { createPool } from '../../core/pool.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
-import { countOutcomes } from '../../core/outcomes.js'
-import { toJsonMutants } from '../../core/report-data.js'
+import { toAbortedEntry, toSourceEntry } from '../../core/report-data.js'
 import { printRunReport } from '../report.js'
 import { createOrderedBuffer } from '../progress.js'
 import {
@@ -37,18 +36,7 @@ export function createWorkerPool({
 /**
  * Runs the source's mutants on the pool given, or else on one of its own,
  * once the tests have passed on the original on each of the pool's
- * workers.
- *
- * @returns {{
- *   survived: number,
- *   killed: number,
- *   timedOut: number,
- *   jsonData: {
- *     path: string,
- *     mutants: Array
- *   },
- *   error?: boolean
- * }}
+ * workers. Resolves to the source's entry in the report, as runSingle does.
  */
 export async function runParallel(options) {
   const {
@@ -83,7 +71,7 @@ async function runOnPool(pool, options) {
   const preflight = await runPoolPreflightTests(out, pool, {
     limit: options.preflightTimeout, noteLeftOut: options.noteLeftOut
   })
-  if (preflight.error) return preflight
+  if (preflight.aborted) return toAbortedEntry(sourceFile, preflight.aborted)
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 
   const original = readFileSync(sourceFile, 'utf-8')
@@ -127,12 +115,7 @@ async function runPool(
 
   const outcomes = await pool.run(mutations, { timeout, onResult })
 
-  printRunReport(mutations, outcomes, out, { parseError })
-
-  return {
-    ...countOutcomes(outcomes),
-    jsonData: toJsonMutants(sourceFile, outcomes, {
-      survivorsOnly, parseError, baseline
-    })
-  }
+  const entry = toSourceEntry(sourceFile, outcomes, { parseError, baseline })
+  printRunReport(out, entry)
+  return entry
 }

@@ -5,9 +5,7 @@
  * Legend: . killed  ! survived  T timeout  ? inconclusive  E error
  */
 
-import {
-  calculateScore, STATUS, undecidedCounts, untestedCounts
-} from '../core/mutation-status.js'
+import { STATUS } from '../core/mutation-status.js'
 
 export function createProgressReporter(files, { write } = {}) {
   const maxWidth = files.reduce((max, file) => Math.max(max, file.length), 0)
@@ -23,18 +21,6 @@ export function createProgressReporter(files, { write } = {}) {
       write('\n')
     }
   }
-}
-
-export function formatProgressSummary(stats) {
-  const { killed, survived, timedOut, fileCount } = stats
-  const { inconclusive = 0, errored = 0 } = stats
-  const effectiveKilled = killed + timedOut
-  const total = effectiveKilled + survived + inconclusive + errored
-  const score = calculateScore(effectiveKilled, total).toFixed(1)
-  return `\n  ${fileCount} files | ${total} mutations`
-    + ` | ${effectiveKilled} killed`
-    + ` | ${survived} survived${undecidedCounts(stats)}${untestedCounts(stats)}`
-    + ` | ${score}%`
 }
 
 export function createOrderedBuffer(onDot) {

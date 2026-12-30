@@ -16,7 +16,7 @@ vi.mock('../../src/core/temp-copy.js')
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { createTempCopy } from '../../src/core/temp-copy.js'
-import { loadRetestTargets, filterMutationsToSurvivors, runRetest } from '../../src/cli/retest.js'
+import { filterMutationsToSurvivors, runRetest } from '../../src/cli/retest.js'
 import { mutationId } from '../../src/core/mutation-id.js'
 import { prepareMutationConfig } from '../../src/core/generate.js'
 import { testMutators, sourceCode, noop } from './helpers.js'
@@ -51,53 +51,6 @@ const sampleReport = {
     }
   ]
 }
-
-describe('loadRetestTargets', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('gives each file only its own survivors\' IDs', () => {
-    const report = {
-      ...sampleReport,
-      survivors: [
-        { id: 'id1', file: 'src/a.js', line: 1, name: '=== → !==' },
-        { id: 'id2', file: 'src/b.js', line: 5, name: '+ → -' },
-        { id: 'id3', file: 'src/a.js', line: 10, name: '> → <' }
-      ]
-    }
-    const targets = loadRetestTargets(report)
-    expect(targets).toEqual(new Map([
-      ['src/a.js', new Set(['id1', 'id3'])],
-      ['src/b.js', new Set(['id2'])]
-    ]))
-  })
-
-  it('handles report with no survivors', () => {
-    const report = { ...sampleReport, survivors: [] }
-    const targets = loadRetestTargets(report)
-    expect(targets.size).toBe(0)
-  })
-
-  it('handles report with missing survivors key', () => {
-    const report = { score: 100, total: 0, killed: 0, survived: 0, files: {} }
-    const targets = loadRetestTargets(report)
-    expect(targets.size).toBe(0)
-  })
-
-  it('leaves out survivors without id, keeping their file as a target', () => {
-    const report = {
-      ...sampleReport,
-      survivors: [
-        { id: 'id1', file: 'src/a.js', line: 1, name: 'x' },
-        { file: 'src/b.js', line: 2, name: 'y' }
-      ]
-    }
-    const targets = loadRetestTargets(report)
-    expect(targets).toEqual(new Map([
-      ['src/a.js', new Set(['id1'])],
-      ['src/b.js', new Set()]
-    ]))
-  })
-})
 
 describe('filterMutationsToSurvivors', () => {
   it('filters mutations to only those matching survivor IDs', () => {

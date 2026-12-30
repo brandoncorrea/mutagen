@@ -2,7 +2,8 @@
  * Display formatting for mutation diff reports.
  */
 
-import { isKilled, isAlive, calculateScore } from '../core/mutation-status.js'
+import { isAlive, isKilled } from '../core/mutation-status.js'
+import { accountFor } from '../core/run-account.js'
 import { HEADER_SEPARATOR } from './shared.js'
 
 export function printDiffReport(
@@ -18,6 +19,7 @@ export function printDiffReport(
   printDiffSummary(out, before, after)
   printCategory(out, '✓ NEWLY KILLED', changes.newlyKilled)
   printCategory(out, '✗ REGRESSIONS', changes.regressions)
+  printCategory(out, '? NO VERDICT ANY MORE', changes.undecided)
   printNewMutants(out, changes.newMutants)
   printRemovedMutants(out, changes.removedMutants)
   printFileDeltas(out, fileDeltas)
@@ -25,37 +27,19 @@ export function printDiffReport(
 }
 
 function printDiffSummary(out, before, after) {
-  const bStats = countReport(before)
-  const aStats = countReport(after)
-  const delta = aStats.score - bStats.score
+  const bStats = accountFor(before.files)
+  const aStats = accountFor(after.files)
+  const delta = scoreDelta(bStats.score, aStats.score)
 
   out.log(
-    `Overall: ${bStats.score.toFixed(1)}%`
-    + ` → ${aStats.score.toFixed(1)}% (${formatSigned(delta)}%)`
+    `Overall: ${formatScore(bStats.score)} → ${formatScore(aStats.score)}`
+    + (delta === null ? '' : ` (${formatSigned(delta)}%)`)
   )
   out.log(`Mutations: ${bStats.total} → ${aStats.total}`)
   out.log(
     `Killed: ${bStats.killed} → ${aStats.killed}`
     + `  |  Survived: ${bStats.survived} → ${aStats.survived}`
   )
-}
-
-function countReport(report) {
-  let killed = 0
-  let survived = 0
-  for (const fileData of Object.values(report.files)) {
-    if (fileData.mutants) {
-      for (const mutant of fileData.mutants) {
-        if (isKilled(mutant)) killed++
-        else if (isAlive(mutant)) survived++
-      }
-    } else {
-      killed += fileData.killed || 0
-      survived += (fileData.total || 0) - (fileData.killed || 0)
-    }
-  }
-  const total = killed + survived
-  return { killed, survived, total, score: calculateScore(killed, total) }
 }
 
 function printCategory(out, label, results) {
@@ -67,14 +51,21 @@ function printCategory(out, label, results) {
 
 function printNewMutants(out, newMutants) {
   if (!newMutants.length) return
-  const newSurvived = newMutants.filter(isAlive)
-  const newKilled = newMutants.length - newSurvived.length
+  const { total, killed, survived } =
+    accountFor({ 'new mutants': { mutants: newMutants } })
+  const undecided = total - killed - survived
   out.log(
-    `\n+ NEW MUTANTS: ${newMutants.length}`
-    + ` (${newKilled} killed, ${newSurvived.length} survived)`
+    `\n+ NEW MUTANTS: ${total} (${killed} killed, ${survived} survived`
+    + (undecided ? `, ${undecided} without a verdict)` : ')')
   )
-  for (const { file, line, name } of newSurvived)
-    out.log(`  ${file}:${line} ${name} — SURVIVED`)
+  for (const mutant of newMutants)
+    if (!isKilled(mutant)) printNewMutant(out, mutant)
+}
+
+function printNewMutant(out, mutant) {
+  const { file, line, name } = mutant
+  const verdict = isAlive(mutant) ? 'SURVIVED' : 'NO VERDICT'
+  out.log(`  ${file}:${line} ${name} — ${verdict}`)
 }
 
 function printRemovedMutants(out, removedMutants) {
@@ -92,14 +83,25 @@ function printFileDeltas(out, fileDeltas) {
 
 function printFileDelta(out, { label, file, after, before, delta }) {
   if (label === 'NEW')
-    out.log(`  ${file}: NEW (${after.toFixed(1)}%)`)
+    out.log(`  ${file}: NEW (${formatScore(after)})`)
   else if (label === 'REMOVED')
-    out.log(`  ${file}: REMOVED (was ${before.toFixed(1)}%)`)
+    out.log(`  ${file}: REMOVED (was ${formatScore(before)})`)
   else
     out.log(
-      `  ${file}: ${before.toFixed(1)}%`
-      + ` → ${after.toFixed(1)}% (${delta.toFixed(1)}%)`
+      `  ${file}: ${formatScore(before)} → ${formatScore(after)}`
+      + (delta === null ? '' : ` (${delta.toFixed(1)}%)`)
     )
+}
+
+/** How much a score changed, in tenths; null when either report has none. */
+export function scoreDelta(before, after) {
+  return before === null || after === null
+    ? null
+    : Math.round((after - before) * 10) / 10
+}
+
+function formatScore(score) {
+  return score === null ? 'no score' : `${score.toFixed(1)}%`
 }
 
 function formatSigned(value) {

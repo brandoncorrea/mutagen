@@ -19,7 +19,11 @@ import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { createPool } from '../../../src/core/pool.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
-import { testMutators, sourceCode, genericArrowSource, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, outcomes, setupPool } from '../helpers.js'
+import {
+  testMutators, sourceCode, genericArrowSource, fakeRunner, mockFs as _mockFs,
+  noop, fakeWorktree, createTestRunner, outcomes, setupPool,
+  reportOfSurvivorsAt
+} from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -49,7 +53,7 @@ const noSurvivorReport = JSON.stringify({
   killed: 1,
   survived: 0,
   timedOut: 0,
-  files: {},
+  files: { 'src/a.js': { score: 100, killed: 1, total: 1 } },
   survivors: []
 })
 
@@ -87,7 +91,7 @@ describe('createManualRunner --retest', () => {
     const reportPath = resolve('reports/latest.json')
     const survivor = { id: mutationId('src/a.ts', 1, '=== → !=='), file: 'src/a.ts', line: 1, name: '=== → !==' }
     mockFs({
-      [reportPath]: JSON.stringify({ survivors: [survivor] }),
+      [reportPath]: JSON.stringify(reportOfSurvivorsAt([survivor])),
       [resolve('src/a.ts')]: genericArrowSource
     })
     const runner = fakeRunner([

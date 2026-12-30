@@ -3,21 +3,21 @@
  * appropriate runner (single, batch, incremental, retest, diff, dry-run).
  */
 
-import { resolve, relative } from 'node:path'
+import { resolve } from 'node:path'
 
-import { calculateScore } from '../core/mutation-status.js'
-import { gitChangedFiles } from '../core/git-changed.js'
 import { copyAnywayError } from '../core/env-files.js'
 import { configPreflightTimeoutError } from '../core/preflight-limit.js'
+import { accountFor } from '../core/run-account.js'
 import { diffReports } from './diff.js'
 import { parseArgs } from './args.js'
 import { runSingle, runParallel, runBatch, dryRun } from './runner/index.js'
-import { runIncremental } from './incremental.js'
+import { noteOnUnjudged, runIncremental } from './incremental.js'
 import { runRetest } from './retest.js'
+import { selectSources } from './select-sources.js'
 import { sourceFilesError, jsonReportError } from './source-files.js'
-import { formatQuietSummary } from './report.js'
-import { formatProgressSummary, createProgressReporter } from './progress.js'
-import { parallelWorkerCount, isString, totalsExitCode } from './shared.js'
+import { createProgressReporter } from './progress.js'
+import { displayPath, isString, parallelWorkerCount } from './shared.js'
+import { formatProgressSummary, formatQuietSummary } from './summary.js'
 
 export async function run(runContext, argv) {
   const parsed = parseArgs(argv)
@@ -33,57 +33,94 @@ export async function run(runContext, argv) {
   if (parsed.diffMode)
     return runDiffMode(runContext, parsed)
 
-  const configError =
-    configPreflightTimeoutError(runContext.configPreflightTimeout)
-    || copyAnywayError(runContext.copyAnyway)
-  if (configError) {
-    runContext.out.log(configError)
+  const { error, context: effectiveContext } = prepareRun(runContext, parsed)
+  if (error) {
+    runContext.out.log(error)
     return 1
   }
 
-  const filesError = (hasSeveralFiles(parsed)
-    && sourceFilesError(parsed.sourceFiles))
-    || jsonPathError(parsed.jsonOutput)
-  if (filesError) {
-    runContext.out.log(filesError)
-    return 1
-  }
-
-  const effectiveContext = applyRunFlags(runContext, parsed)
   const timeout = parsed.timeout || runContext.configTimeout
 
   if (parsed.dryRunMode)
     return runDryRunMode(effectiveContext, parsed)
 
-  const { stats, exitCode } = await getRunResults(
+  const { account, note, nothingToDo } = await getRunResults(
     parsed, effectiveContext, timeout
   )
-
-  printPostRunSummary(effectiveContext.out, parsed, stats)
-
-  if (parsed.minScore != null && stats)
-    return scoreExitCode(stats, parsed.minScore)
-
-  return exitCode
+  if (nothingToDo) say(runContext.out, parsed, nothingToDo)
+  else if (account)
+    printPostRunSummary(effectiveContext.out, parsed, account)
+  if (note) say(runContext.out, parsed, note)
+  return nothingToDo || account?.passed ? 0 : 1
 }
 
-function printPostRunSummary(out, parsed, stats) {
-  if (!stats) return
+/**
+ * The context of a run asked for in code, once it has stood the checks of
+ * one asked for on the command line. Throws what they find.
+ */
+export function checkedContext(runContext, parsed) {
+  const { error, context } = prepareRun(runContext, parsed)
+  if (error) throw new Error(error)
+  return context
+}
+
+/**
+ * What is wrong with the run asked for, before anything is run, or else
+ * its context: with the sources it takes and leaves out, when it is a run
+ * of all of them, and what its flags say.
+ */
+function prepareRun(runContext, parsed) {
+  const error = configErrorOf(runContext) || pathsErrorOf(parsed)
+  if (error) return { error }
+  const isRunOfAll = parsed.allMode || parsed.incrementalMode
+  const { error: noSelection, ...selection } =
+    isRunOfAll ? selectSources(runContext, parsed.changed) : {}
+  if (noSelection) return { error: noSelection }
+  warnOfUnmatchedTests(runContext)
+  return { context: { ...applyRunFlags(runContext, parsed), ...selection } }
+}
+
+function warnOfUnmatchedTests({ unmatchedTests, out }) {
+  if (unmatchedTests.length)
+    out.error(`Warning: no file matches ${unmatchedTests.join(', ')}, in`
+      + ' testInclude, so --incremental can\'t see a change in the tests it'
+      + ' was for\n')
+}
+
+function pathsErrorOf({ sourceFiles, jsonOutput }) {
+  if (sourceFiles && !sourceFiles.length) return 'No source files are given.'
+  return (sourceFiles?.length > 1 && sourceFilesError(sourceFiles))
+    || jsonPathError(jsonOutput)
+}
+
+function configErrorOf(runContext) {
+  const { mutationConfig, configPreflightTimeout, copyAnyway } = runContext
+  if (!mutationConfig.mutators.length)
+    return 'The config has no mutators, so there is nothing to run.'
+  return configPreflightTimeoutError(configPreflightTimeout)
+    || copyAnywayError(copyAnyway)
+}
+
+/** Says what no flag may silence: beside the summary, when one is asked for. */
+function say(out, parsed, text) {
+  if (parsed.progress || parsed.quiet) out.error(`${text}\n`)
+  else out.log(text)
+}
+
+function printPostRunSummary(out, parsed, account) {
   if (parsed.progress)
-    out.error(`${formatProgressSummary(stats)}\n`)
+    out.error(`${formatProgressSummary(account)}\n`)
   else if (parsed.quiet)
-    out.error(`${formatQuietSummary(stats)}\n`)
+    out.error(`${formatQuietSummary(account)}\n`)
 }
 
 function applyRunFlags(runContext, parsed) {
-  const overrides = {}
+  const overrides = { minScore: parsed.minScore }
 
   if (parsed.quiet || parsed.progress)
     overrides.out = { log: () => {}, error: runContext.out.error }
   if (parsed.progress)
     overrides.progress = true
-  if (parsed.changed)
-    overrides.sources = filterChanged(runContext.sources)
   if (parsed.parallel)
     overrides.parallel = parsed.parallel
   if (parsed.survivorsOnly)
@@ -127,6 +164,11 @@ function hasSeveralFiles(parsed) {
 function runDryRunMode(runContext, parsed) {
   if (parsed.allMode || hasSeveralFiles(parsed)) {
     const files = parsed.allMode ? runContext.sources : parsed.sourceFiles
+    if (!files.length) {
+      const [{ reason }] = Object.values(runContext.leftOut)
+      say(runContext.out, parsed, nothingRun(reason))
+      return 0
+    }
     const { total, fileCount } = runFilesDryRun(runContext, files)
     if (parsed.quiet)
       runContext.out.error(
@@ -144,19 +186,40 @@ function runDryRunMode(runContext, parsed) {
   return 0
 }
 
-function getRunResults(parsed, runContext, timeout) {
+/**
+ * Runs the mode asked for. Resolves to the run's account, with a note of
+ * what it doesn't show, if anything, or to why there was nothing to do; to
+ * neither when the run could not take place, which it has said (runRetest).
+ */
+async function getRunResults(parsed, runContext, timeout) {
+  const { jsonOutput } = parsed
   if (parsed.retestMode)
-    return runRetest(runContext, { ...parsed, timeout })
-  if (parsed.incrementalMode)
-    return runIncrementalMode(runContext, parsed.jsonOutput, timeout)
-  if (parsed.allMode)
-    return runBatchMode(runContext, parsed.jsonOutput, timeout)
-  if (hasSeveralFiles(parsed))
-    return runBatchMode(
-      runContext, parsed.jsonOutput, timeout, parsed.sourceFiles
+    return await runRetest(runContext, { ...parsed, timeout })
+  if (parsed.incrementalMode) {
+    const account = await runIncremental(
+      incrementalConfig(runContext, jsonOutput), jsonOutput, timeout,
+      runContext.out
     )
-  return runSingleMode(runContext, parsed, timeout)
+    return { ...unlessAllLeftOut(account), note: noteOnUnjudged(account) }
+  }
+  if (parsed.allMode)
+    return unlessAllLeftOut(await runBatch(runContext, jsonOutput, timeout))
+  if (hasSeveralFiles(parsed))
+    return { account: await runBatch(
+      runContext, jsonOutput, timeout, parsed.sourceFiles
+    ) }
+  return { account: await runSingleMode(runContext, parsed, timeout) }
 }
+
+/** The account, or why nothing was run when --changed left out every source. */
+function unlessAllLeftOut(account) {
+  const { fileCount, leftOut, files } = account
+  if (leftOut < fileCount) return { account }
+  const [{ reason }] = Object.values(files)
+  return { nothingToDo: nothingRun(reason) }
+}
+
+const nothingRun = reason => `Nothing was run: every source is ${reason}.`
 
 function runDiffMode(runContext, parsed) {
   const result = diffReports(
@@ -176,56 +239,29 @@ function runFilesDryRun({ mutationConfig, out }, files) {
   return { total, fileCount: files.length }
 }
 
-async function runIncrementalMode(runContext, jsonOutput, timeout) {
-  const reportPath = isString(jsonOutput) ? jsonOutput : runContext.reportPath
-  const incrementalConfig = {
+/**
+ * What an incremental run takes: its results from last time are read from
+ * the report it writes.
+ */
+export function incrementalConfig(runContext, jsonOutput) {
+  return {
     sources: runContext.sources,
+    leftOut: runContext.leftOut,
     testSources: runContext.testSources,
-    reportDir: runContext.reportDir,
-    reportPath,
+    minScore: runContext.minScore,
+    reportPath: isString(jsonOutput) ? jsonOutput : runContext.reportPath,
     runBatch: (jsonOutput, timeout, sources, options) =>
-      runBatch({ ...runContext, ...options }, jsonOutput, timeout, sources)
-  }
-  const result = await runIncremental(
-    incrementalConfig, jsonOutput, timeout, runContext.out
-  )
-  return {
-    exitCode: totalsExitCode(result),
-    stats: {
-      killed: result.totalKilled,
-      survived: result.totalSurvived,
-      timedOut: 0,
-      inconclusive: result.totalInconclusive,
-      errored: result.totalErrored,
-      unparsed: result.totalUnparsed,
-      aborted: result.failures,
-      fileCount: runContext.sources.length
-    }
-  }
-}
-
-async function runBatchMode(runContext, jsonOutput, timeout, files) {
-  const result = await runBatch(runContext, jsonOutput, timeout, files)
-  return {
-    exitCode: totalsExitCode(result),
-    stats: {
-      killed: result.totalKilled,
-      survived: result.totalSurvived,
-      timedOut: result.totalTimedOut,
-      inconclusive: result.totalInconclusive,
-      errored: result.totalErrored,
-      unparsed: result.totalUnparsed,
-      aborted: result.failures,
-      fileCount: Object.keys(result.fileResults).length
-    }
+      runBatch(
+        { ...runContext, leftOut: {}, ...options },
+        jsonOutput, timeout, sources
+      )
   }
 }
 
 async function runSingleMode(runContext, parsed, timeout) {
   const progress = runContext.progress
     ? createSingleFileProgress(
-        runContext.out,
-        relative(process.cwd(), parsed.sourceFiles[0])
+        runContext.out, displayPath(parsed.sourceFiles[0])
       )
     : null
   const runOptions = {
@@ -240,24 +276,9 @@ async function runSingleMode(runContext, parsed, timeout) {
     out: runContext.out,
     onProgress: progress?.dot
   }
-  const result = await getSingleRunResult(runContext, runOptions)
-  const { error, survived, killed, timedOut, inconclusive, errored } = result
-  const unparsed = result.jsonData?.parseError ? 1 : 0
+  const { path, ...entry } = await getSingleRunResult(runContext, runOptions)
   if (progress) progress.endFile()
-  return {
-    exitCode:
-      error || survived || inconclusive || errored || unparsed ? 1 : 0,
-    stats: {
-      killed: killed || 0,
-      survived: survived || 0,
-      timedOut: timedOut || 0,
-      inconclusive,
-      errored,
-      unparsed,
-      aborted: error ? 1 : 0,
-      fileCount: 1
-    }
-  }
+  return accountFor({ [path]: entry }, runContext.minScore)
 }
 
 function createSingleFileProgress(out, displayPath) {
@@ -275,29 +296,4 @@ function getSingleRunResult(runContext, runOptions) {
       workerCount: parallelWorkerCount(runContext.parallel)
     })
   return runSingle(runOptions)
-}
-
-/**
- * The exit code under --min-score: 1 when a mutant errored, as a run that
- * broke down, or a mutant not run, shows nothing of the tests, or when a
- * file went untested: it could not be parsed, so it has no mutants, or its
- * tests failed or did not finish on the original source (aborted), so none
- * of its mutants ran. Else 1 when the score is below minScore. Survived and
- * inconclusive mutants lower the score. Inconclusive and errored counts may
- * be missing, as in a run whose tests failed before any mutant: like the
- * summaries, it reads them as none.
- */
-export function scoreExitCode(stats, minScore) {
-  const { errored, unparsed, aborted } = stats
-  if (errored || unparsed || aborted) return 1
-  const { killed, survived, timedOut, inconclusive = 0 } = stats
-  const effectiveKilled = killed + timedOut
-  const total = effectiveKilled + survived + inconclusive
-  const score = calculateScore(effectiveKilled, total)
-  return score >= minScore ? 0 : 1
-}
-
-function filterChanged(sources) {
-  const changed = new Set(gitChangedFiles())
-  return sources.filter(source => changed.has(source))
 }

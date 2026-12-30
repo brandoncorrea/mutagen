@@ -52,7 +52,7 @@ describe('runPreflightTests', () => {
 
     const result = await runPreflightTests(out, { preflight })
 
-    expect(result).toEqual({ error: true })
+    expect(result).toMatchObject({ aborted: { reason: 'its tests did not pass on the original source' } })
     expect(text()).toBe(
       PREFLIGHT_ABORT_MSG
       + '\nFailing tests:\n'
@@ -93,7 +93,7 @@ describe('runPreflightTests', () => {
 
     const result = await runPreflightTests(out, { preflight: { passed: false, timedOut: true } })
 
-    expect(result).toEqual({ error: true })
+    expect(result).toMatchObject({ aborted: { reason: 'its tests did not finish on the original source within 5 minutes' } })
     expect(text()).toBe(preflightTimeoutMessage(PREFLIGHT_LIMIT_MS))
   })
 
@@ -165,7 +165,7 @@ describe('a live preflight', () => {
   it('is given up on when the tests outlast the limit', async () => {
     const { result, text } = await preflightEndingAfter(PREFLIGHT_LIMIT_MS + 1)
 
-    expect(result).toEqual({ error: true })
+    expect(result).toMatchObject({ aborted: { reason: 'its tests did not finish on the original source within 5 minutes' } })
     expect(text()).toBe(preflightTimeoutMessage(PREFLIGHT_LIMIT_MS))
   })
 
@@ -177,7 +177,7 @@ describe('a live preflight', () => {
 
     const result = await runPreflightTests(out, { run })
 
-    expect(result).toEqual({ error: true })
+    expect(result).toMatchObject({ aborted: { reason: 'its test runner broke down on the original source' } })
     expect(text()).toContain(
       `${PREFLIGHT_BREAKDOWN_MSG}\nIts error:\n  Error: no config\n      at `)
   })
@@ -199,7 +199,7 @@ describe('a live preflight', () => {
   it('is given up on when the tests outlast a limit it is given, not the default', async () => {
     const { result, text } = await preflightEndingAfter(90_001, 90_000)
 
-    expect(result).toEqual({ error: true })
+    expect(result).toMatchObject({ aborted: { reason: 'its tests did not finish on the original source within 90 seconds' } })
     expect(text()).toBe(preflightTimeoutMessage(90_000))
   })
 
@@ -293,7 +293,7 @@ describe('runPoolPreflightTests', () => {
 
     const result = await runPoolPreflightTests(out, pool)
 
-    expect(result).toEqual({ error: true })
+    expect(result).toMatchObject({ aborted: { reason: 'its tests did not pass on the original source' } })
     expect(text()).toBe(
       PREFLIGHT_ABORT_MSG + '\nFailing tests:\n  tests/a.test.js › adds\n')
   })
@@ -309,7 +309,7 @@ describe('runPoolPreflightTests', () => {
     const preflight = runPoolPreflightTests(out, pool, { limit: 90_000 })
     await vi.advanceTimersByTimeAsync(90_000)
 
-    expect(await preflight).toEqual({ error: true })
+    expect(await preflight).toMatchObject({ aborted: { reason: 'its tests did not finish on the original source within 90 seconds' } })
     expect(text()).toBe(preflightTimeoutMessage(90_000))
   })
 })

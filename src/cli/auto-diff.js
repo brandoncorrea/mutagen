@@ -3,6 +3,7 @@
  * Produces a one-line summary for stderr after report writes.
  */
 
+import { identityOf } from '../core/mutation-id.js'
 import { isKilled, isAlive } from '../core/mutation-status.js'
 
 /**
@@ -25,8 +26,8 @@ export function autoDiffSummary(previousReport, currentFileResults) {
 function collectSurvivorIds({ survivors }) {
   const ids = new Set()
   if (survivors)
-    for (const { id } of survivors)
-      if (id) ids.add(id)
+    for (const survivor of survivors)
+      ids.add(identityOf(survivor.file, survivor))
   return ids
 }
 

@@ -97,7 +97,7 @@ describe('--all, with a runner that runs no tests as it is made', () => {
     const result = await runAll(movingRunnerOn(runner))
 
     expect(runner.run).toHaveBeenCalledTimes(6)
-    expect(result).toMatchObject({ totalKilled: 2, totalSurvived: 1 })
+    expect(result).toMatchObject({ killed: 2, survived: 1 })
   })
 
   it('runs the next sources when a source\'s tests fail on the original', async () => {
@@ -109,7 +109,7 @@ describe('--all, with a runner that runs no tests as it is made', () => {
 
     const result = await runAll(movingRunnerOn(runner))
 
-    expect(result).toMatchObject({ totalKilled: 2, failures: 1 })
+    expect(result).toMatchObject({ killed: 2, aborted: 1 })
   })
 })
 
@@ -160,10 +160,10 @@ describe('--all, with a runner that fails to close', () => {
         .mockRejectedValue(new Error('the real reason'))
     }))
 
-    const { totalKilled, totalSurvived, totalErrored, fileResults } = await runAll(createRunner)
+    const { killed, survived, errored, files } = await runAll(createRunner)
 
-    expect({ judged: totalKilled + totalSurvived, totalErrored }).toEqual({ judged: 2, totalErrored: 1 })
-    expect(fileResults[join('src', 'b.js')].mutants).toMatchObject([{ status: 'error', error: 'the real reason' }])
+    expect({ judged: killed + survived, errored }).toEqual({ judged: 2, errored: 1 })
+    expect(files[join('src', 'b.js')].mutants).toMatchObject([{ status: 'error', error: 'the real reason' }])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('cannot close'))
   })
 

@@ -22,7 +22,8 @@ import { mutationId } from '../../../src/core/mutation-id.js'
 import { PREFLIGHT_LIMIT_MS } from '../../../src/core/preflight-limit.js'
 import {
   testMutators, sourceCode, mockFs as _mockFs, fakeWorktree, createTestRunner,
-  outcomes, setupPool
+  outcomes, setupPool,
+  reportOfSurvivorsAt
 } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
@@ -285,14 +286,12 @@ describe('a preflight limit the config sets wrongly', () => {
 })
 
 describe('the preflight limit in a retest', () => {
-  const report = JSON.stringify({
-    survivors: [{
-      id: mutationId('src/a.js', 1, '=== → !=='),
-      file: 'src/a.js',
-      line: 1,
-      name: '=== → !=='
-    }]
-  })
+  const report = JSON.stringify(reportOfSurvivorsAt([{
+    id: mutationId('src/a.js', 1, '=== → !=='),
+    file: 'src/a.js',
+    line: 1,
+    name: '=== → !=='
+  }]))
 
   it('is the one given with --preflight-timeout', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode, [resolve('report.json')]: report })

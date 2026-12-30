@@ -6,6 +6,7 @@ vi.mock('node:fs', () => ({
 }))
 
 import { diffReports } from '../../src/cli/diff.js'
+import { HEADER_SEPARATOR } from '../../src/cli/shared.js'
 import { makeMutant } from './helpers.js'
 
 describe('diffReports', () => {
@@ -80,6 +81,128 @@ describe('diffReports', () => {
 
     expect(result.removedMutants).toBe(1)
     expect(output()).toContain('REMOVED MUTANTS')
+  })
+
+  it('prints what changed, the regressions and new survivors by their lines', () => {
+    runDiff(
+      {
+        'a.js': { mutants: [
+          makeMutant('m1', 'one', 'survived', 1),
+          makeMutant('m2', 'two', 'killed', 2),
+          makeMutant('m3', 'three', 'killed', 3)
+        ] },
+        'aborted.js': { mutants: [makeMutant('m4', 'four', 'killed', 4)] }
+      },
+      {
+        'a.js': { mutants: [
+          makeMutant('m1', 'one', 'killed', 1),
+          makeMutant('m2', 'two', 'survived', 2),
+          makeMutant('m5', 'five', 'killed', 5),
+          makeMutant('m6', 'six', 'survived', 6)
+        ] },
+        'aborted.js': { status: 'aborted', reason: 'why', mutants: [] }
+      }
+    )
+
+    expect(output().split('\n')).toEqual([
+      '',
+      HEADER_SEPARATOR,
+      'MUTATION DIFF',
+      HEADER_SEPARATOR,
+      'Before: before.json',
+      'After:  after.json',
+      '',
+      'Overall: 75.0% → 50.0% (-25.0%)',
+      'Mutations: 4 → 4',
+      'Killed: 3 → 2  |  Survived: 1 → 2',
+      '',
+      '✓ NEWLY KILLED (1)',
+      '  a.js:1 one',
+      '',
+      '✗ REGRESSIONS (1)',
+      '  a.js:2 two',
+      '',
+      '+ NEW MUTANTS: 2 (1 killed, 1 survived)',
+      '  a.js:6 six — SURVIVED',
+      '',
+      '- REMOVED MUTANTS: 2',
+      '',
+      'PER-FILE CHANGES:',
+      '  aborted.js: 100.0% → no score',
+      '  a.js: 66.6% → 50.0% (-16.6%)',
+      '',
+      HEADER_SEPARATOR,
+      ''
+    ])
+  })
+
+  it('lists the mutants that have no verdict any more apart, not as regressions', () => {
+    const result = runDiff(
+      { 'a.js': { mutants: [
+        makeMutant('m1', 'one', 'killed', 1),
+        makeMutant('m2', 'two', 'survived', 2)
+      ] } },
+      { 'a.js': { mutants: [
+        makeMutant('m1', 'one', 'inconclusive', 1),
+        makeMutant('m2', 'two', 'error', 2)
+      ] } }
+    )
+
+    expect(result).toMatchObject({ regressions: 0, undecided: 2 })
+    expect(output()).toContain(
+      '\n? NO VERDICT ANY MORE (2)\n  a.js:1 one\n  a.js:2 two\n')
+    expect(output()).not.toContain('REGRESSIONS')
+  })
+
+  it('counts the new mutants without a verdict, and names each as such', () => {
+    runDiff(
+      { 'a.js': { mutants: [] } },
+      { 'a.js': { mutants: [
+        makeMutant('m1', 'one', 'error', 1),
+        makeMutant('m2', 'two', 'survived', 2)
+      ] } }
+    )
+
+    expect(output()).toContain(
+      '+ NEW MUTANTS: 2 (0 killed, 1 survived, 1 without a verdict)\n'
+      + '  a.js:1 one — NO VERDICT\n'
+      + '  a.js:2 two — SURVIVED\n')
+  })
+
+  it('gives a score\'s change to the nearest tenth', () => {
+    const reportOf = (...statuses) => ({ 'a.js': { mutants: statuses
+      .map((status, i) => makeMutant(`m${i}`, `n${i}`, status, i + 1)) } })
+
+    runDiff(
+      reportOf('killed', 'killed', 'killed'),
+      reportOf('killed', 'killed', 'survived'))
+
+    expect(output()).toContain('Overall: 100.0% → 66.6% (-33.4%)')
+  })
+
+  it('gives no change of a score that one of the reports does not have', () => {
+    runDiff(
+      { 'a.js': { mutants: [] } },
+      { 'a.js': { mutants: [makeMutant('m1', 'x', 'killed')] } }
+    )
+
+    expect(lines).toContain('Overall: no score → 100.0%')
+  })
+
+  it('counts a mutant that survives in both reports as no change', () => {
+    const files = { 'a.js': { mutants: [makeMutant('m1', 'x', 'survived')] } }
+
+    expect(runDiff(files, files))
+      .toMatchObject({ newlyKilled: 0, regressions: 0 })
+  })
+
+  it('does not list a file whose score changed by less than it shows', () => {
+    runDiff(
+      { 'a.js': { killed: 3000, total: 10000 } },
+      { 'a.js': { killed: 3001, total: 10000 } }
+    )
+
+    expect(output()).not.toContain('PER-FILE CHANGES')
   })
 
   it('prints overall score delta', () => {
@@ -160,24 +283,24 @@ describe('diffReports', () => {
     expect(output()).toContain('REMOVED')
   })
 
-  it('scores 100% when both reports have zero mutations', () => {
+  it('gives no score when both reports have zero mutations', () => {
     runDiff(
       { 'a.js': { mutants: [] } },
       { 'a.js': { mutants: [] } }
     )
 
-    expect(output()).toContain('100.0%')
+    expect(output()).toContain('no score')
+    expect(output()).not.toContain('100.0%')
   })
 
-  it('scores file at 100% when it has zero mutations in per-file delta', () => {
+  it('gives no score to a file with zero mutations in per-file delta', () => {
     runDiff(
       { 'a.js': { mutants: [] } },
       { 'a.js': { mutants: [makeMutant('m1', 'x', 'survived', 5)] } }
     )
 
     const perFile = output().slice(output().indexOf('PER-FILE'))
-    expect(perFile).toContain('100.0%')
-    expect(perFile).toContain('0.0%')
+    expect(perFile).toContain('a.js: no score → 0.0%')
   })
 
   it('prints new mutants section when all new mutants are killed', () => {
@@ -247,13 +370,16 @@ describe('diffReports', () => {
     expect(result.regressions).toBe(1)
   })
 
-  it('returns null and warns when a report file is unreadable', () => {
+  it('says of each report that can\'t be read which it is, and why', () => {
     readFileSync.mockImplementation(() => { throw new Error('ENOENT') })
 
     const result = diffReports('missing.json', 'also-missing.json', out)
 
-    expect(result).toBeFalsy()
-    expect(output()).toContain('Warning')
+    expect(result).toBeUndefined()
+    expect(output())
+      .toContain('Error: could not read missing.json: ENOENT')
+    expect(output())
+      .toContain('Error: could not read also-missing.json: ENOENT')
   })
 
   it('prints +0.0% when overall score delta is exactly zero', () => {
@@ -265,7 +391,7 @@ describe('diffReports', () => {
     expect(output()).toContain('(+0.0%)')
   })
 
-  it('skips mutants with unrecognized status in overall summary counts', () => {
+  it('counts mutants whose status it doesn\'t know in the overall summary', () => {
     runDiff(
       { 'a.js': { mutants: [
         makeMutant('m1', 'x', 'killed'),
@@ -277,8 +403,7 @@ describe('diffReports', () => {
       ] } }
     )
 
-    // CompileError mutant is neither killed nor survived, so total = 1
-    expect(output()).toContain('Mutations: 1 → 1')
+    expect(output()).toContain('Mutations: 2 → 2')
   })
 
   it('counts survived mutants in overall summary', () => {
@@ -352,6 +477,36 @@ describe('diffReports', () => {
     )
 
     expect(result.newlyKilled).toBe(1)
+  })
+
+  it('shows mutants as new when their report says too little to match them', () => {
+    const at = (line, status) => ({ line, status })
+
+    const result = runDiff(
+      { 'a.js': { mutants: [at(1, 'killed')] },
+        'b.js': { mutants: [at(2, 'killed')] } },
+      { 'a.js': { mutants: [at(1, 'survived')] },
+        'b.js': { mutants: [at(2, 'killed')] } }
+    )
+
+    expect(result).toMatchObject({ newMutants: 2, removedMutants: 2 })
+    expect(output()).toContain('a.js:1')
+  })
+
+  it('finds a mutant without an id again in its own file, by line and name', () => {
+    const at = (line, status) => ({ line, name: 'x', status })
+
+    const result = runDiff(
+      { 'a.js': { mutants: [at(1, 'killed'), at(2, 'killed')] },
+        'b.js': { mutants: [at(1, 'killed')] } },
+      { 'a.js': { mutants: [at(1, 'survived'), at(2, 'killed')] },
+        'b.js': { mutants: [at(1, 'killed')] } }
+    )
+
+    expect(result).toEqual({
+      newlyKilled: 0, regressions: 1, undecided: 0,
+      newMutants: 0, removedMutants: 0
+    })
   })
 
   it('returns undefined when only before file is unreadable', () => {
@@ -509,6 +664,19 @@ describe('diffReports', () => {
       })
     })
 
+    it('has the mutants without a verdict any more under undecided, by their fields alone', () => {
+      runDiffJson(
+        { 'a.js': { mutants: [makeMutant('m1', 'one', 'killed', 1)] } },
+        { 'a.js': { mutants: [makeMutant('m1', 'one', 'inconclusive', 1)] } }
+      )
+
+      const { undecided, regressions } = parsedOutput()
+      expect(regressions).toEqual([])
+      expect(undecided).toEqual([
+        { id: 'm1', file: 'a.js', line: 1, name: 'one', status: 'inconclusive' }
+      ])
+    })
+
     it('includes newMutants with file, line, name, and status', () => {
       runDiffJson(
         { 'a.js': { mutants: [] } },
@@ -540,6 +708,23 @@ describe('diffReports', () => {
         name: 'ArithmeticOperator',
         status: 'survived'
       })
+    })
+
+    it('leaves out of a mutant what else its report says of it', () => {
+      const mutant = {
+        ...makeMutant('m1', 'x', 'survived', 3), original: 'a', mutated: 'b'
+      }
+      const other = { ...mutant, id: 'm2' }
+      runDiffJson(
+        { 'a.js': { mutants: [mutant] } }, { 'a.js': { mutants: [other] } }
+      )
+
+      const shown = { file: 'a.js', line: 3, name: 'x', status: 'survived' }
+      expect(parsedOutput()).toMatchObject({
+        newMutants: [{ id: 'm2', ...shown }],
+        removedMutants: [{ id: 'm1', ...shown }]
+      })
+      expect(lines[0]).not.toContain('original')
     })
 
     it('includes removedMutants with file, line, name, and status', () => {
@@ -658,18 +843,18 @@ describe('diffReports', () => {
       expect(json.delta).toBe(25)
     })
 
-    it('uses report.score directly when present', () => {
+    it('works the scores out from the files, whatever score a report gives', () => {
       readFileSync
-        .mockReturnValueOnce(JSON.stringify({ ...makeReport({ 'a.js': { mutants: [] } }), score: 42 }))
-        .mockReturnValueOnce(JSON.stringify({ ...makeReport({ 'a.js': { mutants: [] } }), score: 88 }))
+        .mockReturnValueOnce(JSON.stringify({ ...makeReport({ 'a.js': { killed: 1, total: 4 } }), score: 42 }))
+        .mockReturnValueOnce(JSON.stringify({ ...makeReport({ 'a.js': { killed: 3, total: 4 } }), score: 88 }))
       diffReports('before.json', 'after.json', out, true)
 
       const json = parsedOutput()
-      expect(json.beforeScore).toBe(42)
-      expect(json.afterScore).toBe(88)
+      expect(json.beforeScore).toBe(25)
+      expect(json.afterScore).toBe(75)
     })
 
-    it('defaults killed and total to zero when missing from structured entries', () => {
+    it('gives no score to structured entries without counts', () => {
       readFileSync
         .mockReturnValueOnce(JSON.stringify(makeReport({
           'a.js': {}
@@ -680,7 +865,7 @@ describe('diffReports', () => {
       diffReports('before.json', 'after.json', out, true)
 
       const json = parsedOutput()
-      expect(json.beforeScore).toBe(100)
+      expect(json.beforeScore).toBeNull()
       expect(json.afterScore).toBe(50)
     })
 
@@ -746,10 +931,8 @@ describe('diffReports', () => {
       const result = diffReports('before.json', 'after.json', out)
 
       expect(result).toBeDefined()
-      // Fallback score 100% → 0% should appear in per-file delta
       const perFile = output().slice(output().indexOf('PER-FILE'))
-      expect(perFile).toContain('100.0%')
-      expect(perFile).toContain('0.0%')
+      expect(perFile).toContain('a.js: no score → 0.0%')
     })
   })
 })

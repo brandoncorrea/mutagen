@@ -49,17 +49,6 @@ const RECORDS = {
   [STATUS.ERROR]: { list: 'errored', details: (_, error) => ({ error }) }
 }
 
-/** How many mutants each verdict has. Timeouts count among the killed. */
-export function countOutcomes(outcomes) {
-  return {
-    survived: outcomes.survived.length,
-    killed: outcomes.killed.length + outcomes.timedOut.length,
-    timedOut: outcomes.timedOut.length,
-    inconclusive: outcomes.inconclusive.length,
-    errored: outcomes.errored.length
-  }
-}
-
 /**
  * A runner's result with the test files it names read back from the temp
  * copy it ran in.

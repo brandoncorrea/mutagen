@@ -154,10 +154,10 @@ describe('createManualRunner', () => {
       const errorOutput = errors.join('')
       expect(errorOutput).not.toContain('NaN')
       expect(errorOutput).not.toContain('undefined')
-      expect(errorOutput).toContain('(0/0) | 0 survivors')
+      expect(errorOutput).toContain('Score: none (no mutant ran) | 0 survivors')
     })
 
-    it('names a file whose tests fail on the original source, beside the score of the mutants that ran: none', async () => {
+    it('names a file whose tests fail on the original source, and gives no score', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
       const errors = []
       const manual = createTestRunner({
@@ -168,7 +168,7 @@ describe('createManualRunner', () => {
 
       await manual.run(['src/a.js', '--quiet'])
 
-      expect(errors.join('')).toContain('Score: 100.0% (0/0) | 0 survivors | 1 aborted (not tested) | 1 files\n')
+      expect(errors.join('')).toContain('Score: none (no mutant ran) | 0 survivors | 1 aborted (not tested) | 1 files\n')
     })
 
     it('with --all, names every file whose tests fail on the original source', async () => {
@@ -185,7 +185,7 @@ describe('createManualRunner', () => {
 
       await manual.run(['--all', '--quiet'])
 
-      expect(errors.join('')).toContain('Score: 100.0% (0/0) | 0 survivors | 2 aborted (not tested) |')
+      expect(errors.join('')).toContain('Score: none (no mutant ran) | 0 survivors | 2 aborted (not tested) |')
     })
 
     it.each([

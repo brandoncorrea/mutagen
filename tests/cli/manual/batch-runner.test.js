@@ -109,7 +109,7 @@ describe('createManualRunner', () => {
       const result = await manual.runBatch(false, null)
 
       expect(result).toMatchObject({
-        totalKilled: 0, totalTimedOut: 0, totalErrored: 1
+        killed: 0, timedOut: 0, errored: 1
       })
     })
 
@@ -127,7 +127,7 @@ describe('createManualRunner', () => {
       })
 
       expect(await manual.runBatch(false, null)).toMatchObject({
-        totalSurvived: 1, totalKilled: 0, totalErrored: 0, failures: 0
+        survived: 1, killed: 0, errored: 0, aborted: 0
       })
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('close failed'))
       warn.mockRestore()
@@ -150,9 +150,9 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runBatch(false, null)
 
-      expect(result.totalKilled).toBe(2) // 1 killed + 1 timedOut
-      expect(result.totalTimedOut).toBe(1)
-      expect(result.totalSurvived).toBe(0)
+      expect(result.killed).toBe(2) // 1 killed + 1 timedOut
+      expect(result.timedOut).toBe(1)
+      expect(result.survived).toBe(0)
     })
 
     it('applies real timeout to slow runner', async () => {
@@ -171,8 +171,8 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runBatch(false, 15)
 
-      expect(result.totalTimedOut).toBe(1)
-      expect(result.totalSurvived).toBe(0)
+      expect(result.timedOut).toBe(1)
+      expect(result.survived).toBe(0)
     }, 5000)
 
     it('does not time out when runner resolves before timeout', async () => {
@@ -195,8 +195,8 @@ describe('createManualRunner', () => {
       })
       const result = await manual.runBatch(false, 60000)
 
-      expect(result.totalSurvived).toBe(1)
-      expect(result.totalTimedOut).toBe(0)
+      expect(result.survived).toBe(1)
+      expect(result.timedOut).toBe(0)
     })
   })
 })

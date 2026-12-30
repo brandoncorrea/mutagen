@@ -3,11 +3,11 @@
  * Compare two reports to find regressions, improvements, and new mutants.
  */
 
-import { isKilled, isAlive, calculateScore } from '../core/mutation-status.js'
-import { tryLoadJson } from '../core/report-data.js'
-import { printDiffReport } from './diff-print.js'
-
-const SCORE_DELTA_THRESHOLD = 0.05
+import { identityOf } from '../core/mutation-id.js'
+import { isAlive, isKilled } from '../core/mutation-status.js'
+import { readReport } from '../core/read-report.js'
+import { accountFor } from '../core/run-account.js'
+import { printDiffReport, scoreDelta } from './diff-print.js'
 
 /**
  * Diff two mutation reports and print a summary of changes.
@@ -19,10 +19,11 @@ const SCORE_DELTA_THRESHOLD = 0.05
 export function diffReports(
   beforeFile, afterFile, out, jsonOutput = false
 ) {
-  const before = tryLoadJson(beforeFile, out)
-  const after = tryLoadJson(afterFile, out)
-
-  if (!before?.files || !after?.files) return
+  const { report: before, problem: beforeProblem } = readReport(beforeFile)
+  const { report: after, problem: afterProblem } = readReport(afterFile)
+  const problems = [beforeProblem, afterProblem].filter(Boolean)
+  for (const problem of problems) out.error(`Error: ${problem}\n`)
+  if (problems.length) return
 
   const changes = classifyChanges(before, after)
   const fileDeltas = computeFileDeltas(before, after)
@@ -38,6 +39,7 @@ export function diffReports(
   return {
     newlyKilled: changes.newlyKilled.length,
     regressions: changes.regressions.length,
+    undecided: changes.undecided.length,
     newMutants: changes.newMutants.length,
     removedMutants: changes.removedMutants.length
   }
@@ -58,9 +60,10 @@ function printJsonDiff(before, after, changes, fileDeltas, out) {
   out.log(JSON.stringify({
     beforeScore,
     afterScore,
-    delta: afterScore - beforeScore,
+    delta: scoreDelta(beforeScore, afterScore),
     newlyKilled: changes.newlyKilled.map(({ after }) => toMutantSummary(after)),
     regressions: changes.regressions.map(({ after }) => toMutantSummary(after)),
+    undecided: changes.undecided.map(({ after }) => toMutantSummary(after)),
     newMutants: changes.newMutants.map(toMutantSummary),
     removedMutants: changes.removedMutants.map(toMutantSummary),
     fileDeltas: fileDeltaMap
@@ -71,38 +74,18 @@ function toMutantSummary({ id, file, line, name, status }) {
   return { id, file, line, name, status }
 }
 
-function reportScore(report) {
-  if (report.score != null) return report.score
-  const { killed, total } = countFromFiles(report)
-  return calculateScore(killed, total)
-}
-
-function countFromFiles(report) {
-  let killed = 0
-  let total = 0
-  for (const fileData of Object.values(report.files)) {
-    if (fileData.mutants) {
-      const k = fileData.mutants.filter(isKilled).length
-      killed += k
-      total += fileData.mutants.length
-    } else {
-      killed += fileData.killed || 0
-      total += fileData.total || 0
-    }
-  }
-  return { killed, total }
+function reportScore({ files }) {
+  return accountFor(files).score
 }
 
 function classifyChanges(beforeData, afterData) {
   const beforeMap = buildMutantMap(beforeData)
   const afterMap = buildMutantMap(afterData)
-  const allKeys = new Set([
-    ...Object.keys(beforeMap),
-    ...Object.keys(afterMap)
-  ])
+  const allKeys = new Set([...beforeMap.keys(), ...afterMap.keys()])
   const changes = {
     newlyKilled: [],
     regressions: [],
+    undecided: [],
     newMutants: [],
     removedMutants: []
   }
@@ -114,53 +97,55 @@ function classifyChanges(beforeData, afterData) {
 }
 
 function classifyChange(changes, beforeMap, afterMap, key) {
-  const before = beforeMap[key]
-  const after = afterMap[key]
+  const before = beforeMap.get(key)
+  const after = afterMap.get(key)
 
   if (!before) {
     changes.newMutants.push(after)
   } else if (!after) {
     changes.removedMutants.push(before)
   } else {
-    const beforeAlive = isAlive(before)
-    const afterAlive = isAlive(after)
-    if (beforeAlive && !afterAlive)
-      changes.newlyKilled.push({ before, after })
-    else if (!beforeAlive && afterAlive)
-      changes.regressions.push({ before, after })
+    const verdict = verdictOn(after)
+    if (verdictOn(before) !== verdict) changes[verdict].push({ before, after })
   }
 }
 
+/** The list of changes a mutant goes in when its verdict is a new one. */
+function verdictOn(mutant) {
+  if (isKilled(mutant)) return 'newlyKilled'
+  // Neither: its run broke down, or showed nothing of the tests
+  return isAlive(mutant) ? 'regressions' : 'undecided'
+}
+
 function computeFileDeltas(before, after) {
-  const beforeScores = fileScores(before)
-  const afterScores = fileScores(after)
-  const allFiles = new Set([
-    ...Object.keys(beforeScores),
-    ...Object.keys(afterScores)
-  ])
+  const allFiles =
+    new Set([...Object.keys(before.files), ...Object.keys(after.files)])
 
   return Array.from(allFiles)
-    .map(file => computeFileDelta(beforeScores, afterScores, file))
+    .map(file => computeFileDelta(before.files, after.files, file))
     .filter(Boolean)
 }
 
-function computeFileDelta(beforeScores, afterScores, file) {
-  const beforeScore = beforeScores[file]
-  const afterScore = afterScores[file]
-  const before = beforeScore?.score
-  const after = afterScore?.score
-  if (!beforeScore)
+function computeFileDelta(beforeFiles, afterFiles, file) {
+  const before = fileScore(beforeFiles, file)
+  const after = fileScore(afterFiles, file)
+  if (before === undefined)
     return { file, after, delta: 0, label: 'NEW' }
-  else if (!afterScore)
+  if (after === undefined)
     return { file, before, delta: 0, label: 'REMOVED' }
 
-  const delta = after - before
-  if (Math.abs(delta) > SCORE_DELTA_THRESHOLD)
-    return { file, before, after, delta }
+  const delta = scoreDelta(before, after)
+  if (before !== after) return { file, before, after, delta }
+}
+
+/** The file's score, null when none of its mutants ran, if it is there. */
+function fileScore(files, file) {
+  if (Object.hasOwn(files, file))
+    return accountFor({ [file]: files[file] }).score
 }
 
 function buildMutantMap(report) {
-  const map = {}
+  const map = new Map()
   for (const [path, fileData] of Object.entries(report.files))
     if (fileData.mutants)
       for (const mutant of fileData.mutants)
@@ -169,26 +154,9 @@ function buildMutantMap(report) {
 }
 
 function setMutant(map, path, mutant) {
-  const key = mutant.id
-  map[key] = {
+  map.set(identityOf(path, mutant), {
     ...mutant,
     file: path,
     line: mutant.line || 0
-  }
-}
-
-function fileScores(report) {
-  const scores = {}
-  for (const [path, fileData] of Object.entries(report.files))
-    scores[path] = fileData.mutants
-      ? evaluateMutants(fileData.mutants)
-      : { killed: fileData.killed || 0, total: fileData.total || 0, score: fileData.score ?? 100 }
-  return scores
-}
-
-function evaluateMutants(mutants) {
-  const total = mutants.length
-  const killed = mutants.filter(isKilled).length
-  const score = calculateScore(killed, total)
-  return { killed, total, score }
+  })
 }

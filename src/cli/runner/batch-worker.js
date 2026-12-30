@@ -11,6 +11,7 @@
  * previousRunner.
  */
 
+import { SOURCE_STATUS } from '../../core/run-account.js'
 import { createWorker } from './worker.js'
 
 export function createBatchWorker({ createRunner, copyAnyway }) {
@@ -18,16 +19,16 @@ export function createBatchWorker({ createRunner, copyAnyway }) {
   return {
     /**
      * Sets the worker to the source, and gives what runOnWorker(worker)
-     * gives: the source's result, with error set when its tests didn't
-     * pass on the original.
+     * gives: the source's entry in the report.
      */
     async runSource(sourceFile, runOnWorker) {
       if (worker) await worker.switchFile(sourceFile)
       else
         worker = await createWorker({ sourceFile, createRunner, copyAnyway })
-      const result = await runOnWorker(worker)
-      if (result.error || worker.hasGivenUp()) await closeWorker()
-      return result
+      const entry = await runOnWorker(worker)
+      const isAborted = entry.status === SOURCE_STATUS.ABORTED
+      if (isAborted || worker.hasGivenUp()) await closeWorker()
+      return entry
     },
     close: () => closeWorker()
   }
