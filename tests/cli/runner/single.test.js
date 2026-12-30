@@ -17,6 +17,7 @@ vi.mock('../../../src/core/temp-copy.js')
 import { runSingle } from '../../../src/cli/runner/index.js'
 import { reportMutation } from '../../../src/cli/runner/shared.js'
 import { prepareMutationConfig } from '../../../src/core/generate.js'
+import { TimedOutError } from '../../../src/core/timeout.js'
 import { CLOSE_LIMIT_MS } from '../../../src/core/close-runner.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -321,7 +322,7 @@ describe('runSingle', () => {
     const runner = {
       run: vi.fn()
         .mockResolvedValueOnce({ passed: true })
-        .mockRejectedValueOnce(new Error('Mutation timed out after 5000ms')),
+        .mockRejectedValueOnce(new TimedOutError(5000)),
       close: vi.fn().mockResolvedValue(undefined)
     }
 
@@ -340,7 +341,7 @@ describe('runSingle', () => {
     const runner = {
       run: vi.fn()
         .mockResolvedValueOnce({ passed: true })
-        .mockRejectedValueOnce(new Error('Mutation timed out after 5000ms')),
+        .mockRejectedValueOnce(new TimedOutError(5000)),
       close: vi.fn().mockResolvedValue(undefined)
     }
 
@@ -546,6 +547,22 @@ describe('a run that times out', () => {
     const result = await runWith(runner)
 
     expect(statusesOf(result)).toEqual(['killed', 'timeout'])
+  })
+
+  it('is not one whose tests ran out of their own time: it has ended, and the next mutant runs on the same runner', async () => {
+    const failures = [{ file: 't.js', test: 'waits', errors: [], cause: 'time-limit' }]
+    const runner = runnerWithLoopingRuns([
+      { passed: true },
+      { passed: false, killedBy: ['t.js'], failures },
+      { passed: false, killedBy: ['t.js'] }
+    ])
+    const createRunner = vi.fn().mockResolvedValue(runner)
+
+    const result = await runWith(runner, createRunner)
+
+    expect(statusesOf(result)).toEqual(['killed', 'timeout'])
+    expect(createRunner).toHaveBeenCalledTimes(1)
+    expect(runner.abort).not.toHaveBeenCalled()
   })
 
   it('restarts a runner with no abort(), so the next mutant runs on a fresh one', async () => {

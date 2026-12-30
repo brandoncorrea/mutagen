@@ -48,6 +48,16 @@ describe('preflightBrokenBy', () => {
       .toBe(`${error.stack}\nCaused by: ${missing.stack}`)
   })
 
+  it('tells each once when its causes come round to one of them', () => {
+    const missing = new Error('no such file')
+    const unread = new Error('no config', { cause: missing })
+    missing.cause = unread
+    const error = new Error('no Vitest', { cause: unread })
+
+    expect(preflightBrokenBy(error).brokeDown).toBe(
+      `${error.stack}\nCaused by: ${unread.stack}\nCaused by: ${missing.stack}`)
+  })
+
   it('tells the errors an AggregateError holds, set in under it, and theirs', () => {
     const cause = withStack('no such host')
     const refused = withStack('refused', { cause })

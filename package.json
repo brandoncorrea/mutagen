@@ -51,7 +51,7 @@
     "mutate:dry": "node src/bin/mutagen.js --all --dry-run"
   },
   "peerDependencies": {
-    "vitest": "^5.0.0"
+    "vitest": "^5.1.1"
   },
   "peerDependenciesMeta": {
     "vitest": {

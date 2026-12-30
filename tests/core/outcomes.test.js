@@ -31,7 +31,32 @@ describe('recordOutcome', () => {
     expect(outcomes.killed).toEqual([{ ...mutation, killedBy: ['a.test.js'], failures }])
   })
 
-  it('files a timeout as it is', () => {
+  it('files a timeout of the tests\' own limits with the test files and tests that ran out of time', () => {
+    const outcomes = emptyOutcomes()
+    const failures = [{ file: 'a.test.js', test: 'waits', errors: [], cause: 'time-limit' }]
+
+    recordOutcome(outcomes, mutation, {
+      status: STATUS.TIMEOUT,
+      result: { passed: false, killedBy: ['a.test.js'], failures, unfinished: [], errors: [] }
+    })
+
+    expect(outcomes.timedOut).toEqual(
+      [{ ...mutation, killedBy: ['a.test.js'], failures, unfinished: [], errors: [] }])
+  })
+
+  it('files a timeout of the tests\' own limits with the test files that did not end, and why the tests waited', () => {
+    const outcomes = emptyOutcomes()
+
+    recordOutcome(outcomes, mutation, {
+      status: STATUS.TIMEOUT,
+      result: { unfinished: ['b.test.js'], errors: ['Error: real bug'] }
+    })
+
+    expect(outcomes.timedOut).toMatchObject(
+      [{ unfinished: ['b.test.js'], errors: ['Error: real bug'] }])
+  })
+
+  it('files the timeout of a run that never ended as it is', () => {
     const outcomes = emptyOutcomes()
 
     recordOutcome(outcomes, mutation, { status: STATUS.TIMEOUT })

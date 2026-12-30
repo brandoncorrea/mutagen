@@ -5,8 +5,8 @@
  *
  * Runner interface:
  *   { applyMutation(source), run(), stopTimedOutRun(), close() }
- * stopTimedOutRun() is called after a run that timed out, before the
- * runner's next mutant. It resolves to nothing when the runner can go on,
+ * stopTimedOutRun() is called after a run that outlasted the timeout, before
+ * the runner's next mutant. It resolves to nothing when the runner can go on,
  * and the runner then runs the run's other mutants, with nothing the
  * stopped run left behind; or to why it can't, as the error of the
  * mutants it leaves: the pool then closes the runner, runs none of the
@@ -20,7 +20,7 @@
  */
 
 import { closeRunner } from './close-runner.js'
-import { judgeMutant } from './judge-mutant.js'
+import { isRunLeftGoing, judgeMutant } from './judge-mutant.js'
 import { STATUS } from './mutation-status.js'
 import { emptyOutcomes, recordOutcome } from './outcomes.js'
 
@@ -72,7 +72,7 @@ function untrackPool(pool) {
 
 async function cleanupAllPools() {
   const pools = [...activePools]
-  await Promise.all(pools.map(pool => closePool(pool).catch(() => {})))
+  await Promise.all(pools.map(closePool))
 }
 
 /* exported for testing */
@@ -188,7 +188,7 @@ async function runOne(runner, mutation, { outcomes, options }) {
   runner.applyMutation(mutation.source)
   const verdict = await judgeMutant(runner.run, options.timeout)
   const lostBecause =
-    verdict.status === STATUS.TIMEOUT && await runner.stopTimedOutRun()
+    isRunLeftGoing(verdict) && await runner.stopTimedOutRun()
   record(outcomes, mutation, verdict, options)
   return lostBecause
 }

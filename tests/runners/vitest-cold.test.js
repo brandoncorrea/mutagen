@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
+vi.mock('vitest/node', () => ({ createVitest: vi.fn(), version: '5.1.2' }))
+vi.mock('../../src/runners/vite-paths.js', () => ({
+  loadNormalizePath: async () => path => path
+}))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
 import { createVitest } from 'vitest/node'

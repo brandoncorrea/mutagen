@@ -44,9 +44,71 @@ describe('closeRunner', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('passes on the error of a close() that fails', async () => {
-    const runner = { close: vi.fn().mockRejectedValue(new Error('cannot close')) }
+  it('says whether the runner closed', async () => {
+    const closes = { close: async () => {} }
+    const fails = { close: async () => { throw new Error('cannot close') } }
+    const hangs = { close: () => new Promise(() => {}) }
 
-    await expect(closeRunner(runner)).rejects.toThrow('cannot close')
+    const hanging = closeRunner(hangs)
+    await vi.advanceTimersByTimeAsync(CLOSE_LIMIT_MS)
+
+    expect(await closeRunner(closes)).toBe(true)
+    expect(await closeRunner(fails)).toBe(false)
+    expect(await hanging).toBe(false)
+  })
+
+  it('takes a close() that gives back no promise', async () => {
+    expect(await closeRunner({ close() {} })).toBe(true)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['rejects', async () => { throw new TypeError('no session') }],
+    ['throws', () => { throw new TypeError('no session') }]
+  ])('tells the error of a close() that %s, and where it was thrown', async (_, close) => {
+    await closeRunner({ close })
+
+    expect(warn).toHaveBeenCalledTimes(1)
+    const [warning] = warn.mock.calls[0]
+    expect(warning).toContain('Warning: runner.close() failed: TypeError: no session\n')
+    expect(warning).toContain('close-runner.test.js')
+  })
+
+  it.each([
+    ['what is no error', 'no session', 'no session'],
+    ['nothing', undefined, 'undefined'],
+    ['what can\'t be read', { get stack() { throw new Error('unreadable') } }, "an error that can't be read"]
+  ])('takes a close() that throws %s', async (_, thrown, told) => {
+    await closeRunner({ close: async () => { throw thrown } })
+
+    expect(warn).toHaveBeenCalledWith(`Warning: runner.close() failed: ${told}`)
+  })
+
+  it('tells what caused the error too', async () => {
+    const cause = new Error('socket hung up')
+
+    await closeRunner({ close: async () => { throw new Error('refused', { cause }) } })
+
+    expect(warn.mock.calls.flat().join()).toContain(`Caused by: ${cause.stack}`)
+  })
+
+  it('does not tell what else the error holds: it may be a secret', async () => {
+    const error = Object.assign(new Error('refused'), { headers: { key: 'invented-key' } })
+
+    await closeRunner({ close: async () => { throw error } })
+
+    expect(warn.mock.calls.flat().join()).not.toContain('invented-key')
+  })
+
+  it('is not brought down by a close() that fails once it was given up on', async () => {
+    const close = () => new Promise((_, reject) => {
+      setTimeout(reject, CLOSE_LIMIT_MS + 1, new Error('late'))
+    })
+
+    const closing = closeRunner({ close })
+    await vi.advanceTimersByTimeAsync(CLOSE_LIMIT_MS + 2)
+
+    expect(await closing).toBe(false)
+    expect(warn).toHaveBeenCalledTimes(1)
   })
 })

@@ -25,6 +25,9 @@ src/
   core/
     ast-engine.js
     mutation-status.js
+    judge-mutant.js             ← a mutant's status, from what failed in its run
+    failure-cause.js            ← what failed a test: an error, or a time limit
+    time-allowance.js           ← how long a run goes on once a test in it reached its limit
     report-data.js
     pool.js
     stop-timed-out-run.js       ← stops a run that timed out, and starts the runner again
@@ -43,9 +46,12 @@ src/
     vitest-specs.js             ← which test files a run asks for
     vitest-session.js           ← one Vitest, and its runs
     vitest-workers.js           ← the worker processes a Vitest's runs start
-    vitest-run-watch.js         ← the reporter: ended modules, one cancel
+    vitest-modules.js           ← what a warm Vitest holds from run to run: the source, invalidated by Vite's path to it
+    vite-paths.js               ← normalizePath, from the Vite that Vitest runs on
+    vitest-run-watch.js         ← the reporter: ended modules, one cancel on a failure that is no time limit
     vitest-verdict.js           ← judges a run by what it asked for
-    vitest-failures.js          ← failures by file and test
+    vitest-version.js           ← the oldest Vitest the runner takes
+    vitest-failures.js          ← failures by file and test, each with its cause, and the clean-up that failed only as time was up
     jest.js
 tests/
   core/
@@ -72,11 +78,14 @@ tests/
     vitest-cold.test.js
     vitest-specs.test.js
     vitest-test-files.test.js   ← the testFiles and relatedTests options
-    vitest-windows-paths.test.js ← the same, with node:path as on Windows
+    vitest-windows-paths.test.js ← the paths the runner gives, with node:path and Vite's normalizePath as on Windows
     vitest-verdict.test.js
+    vitest-failures.test.js
     vitest-run-watch.test.js
     vitest-workers.test.js
+    vite-paths.test.js
     vitest-helpers.js           ← vitest runner mock utilities
+    reported-tasks.js           ← stand-ins for the tests, suites and modules Vitest gives its reporters
   integration/                  ← npm run test:integration
     vitest-real.test.js         ← the vitest runner on real Vitest
     vitest-real-timeout.test.js
@@ -87,6 +96,9 @@ tests/
     mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests, one Vitest moved on or not, a new copy after a stopped run for that source's later mutants and the next source's, and a source failing on the original aborted, alike on a pool of one worker or two
     mutagen-failed-restart.test.js ← a runner started again failing on the original, on a lock every copy shares
     mutagen-member-swap.test.js ← a swap of two spreads, killed by a test that pins the order and surviving one that doesn't
+    every-platform.test.js      ← the warm runner, and mutagen's command line, where the harness doesn't run too: on Windows
+    time-limits.test.js         ← a mutant that is too slow for its tests, and a runner whose error says "timed out"; on Windows too
+    after-a-time-limit.test.js  ← what still counts as a kill once time has run out, hook by hook; on Windows too
     mutagen-env-files.test.js   ← a project that reads its .env file: told that it was left out, and run when copyAnyway names it
     real-vitest/                ← fixture projects and the runner process
 ```
@@ -202,15 +214,27 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | `threeMutantSource` | A source with three mutants: `'if (a === b && c === d && e === f) {}'` |
 | `runnerWithLoopingRuns(results)` | A runner whose runs come to `results` in turn, `LOOPS` for one that never ends until the runner's `abort()`; each run waits for the one before it, as one Vitest's do |
 
+### `tests/runners/reported-tasks.js`
+
+| Export | Purpose |
+|--------|---------|
+| `mockTest(fullName, state, { errors, duration, attempts, timeout, project })` | A test as Vitest reports it, tried once, or as often as there are `attempts` |
+| `mockSuite(fullName, { errors, tests, suites, project })` | A suite with these errors of its own, and what is in it |
+| `mockModule(moduleId, state, { errors, tests, suites, project })` | A test module in the state given, likewise |
+| `mockProject({ inBrowser })` | A project whose tests run in a browser, or don't |
+
 ### `tests/runners/vitest-helpers.js`
 
 | Export | Purpose |
 |--------|---------|
-| `createMockVitest()` | Mock Vitest: its runs end each test module asked for, in `testFileStates[moduleId]` (`'passed'` by default), with `unhandledErrors`; its related lookup finds `relatedTestFiles[source]` |
+| `createMockVitest()` | Mock Vitest: its runs end each test module asked for, in `testFileStates[moduleId]` (`'passed'` by default; `'out of time'` for one that failed on a time limit only), with `unhandledErrors`; its related lookup finds `relatedTestFiles[source]` |
 | `useMockVitest(mock)` | Serves the mock from the mocked `createVitest` |
 | `mockWithPreflightEndingAfter(ms)` | A mock Vitest, served, whose preflight ends after `ms`, or for `Infinity` is stuck in a loop; run it under fake timers |
 | `moveOn(runner, sourceFile, options)` | Asks `createVitestRunner` for a runner for the source, given `runner` as `previousRunner`, as mutagen does to move a worker's runner on |
 | `vitestOptionsPassed()` | The options the runner created Vitest with |
+| `createMockProject(environments)` | A project of the mock's, with a module graph for each environment named (`ssr` by default) |
+| `holdModulesOf(mock, files, environment)` | A module graph of the mock's, that of its first project's `ssr` by default, holds a module of each file, by these paths |
+| `endTestModules(mock, specs)` | Ends those test modules, as the mock's own runs do, for a run a test writes itself |
 | `runResult(unhandledErrors)` | What `runTestSpecifications` resolves to |
 | `runStuckInALoop(mock)` | The next run hangs until a second cancel, as one with a worker stuck in a loop does |
 | `runStuckUntilItsWorkerIsKilled(mock)` | The next run starts a worker and hangs until it is killed; returns the worker |
@@ -234,6 +258,7 @@ instead. They take a few seconds each, so they run apart from the unit tests
 |--------|---------|
 | `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `writeFile(path, text)`, `resolve`, `throughSymlink()` (a path to the project through a symlink), `testFilesRun`, `forgetRuns`, `vitestStarts()` (how many Vitests started on a config that `recordStartOfVitest()` begins), `stuckWorkersFound()` (what a test file that `checkForStuckWorkers()` begins found of each worker stuck in a loop before it: `ended` or `running`), `remove` (the teardown) |
 | `buildProject(root, files)` | Builds such a project alone, on any platform, with nothing to end a process left running in it: for a test whose runs end by themselves |
+| `createProjectAnywhere(files)` | Such a project in a temp directory, for a test that runs on Windows too: `root`, `resolve`, `write(path, text)`, `linkedRoot()` (its root through a symlink, or a junction on Windows), `runMutagen(args)` (its exit code, and the mutants of the one source it reports on), `runMutagenForReport(args)` (its exit code and output, and the report's entry for each source), `copiesLeft()` (the copies of the project mutagen has left behind), `runMutagenForOutput(args)` (its exit code and output), `installVitestThatOnlySaysItIs(version)`, `remove` |
 | `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
 | `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
 | `ORIGINAL_MATH`, `ORIGINAL_TOTAL` | The originals of `src/math.js` and `src/total.js`, to write back after a mutant |
@@ -246,6 +271,10 @@ instead. They take a few seconds each, so they run apart from the unit tests
 | `projectWhoseSourcesHaveTheirOwnTestFiles()` | A project of three sources, `src/double.js`, `src/half.js` and `src/math.js`, each with a test file of its own, whose config's `createRunner` gives each source only that test file (`testFiles`, built from the source's name); it gives `src/double.js` one mutant its tests kill (`* → /`), `src/half.js` one (`/ → *`), and `src/math.js` one they kill (`+ → -`) and one they don't (`> → >=`) |
 | `projectWhoseLoopingMutantLeavesALockBehind({ runnerAborts, lockBesideTheProject })` | A project whose `src/count.js` has the looping mutant of `projectWithALoopingMutant` and its two others, whose test holds a lock file while it runs and fails while the lock is held, so the looping mutant's run leaves the tests failing on the original source where it ran; its next source, `src/square.js`, has a mutant its test kills (`* → /`) and one it doesn't (`+ → -`), and a test that fails while the lock is held in its copy; its runner has no `abort()`, unless `runnerAborts` keeps the warm Vitest runner's `abort()`. Either way mutagen closes it after the timeout and starts another in a new copy, which the lock is not in, unless `lockBesideTheProject` puts `src/count.js`'s lock beside the project, where every copy shares it |
 | `projectWithOverridesOverDefaults({ pinsTheOrder })` | A project whose `src/settings.js` spreads overrides over defaults, `({ ...DEFAULTS, ...overrides })`, with a mutagen config that makes only the member swap's one mutant; its test checks that an override wins when `pinsTheOrder`, and otherwise only a default no override sets |
+| `projectWithTimeLimits(tests)` | A project whose `src/answer.js` answers at once, with the tests named: that it answers within a time limit of the test's (`inTime`), of a `beforeEach` hook's (`inTimeForEach`), of a `beforeAll` hook's (`inTimeForAll`) or of an `aroundEach` hook's after its test (`inTimeAround`), and that it answers right (`right`). `SLOW_AND_WRONG` is a mutant of it that answers past those limits, and wrong; its mutagen config makes one that is only slow |
+| `projectWithAServer(testFiles)` | A project whose `src/server.js` starts a server at once, with these test files, by name. In each, `start()` sets `server`, and `isSlow` says whether the source is the mutant `serverStartingIn(ms)`, whose server takes that long |
+| `projectWhoseSecondRunnerBreaksDown({ run, close })` | A project of three sources with one mutant each, on runners of its own that need no test files: the first's and the last's kill the mutant, and the second's passes on the original, then runs and closes as `run` and `close` say, the body of a function each |
+| `projectWhoseRunnerThrows(message)` | The same source with one mutant, on a runner that passes on the original and throws an error with that message on every later run |
 | `projectThatReadsItsEnvFile({ readByConfig, warm, copyAnyway })` | A project with an invented `.env`, which its test reads as it loads, or its Vitest config when `readByConfig`; its runner is cold when `warm` is false; its mutagen config makes only `src/math.js`'s one mutant (`+ → -`), which the test kills, and sets the `copyAnyway` given |
 | `projectWithAScriptCheckingForStuckWorkers()` | A project with nothing to mutate, whose script `tests/check.js` begins with `checkForStuckWorkers()` and calls through `callThatMayLoop`, looping forever in the call when run with the argument `loop`: for `checkForStuckWorkers`' own test |
 | `projectWhoseConfigStarts(script)` | A project with nothing to mutate, whose mutagen config starts a Node process running `script` in mutagen's process group, its input a pipe from mutagen that ends once mutagen has: for `runMutagen`'s own test |
@@ -264,7 +293,8 @@ project's process groups and removes it.
 
 The harness needs `sh` and POSIX process groups, so the tests that use
 `createFixtureProject` are skipped on Windows. A new test whose runs end by
-themselves uses `buildProject`, and runs there too.
+themselves uses `buildProject`, or `createProjectAnywhere`, which builds on
+it, and runs there too.
 
 ## Running Tests
 

@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createPool } from '../../src/core/pool.js'
+import { TimedOutError } from '../../src/core/timeout.js'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -29,7 +30,7 @@ function deterministicRunner() {
       if (currentSource?.includes('survive'))
         return Promise.resolve({ passed: true, killedBy: [] })
       if (currentSource?.includes('timeout'))
-        return Promise.reject(new Error('Mutation timed out after 100ms'))
+        return Promise.reject(new TimedOutError(100))
       return Promise.resolve({ passed: false, killedBy: ['test.js'] })
     }),
     close: vi.fn().mockResolvedValue(),

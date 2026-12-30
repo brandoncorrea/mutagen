@@ -23,14 +23,14 @@ export async function testSpecsOf(vitest, { testFilter, testFiles, root }) {
 /**
  * Of the test files the runner runs, those that reach the source: those
  * the relatedTests hook names, when there is one, and else those Vitest's
- * own related lookup finds, or all of them when it finds none.
+ * own related lookup finds, or all of them when it finds none. That lookup
+ * finds a source by its path as Vite writes it (vitest-modules.js).
  */
 export async function relatedSpecsOf(vitest, sourceFile, specs, selection) {
   if (!sourceFile) return specs
   if (selection.relatedTests)
     return specsTheHookNames(sourceFile, specs, selection)
-  const related =
-    await findRelatedSpecs(vitest, realPathOf(sourceFile), selection)
+  const related = await findRelatedSpecs(vitest, sourceFile, selection)
   const relatedSpecs = specs.filter(spec => related.some(isSameSpec(spec)))
   return relatedSpecs.length ? relatedSpecs : specs
 }
@@ -90,13 +90,14 @@ function isSameSpec(spec) {
 }
 
 /**
- * Vitest keys modules by their real paths, and the source can be reached
- * through a symlinked folder, so paths are compared and invalidated by
- * their real paths. A path that isn't on disk has none.
+ * Two paths to one file are compared by its real path, as the source can be
+ * reached through a symlinked folder. It is the native one, which Vite
+ * names files by: it has the case and the long names that Windows and macOS
+ * find a file without. A path that isn't on disk has none.
  */
 export function realPathOf(path) {
   try {
-    return realpathSync(path)
+    return realpathSync.native(path)
   } catch {
     return path
   }

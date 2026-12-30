@@ -21,9 +21,9 @@ export function runnerThatDidNotStart(error) {
  * Not what else it holds, as Node prints of an error nobody caught, and
  * util.inspect with it: that may be a secret, such as the headers of a
  * request. Anything can be thrown, so what can't be read is passed over:
- * the source is aborted whatever its error looks like.
+ * telling an error never throws another.
  */
-function textOf(error, told = new Set([error])) {
+export function textOf(error, told = new Set([error])) {
   const textsOfNew = errors => errors.flatMap(another => {
     if (told.has(another)) return []
     told.add(another)

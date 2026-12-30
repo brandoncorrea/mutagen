@@ -15,6 +15,7 @@ vi.mock('node:fs', async (importOriginal) => {
 vi.mock('../../../src/core/temp-copy.js')
 
 import { createTempCopy } from '../../../src/core/temp-copy.js'
+import { TimedOutError } from '../../../src/core/timeout.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
 
@@ -112,8 +113,9 @@ describe('createManualRunner', () => {
       })
     })
 
-    it('propagates runner.close() rejection', async () => {
+    it('keeps what the runs showed when runner.close() then fails, and says so', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const runner = {
         run: vi.fn().mockResolvedValue({ passed: true }),
         close: vi.fn().mockRejectedValue(new Error('close failed'))
@@ -124,7 +126,11 @@ describe('createManualRunner', () => {
         createRunner: vi.fn().mockResolvedValue(runner)
       })
 
-      await expect(manual.runBatch(false, null)).rejects.toThrow('close failed')
+      expect(await manual.runBatch(false, null)).toMatchObject({
+        totalSurvived: 1, totalKilled: 0, totalErrored: 0, failures: 0
+      })
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('close failed'))
+      warn.mockRestore()
     })
 
     it('returns correct counts for mixed killed/survived/timedOut', async () => {
@@ -134,7 +140,7 @@ describe('createManualRunner', () => {
         run: vi.fn()
           .mockResolvedValueOnce({ passed: true })  // preflight
           .mockResolvedValueOnce({ passed: false, killedBy: ['t.js'] })  // killed
-          .mockRejectedValueOnce(new Error('Mutation timed out after 10ms')),  // timedOut
+          .mockRejectedValueOnce(new TimedOutError(10)),  // timedOut
         close: vi.fn().mockResolvedValue(undefined)
       }
 

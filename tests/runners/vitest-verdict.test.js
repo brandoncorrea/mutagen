@@ -1,42 +1,19 @@
 import { describe, it, expect } from 'vitest'
 
 import { judgeRun } from '../../src/runners/vitest-verdict.js'
+import { mockModule, mockProject, mockSuite, mockTest } from './reported-tasks.js'
 
-const PROJECT = { name: '' }
+const PROJECT = mockProject()
 
 const spec = moduleId => ({ moduleId, project: PROJECT })
 
 const testModule = (moduleId, state, project = PROJECT) =>
-  withChildren({ moduleId, project, state: () => state }, {})
+  mockModule(moduleId, state, { project })
 
-/** A test module that ran these tests and suites, and had these errors. */
-function failedModule(moduleId, { tests = [], suites = [], errors = [] }) {
-  return withChildren(
-    { moduleId, project: PROJECT, state: () => 'failed' },
-    { tests, suites, errors }
-  )
-}
+const failedModule = (moduleId, contents) =>
+  mockModule(moduleId, 'failed', { project: PROJECT, ...contents })
 
-function withChildren(testModule, { tests = [], suites = [], errors = [] }) {
-  return {
-    ...testModule,
-    errors: () => errors,
-    children: {
-      * allTests(state) {
-        yield * tests.filter(test => !state || test.result().state === state)
-      },
-      * allSuites() {
-        yield * suites
-      }
-    }
-  }
-}
-
-const testCase = (fullName, state, errors) =>
-  ({ fullName, result: () => ({ state, errors }) })
-
-const suite = (fullName, errors) => ({ fullName, errors: () => errors })
-
+const limit = { name: 'TestTimeoutError', message: 'Test timed out' }
 const assertionError = { name: 'AssertionError', message: 'expected 1 to be 5' }
 
 describe('judgeRun', () => {
@@ -74,7 +51,7 @@ describe('judgeRun', () => {
   })
 
   it('tells apart the same test file in two projects', () => {
-    const other = { name: 'other' }
+    const other = mockProject()
 
     const verdict = judgeRun(
       [spec('a.test.js')],
@@ -232,8 +209,8 @@ describe('judgeRun', () => {
       [spec('a.test.js')],
       [failedModule('a.test.js', {
         tests: [
-          testCase('math > adds', 'failed', [assertionError]),
-          testCase('math > subtracts', 'passed')
+          mockTest('math > adds', 'failed', { errors: [assertionError] }),
+          mockTest('math > subtracts', 'passed')
         ]
       })]
     )
@@ -241,7 +218,8 @@ describe('judgeRun', () => {
     expect(verdict.failures).toEqual([{
       file: 'a.test.js',
       test: 'math > adds',
-      errors: ['AssertionError: expected 1 to be 5']
+      errors: ['AssertionError: expected 1 to be 5'],
+      cause: 'error'
     }])
   })
 
@@ -255,7 +233,8 @@ describe('judgeRun', () => {
 
     expect(verdict.failures).toStrictEqual([{
       file: 'a.test.js',
-      errors: ['SyntaxError: Unexpected token']
+      errors: ['SyntaxError: Unexpected token'],
+      cause: 'error'
     }])
   })
 
@@ -265,14 +244,53 @@ describe('judgeRun', () => {
     const verdict = judgeRun(
       [spec('a.test.js')],
       [failedModule('a.test.js', {
-        suites: [suite('math', [hookError]), suite('other', [])]
+        suites: [mockSuite('math', { errors: [hookError] }), mockSuite('other')]
       })]
     )
 
     expect(verdict.failures).toEqual([{
       file: 'a.test.js',
       test: 'math',
-      errors: ['Error: beforeAll failed']
+      errors: ['Error: beforeAll failed'],
+      cause: 'error'
     }])
+  })
+
+  it('credits a kill to a test file that failed with no failure of its own to name', () => {
+    const verdict = judgeRun([spec('a.test.js')], [failedModule('a.test.js', {})])
+
+    expect(verdict.failures).toStrictEqual([
+      { file: 'a.test.js', errors: [], cause: 'error' }
+    ])
+  })
+
+  it('does not count what failed only once time was up, and has its errors among the run\'s', () => {
+    const verdict = judgeRun(
+      [spec('a.test.js'), spec('b.test.js')],
+      [
+        failedModule('a.test.js', { tests: [mockTest('waits', 'failed', { errors: [limit] })] }),
+        failedModule('b.test.js', { tests: [mockTest('closes', 'failed', { errors: [assertionError] })] })
+      ],
+      [{ message: 'boom' }],
+      { isCut: true }
+    )
+
+    expect(verdict).toMatchObject({
+      passed: false,
+      inconclusive: false,
+      killedBy: ['a.test.js'],
+      coveredBy: ['a.test.js', 'b.test.js'],
+      failures: [{ file: 'a.test.js', test: 'waits', cause: 'time-limit' }],
+      errors: ['boom', 'AssertionError: expected 1 to be 5']
+    })
+  })
+
+  it('reads a run that was cut with nothing left that failed as inconclusive: tests were left out', () => {
+    const verdict = judgeRun(
+      [spec('a.test.js')], [testModule('a.test.js', 'passed')], [], { isCut: true })
+
+    expect(verdict).toMatchObject({
+      passed: false, inconclusive: true, ranNoTest: false, killedBy: [], failures: [], errors: []
+    })
   })
 })

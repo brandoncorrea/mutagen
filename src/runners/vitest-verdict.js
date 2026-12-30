@@ -5,7 +5,8 @@ import { describeError, failuresIn } from './vitest-failures.js'
  * Vitest's own state holds every module it has ever run, so a module this
  * run never reached would still carry an earlier run's result there.
  *
- * A run with a failure is killed. A run in which every module ended,
+ * A run with a failure has failed: a kill, or, when every failure is a time
+ * limit, a timeout (judge-mutant.js). A run in which every module ended,
  * passed or skipped, with no unhandled error, and a test ran, passed.
  * Anything else is inconclusive: it shows neither that the tests catch the
  * mutant nor that they miss it. A run in which no test ran, whether it
@@ -15,27 +16,41 @@ import { describeError, failuresIn } from './vitest-failures.js'
  *   requested       - the test specifications the run asked for
  *   ended           - the test modules that ended in this run
  *   unhandledErrors - errors Vitest caught outside any test
+ *   isCut           - whether the run was stopped as its allowance ended
+ *
+ * What failed only as time was up (vitest-failures.js) is no failure of the
+ * run: its errors are among the run's. A run that was cut didn't pass, as
+ * tests were left out.
  */
-export function judgeRun(requested, ended, unhandledErrors = []) {
+export function judgeRun(
+  requested, ended, unhandledErrors = [], { isCut = false } = {}
+) {
   const modules = requested.map(spec => endedModuleOf(spec, ended))
   const failed = modules.filter(hasState('failed'))
+    .map(testModule => failuresIn(testModule, { isCut }))
+  const failures = failed.flatMap(module => module.failures)
   const unfinished = requested
     .filter((spec, index) => !hasFinished(modules[index]))
     .map(spec => spec.moduleId)
-  const errors = unhandledErrors.map(describeError)
+  const errors = [
+    ...unhandledErrors.map(describeError),
+    ...failed.flatMap(module => module.aftermath)
+  ]
   const coveredBy = modules.filter(hasRunTests)
     .map(testModule => testModule.moduleId)
-  const isKilled = failed.length > 0
-  const isComplete = !isKilled && !unfinished.length && !errors.length
+  const hasFailed = failures.length > 0
+  const isComplete =
+    !hasFailed && !unfinished.length && !errors.length && !isCut
   const ranNoTest = isComplete && !coveredBy.length
   const passed = isComplete && !ranNoTest
   return {
     passed,
-    inconclusive: !isKilled && !passed,
+    inconclusive: !hasFailed && !passed,
     ranNoTest,
-    killedBy: failed.map(testModule => testModule.moduleId),
+    killedBy: failed.filter(module => module.failures.length)
+      .map(module => module.failures[0].file),
     coveredBy,
-    failures: failed.flatMap(failuresIn),
+    failures,
     unfinished,
     errors: ranNoTest ? [noTestRanOf(requested)] : errors
   }

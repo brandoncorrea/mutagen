@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
+vi.mock('vitest/node', () => ({ createVitest: vi.fn(), version: '5.1.2' }))
+vi.mock('../../src/runners/vite-paths.js', () => ({
+  loadNormalizePath: async () => path => path
+}))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
 import { PREFLIGHT_LIMIT_MS } from '../../src/core/preflight-limit.js'

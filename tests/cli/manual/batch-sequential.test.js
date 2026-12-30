@@ -2,8 +2,8 @@
  * --all without --parallel: one temp copy, and one runner in it, moved on
  * from source to source.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { resolve } from 'node:path'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
+import { basename, join, resolve } from 'node:path'
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -122,6 +122,89 @@ describe('--all, with a createRunner that gives a runner of its own for each sou
 
     for (const runner of runners) expect(runner.close).toHaveBeenCalledTimes(1)
     expect(createTempCopy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('--all, with a runner that fails to close', () => {
+  const failsToClose = runner => ({
+    ...runner, close: vi.fn(async () => { throw new Error('cannot close') })
+  })
+  let warn
+  let copies
+
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    copies = []
+    createTempCopy.mockImplementation(() => {
+      copies.push(fakeWorktree(`${TEMP_ROOT}-${copies.length}`))
+      return copies.at(-1)
+    })
+  })
+  afterEach(() => warn.mockRestore())
+
+  /** The runners made for the sources, the second's as given. */
+  function runnersWithSecond(second) {
+    const made = []
+    const createRunner = vi.fn(async (sourceFile, { root }) => {
+      const runner = sourceFile.endsWith('b.js') ? second() : fakeRunner([])
+      made.push({ source: basename(sourceFile), root, runner })
+      return runner
+    })
+    return { made, createRunner }
+  }
+
+  it('runs the other sources though its runs threw too, with their error as the reason', async () => {
+    const { createRunner } = runnersWithSecond(() => failsToClose({
+      run: vi.fn()
+        .mockResolvedValueOnce({ passed: true })
+        .mockRejectedValue(new Error('the real reason'))
+    }))
+
+    const { totalKilled, totalSurvived, totalErrored, fileResults } = await runAll(createRunner)
+
+    expect({ judged: totalKilled + totalSurvived, totalErrored }).toEqual({ judged: 2, totalErrored: 1 })
+    expect(fileResults[join('src', 'b.js')].mutants).toMatchObject([{ status: 'error', error: 'the real reason' }])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('cannot close'))
+  })
+
+  it('goes on in a new copy, on a runner made in it: the one not closed may be at work in the old', async () => {
+    const { made, createRunner } = runnersWithSecond(() => failsToClose(fakeRunner([])))
+
+    await runAll(createRunner)
+
+    expect(made.map(({ source, root }) => [source, root])).toEqual([
+      ['a.js', copies[0].root],
+      ['b.js', copies[0].root],
+      ['c.js', copies[0].root],
+      ['c.js', copies[1].root]
+    ])
+    const [, , replaced, last] = made
+    expect(replaced.runner.run).not.toHaveBeenCalled()
+    expect(replaced.runner.close).toHaveBeenCalledTimes(1)
+    expect(last.runner.run).toHaveBeenCalled()
+  })
+
+  it('removes the old copy only once the runner made in it has closed', async () => {
+    const { made, createRunner } = runnersWithSecond(() => failsToClose(fakeRunner([])))
+    const removedAsItClosed = []
+    const withSlowClose = async (...args) => {
+      const runner = await createRunner(...args)
+      if (made.length === 3) runner.close.mockImplementation(async () => {
+        await new Promise(resolve => setTimeout(resolve, 10))
+        removedAsItClosed.push(copies[0].cleanup.mock.calls.length)
+      })
+      return runner
+    }
+
+    await runAll(withSlowClose)
+
+    expect(removedAsItClosed).toEqual([0])
+  })
+
+  it('leaves no copy', async () => {
+    await runAll(runnersWithSecond(() => failsToClose(fakeRunner([]))).createRunner)
+
+    expect(copies.map(({ cleanup }) => cleanup.mock.calls.length)).toEqual([1, 1])
   })
 })
 

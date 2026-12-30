@@ -1,7 +1,7 @@
-/**
- * The most a timer can wait, in ms: it fires at once when given more.
- */
-export const MAX_PREFLIGHT_TIMEOUT_MS = 2 ** 31 - 1
+import { MAX_TIMER_MS } from './timeout.js'
+
+/** The longest limit there can be: a timer waits for it. */
+export const MAX_PREFLIGHT_TIMEOUT_MS = MAX_TIMER_MS
 
 /**
  * By default, how long the tests have to finish on the original source, the

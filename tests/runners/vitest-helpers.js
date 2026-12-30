@@ -10,15 +10,28 @@ import { vi } from 'vitest'
 import { createVitest } from 'vitest/node'
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
+import { mockModule, mockTest } from './reported-tasks.js'
 
 function createMockModuleGraph() {
-  return { invalidateAll: vi.fn() }
+  return { invalidateAll: vi.fn(), fileToModulesMap: new Map() }
+}
+
+/** A project of the mock's, with a module graph for each environment named. */
+export function createMockProject(environments = ['ssr']) {
+  return {
+    vite: {
+      moduleGraph: createMockModuleGraph(),
+      environments: Object.fromEntries(environments.map(name =>
+        [name, { moduleGraph: createMockModuleGraph() }]))
+    }
+  }
 }
 
 /**
  * A mock Vitest. Its runTestSpecifications ends each test module it is
  * asked to run, reporting it to the reporters it was created with, as
- * Vitest does: in state testFileStates[moduleId], 'passed' by default.
+ * Vitest does: in state testFileStates[moduleId], 'passed' by default
+ * (see moduleInState).
  * Its related lookup (getRelevantTestSpecifications with config.related)
  * finds, of the globbed test files, those in relatedTestFiles[source].
  */
@@ -36,12 +49,7 @@ export function createMockVitest() {
     getRelevantTestSpecifications: vi.fn(async filters =>
       findRelated(vitest, await vitest.globTestSpecifications(filters))),
     runTestSpecifications: vi.fn(async specs => endTestModules(vitest, specs)),
-    projects: [{
-      vite: {
-        moduleGraph: createMockModuleGraph(),
-        environments: { ssr: { moduleGraph: createMockModuleGraph() } }
-      }
-    }]
+    projects: [createMockProject()]
   }
   return vitest
 }
@@ -52,10 +60,11 @@ function findRelated({ config, relatedTestFiles }, specs) {
   return specs.filter(spec => related.includes(spec.moduleId))
 }
 
-function endTestModules(vitest, specs) {
+/** Ends the test modules asked for, as a mock Vitest's run does. */
+export function endTestModules(vitest, specs) {
   for (const { moduleId, project } of specs) {
     const state = vitest.testFileStates[moduleId] ?? 'passed'
-    const testModule = mockTestModule({ moduleId, project, state })
+    const testModule = moduleInState({ moduleId, project, state })
     for (const reporter of vitest.reporters)
       reporter.onTestModuleEnd?.(testModule)
   }
@@ -64,28 +73,24 @@ function endTestModules(vitest, specs) {
 
 /**
  * A test module in the given state. A failed one has one failed test,
- * 'fails', with the error 'Error: failed'.
+ * 'fails', with the error 'Error: failed'. One in the state 'out of time'
+ * failed too, with one test, 'waits', that reached its time limit.
  */
-function mockTestModule({ moduleId, project, state }) {
-  const tests = state === 'failed' ? [FAILED_TEST] : []
-  return {
-    moduleId,
-    project,
-    state: () => state,
-    errors: () => [],
-    children: {
-      * allTests() { yield * tests },
-      * allSuites() {}
-    }
-  }
+function moduleInState({ moduleId, project, state }) {
+  const tests = FAILED_TESTS[state]
+  const testModule =
+    tests ? mockModule(moduleId, 'failed', { tests }) : mockModule(moduleId, state)
+  // The run asked for a file of this project, which may be none in a mock
+  return { ...testModule, project }
 }
 
-const FAILED_TEST = {
-  fullName: 'fails',
-  result: () => ({
-    state: 'failed',
-    errors: [{ name: 'Error', message: 'failed' }]
-  })
+const FAILED_TESTS = {
+  failed: [
+    mockTest('fails', 'failed', { errors: [{ name: 'Error', message: 'failed' }] })
+  ],
+  'out of time': [mockTest('waits', 'failed', {
+    errors: [{ name: 'TestTimeoutError', message: 'Test timed out' }]
+  })]
 }
 
 /**
@@ -140,6 +145,17 @@ export function runThatNeverEnds(mock) {
   const never = new Promise(() => {})
   mock.runTestSpecifications.mockImplementationOnce(() => never)
   mock.cancelCurrentRun.mockImplementation(() => never)
+}
+
+/**
+ * Has a module graph of the mock's, its first project's by default, hold a
+ * module of each file, by these paths.
+ */
+export function holdModulesOf(
+  mock, files, { moduleGraph } = mock.projects[0].vite.environments.ssr
+) {
+  const { fileToModulesMap } = moduleGraph
+  for (const file of files) fileToModulesMap.set(file, new Set([{ file }]))
 }
 
 /** What Vitest's runTestSpecifications resolves to. */

@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
+vi.mock('vitest/node', () => ({ createVitest: vi.fn(), version: '5.1.2' }))
+vi.mock('../../src/runners/vite-paths.js', () => ({
+  loadNormalizePath: async () => path => path
+}))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
-import { createMockVitest, runResult, useMockVitest } from './vitest-helpers.js'
+import { createMockVitest, endTestModules, runResult, useMockVitest } from './vitest-helpers.js'
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -190,32 +193,115 @@ describe('createVitestRunner', () => {
 
       expect(result).toMatchObject({
         passed: true,
+        inconclusive: false,
         killedBy: [],
         coveredBy: ['test/engine.test.js', 'test/integration.test.js']
       })
     })
 
-    describe('when a tier runs no test', () => {
-      const DIRECT = 'test/engine.test.js'
-      const INDIRECT = 'test/integration.test.js'
+    const DIRECT = 'test/engine.test.js'
+    const INDIRECT = 'test/integration.test.js'
 
-      async function runTiers(states, files = [DIRECT, INDIRECT]) {
+    async function runTiers(states, files = [DIRECT, INDIRECT]) {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue(
+        files.map(moduleId => ({ moduleId })))
+      mock.relatedTestFiles['src/engine.js'] = files
+      Object.assign(mock.testFileStates, states)
+      useMockVitest(mock)
+
+      const runner = await createVitestRunner('src/engine.js')
+      return runner.run()
+    }
+
+    describe('when the tests of a tier only ran out of time', () => {
+      const failureOf = (file, cause) => expect.objectContaining({ file, cause })
+
+      it('goes on to the indirect tier, which may fail a check, and names the failures of both', async () => {
+        const result = await runTiers(
+          { [DIRECT]: 'out of time', [INDIRECT]: 'failed' })
+
+        expect(result).toMatchObject({
+          passed: false,
+          inconclusive: false,
+          killedBy: [DIRECT, INDIRECT],
+          coveredBy: [DIRECT, INDIRECT],
+          failures: [failureOf(DIRECT, 'time-limit'), failureOf(INDIRECT, 'error')]
+        })
+      })
+
+      it.each([
+        ['passed', [DIRECT, INDIRECT]],
+        ['skipped', [DIRECT]],
+        ['pending', [DIRECT]]
+      ])('fails the run by the direct tier when the indirect one is %s', async (state, coveredBy) => {
+        const result = await runTiers(
+          { [DIRECT]: 'out of time', [INDIRECT]: state })
+
+        expect(result).toMatchObject({
+          passed: false,
+          inconclusive: false,
+          killedBy: [DIRECT],
+          coveredBy,
+          failures: [failureOf(DIRECT, 'time-limit')]
+        })
+      })
+
+      it('keeps the errors outside the tests, and the test files that did not end, of both', async () => {
         const mock = createMockVitest()
+        const files = [DIRECT, 'test/engine.slow.test.js', INDIRECT]
         mock.globTestSpecifications.mockResolvedValue(
           files.map(moduleId => ({ moduleId })))
         mock.relatedTestFiles['src/engine.js'] = files
-        Object.assign(mock.testFileStates, states)
         useMockVitest(mock)
-
         const runner = await createVitestRunner('src/engine.js')
-        return runner.run()
-      }
+        Object.assign(mock.testFileStates, {
+          [DIRECT]: 'out of time',
+          'test/engine.slow.test.js': 'pending',
+          [INDIRECT]: 'pending'
+        })
+        for (const message of ['in tier 1', 'in tier 2'])
+          mock.runTestSpecifications.mockImplementationOnce(async specs => {
+            endTestModules(mock, specs)
+            return runResult([{ name: 'Error', message }])
+          })
 
+        expect(await runner.run()).toMatchObject({
+          failures: [failureOf(DIRECT, 'time-limit')],
+          unfinished: ['test/engine.slow.test.js', INDIRECT],
+          errors: ['Error: in tier 1', 'Error: in tier 2']
+        })
+      })
+
+      it('fails the run by the indirect tier when the direct one passed', async () => {
+        const result = await runTiers({ [INDIRECT]: 'out of time' })
+
+        expect(result).toMatchObject({
+          passed: false,
+          inconclusive: false,
+          killedBy: [INDIRECT],
+          failures: [failureOf(INDIRECT, 'time-limit')]
+        })
+      })
+    })
+
+    it('is inconclusive when the direct tier passed and the indirect one did not end', async () => {
+      const result = await runTiers({ [INDIRECT]: 'pending' })
+
+      expect(result).toMatchObject({
+        passed: false,
+        inconclusive: true,
+        coveredBy: [DIRECT],
+        unfinished: [INDIRECT]
+      })
+    })
+
+    describe('when a tier runs no test', () => {
       it('judges the run by the indirect tier when the direct one only skipped', async () => {
         const result = await runTiers({ [DIRECT]: 'skipped' })
 
         expect(result).toMatchObject({
-          passed: true, inconclusive: false, coveredBy: [INDIRECT]
+          passed: true, inconclusive: false, coveredBy: [INDIRECT], errors: []
         })
       })
 

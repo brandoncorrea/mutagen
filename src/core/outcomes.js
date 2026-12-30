@@ -30,7 +30,17 @@ const RECORDS = {
     list: 'killed',
     details: ({ killedBy, failures }) => ({ killedBy, failures })
   },
-  [STATUS.TIMEOUT]: { list: 'timedOut', details: () => ({}) },
+  // A run that outlasted the timeout has no result. One whose tests ran out
+  // of time may say why they waited: an error outside the tests, say
+  [STATUS.TIMEOUT]: {
+    list: 'timedOut',
+    details: result => result && {
+      killedBy: result.killedBy,
+      failures: result.failures,
+      unfinished: result.unfinished,
+      errors: result.errors
+    }
+  },
   [STATUS.INCONCLUSIVE]: {
     list: 'inconclusive',
     details: ({ coveredBy, unfinished, errors }) =>

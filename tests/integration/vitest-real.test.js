@@ -68,7 +68,8 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest', () => {
         failures: [{
           file: project.resolve('tests/math.test.js'),
           test: 'adds',
-          errors: [expect.stringContaining('AssertionError: expected -1 to be 5')]
+          errors: [expect.stringContaining('AssertionError: expected -1 to be 5')],
+          cause: 'error'
         }],
         unfinished: [],
         errors: [],
@@ -78,7 +79,7 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest', () => {
   })
 
   describe.each(RUNNER_MODES)('$mode mode', ({ options }) => {
-    it('credits a kill to the test that failed, with its error', async () => {
+    it('credits a kill to the test that failed, with its error and cause', async () => {
       runner = await startRunnerProcess(project, options)
       project.writeSource(MATH_MUTANTS.subtracting)
 
@@ -87,7 +88,8 @@ describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest', () => {
       expect(result.failures).toEqual([{
         file: project.resolve('tests/math.test.js'),
         test: 'adds',
-        errors: [expect.stringContaining('AssertionError: expected -1 to be 5')]
+        errors: [expect.stringContaining('AssertionError: expected -1 to be 5')],
+        cause: 'error'
       }])
     })
 

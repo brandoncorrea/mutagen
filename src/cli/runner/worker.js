@@ -70,7 +70,8 @@ export async function createWorker({ sourceFile, createRunner, copyAnyway }) {
       }
     },
     async switchFile(newSourceFile) {
-      await switchRunnerToFile(state, startRunner, newSourceFile)
+      const starts = { startRunner, startInNewCopy }
+      await switchRunnerToFile(state, starts, newSourceFile)
     },
     async close() {
       await closeRunner(state.runner)
@@ -96,13 +97,21 @@ function restoreOriginal(state) {
  * Only createRunner knows what a runner for the new source takes, so the
  * runner is made again for it, given the one the worker has, which
  * createRunner may move on to the new source and give back. Any other it
- * gives back replaces that one, which is then closed.
+ * gives back replaces that one, which is then closed. If it doesn't close, it
+ * may still do something in the copy that fails the tests there, and so kills
+ * mutants no test caught: the worker goes on in a new copy.
  */
-async function switchRunnerToFile(state, startRunner, newSourceFile) {
+async function switchRunnerToFile(
+  state, { startRunner, startInNewCopy }, newSourceFile
+) {
   restoreOriginal(state)
   state.sourceFile = newSourceFile
   state.tempSource = state.copy.resolve(newSourceFile)
   const previousRunner = state.runner
   state.runner = await startRunner({ previousRunner })
-  if (state.runner !== previousRunner) await closeRunner(previousRunner)
+  if (state.runner === previousRunner) return
+  if (await closeRunner(previousRunner)) return
+  await closeRunner(state.runner)
+  state.copy.cleanup()
+  state.runner = await startInNewCopy()
 }

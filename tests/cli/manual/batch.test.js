@@ -15,6 +15,7 @@ vi.mock('node:fs', async (importOriginal) => {
 vi.mock('../../../src/core/temp-copy.js')
 
 import { createTempCopy } from '../../../src/core/temp-copy.js'
+import { TimedOutError } from '../../../src/core/timeout.js'
 import { mutationId } from '../../../src/core/mutation-id.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
@@ -178,7 +179,7 @@ describe('createManualRunner', () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
       const runner = fakeRunner([{ passed: true }])
       runner.run.mockResolvedValueOnce({ passed: true }) // preflight
-        .mockRejectedValue(new Error('Mutation timed out after 100ms'))
+        .mockRejectedValue(new TimedOutError(100))
 
       const manual = createTestRunner({
         mutators: testMutators, sources: ['src/a.js'],

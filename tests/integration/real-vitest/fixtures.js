@@ -586,6 +586,185 @@ ${pinsTheOrder
   }
 }
 
+// The original answers at once, and the mutant long after the limit
+const TIME_LIMIT_MS = 500
+const TOO_LONG_MS = 1500
+
+const answering = (answer, waitMs) => `const WAIT_MS = ${waitMs}
+
+export const answer = async () => {
+  await new Promise(resolve => setTimeout(resolve, WAIT_MS))
+  return ${answer}
+}
+`
+
+/** A mutant of src/answer.js in projectWithTimeLimits: too slow, and wrong. */
+export const SLOW_AND_WRONG = answering(41, TOO_LONG_MS)
+
+const TIMED_TESTS = {
+  inTime: `it('answers in time', () => answer(), ${TIME_LIMIT_MS})`,
+  right: `it('answers right', async () => expect(await answer()).toBe(42), ${20 * TOO_LONG_MS})`,
+  inTimeForEach: `describe('each', () => {
+  beforeEach(() => answer().then(() => {}), ${TIME_LIMIT_MS})
+  it('is there', () => {})
+})`,
+  inTimeForAll: `describe('all', () => {
+  beforeAll(() => answer().then(() => {}), ${TIME_LIMIT_MS})
+  it('is there', () => {})
+})`,
+  inTimeAround: `describe('around', () => {
+  aroundEach(async runTest => {
+    await runTest()
+    await answer()
+  }, ${TIME_LIMIT_MS})
+  it('is there', () => {})
+})`
+}
+
+/**
+ * A project whose src/answer.js answers after a wait of no time, with the
+ * tests named: that it answers within a time limit of the test's own
+ * (inTime), of a beforeEach hook (inTimeForEach), of a beforeAll hook
+ * (inTimeForAll) or of the part of an aroundEach hook after its test
+ * (inTimeAround), and that its answer is right, with time to spare (right).
+ * Its mutagen config makes one mutant, which waits past the limits.
+ */
+export function projectWithTimeLimits(tests) {
+  return {
+    sourceFile: 'src/answer.js',
+    files: {
+      'mutagen.config.js': configWithASlowerAnswer('createVitestRunner'),
+      'vitest.config.js': DEFAULT_CONFIG,
+      'src/answer.js': answering(42, 0),
+      'tests/answer.test.js': `import { aroundEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { answer } from '../src/answer.js'
+
+${tests.map(name => TIMED_TESTS[name]).join('\n')}
+`
+    }
+  }
+}
+
+/**
+ * A project with one mutant, whose runner passes on the original, its first
+ * run, and throws an error with this message on every run after it.
+ */
+export function projectWhoseRunnerThrows(message) {
+  return {
+    sourceFile: 'src/answer.js',
+    files: {
+      'mutagen.config.js': configWithASlowerAnswer(`async () => {
+    let runs = 0
+    return {
+      async run() {
+        runs += 1
+        if (runs > 1) throw new Error(${JSON.stringify(message)})
+        return { passed: true, killedBy: [] }
+      },
+      async close() {}
+    }
+  }`),
+      'src/answer.js': answering(42, 0)
+    }
+  }
+}
+
+/** A mutagen config whose one mutant waits TOO_LONG_MS where the source has 0. */
+function configWithASlowerAnswer(createRunner) {
+  return `import { createVitestRunner } from '@bwawan/mutagen'
+
+export default {
+  mutators: [{
+    name: 'slower',
+    types: ['NumericLiteral'],
+    test: node => node.value === 0,
+    mutate: ({ start, end }) => ({ start, end, replacement: '${TOO_LONG_MS}' })
+  }],
+  include: ['src/**/*.js'],
+  createRunner: ${createRunner}
+}
+`
+}
+
+/** src/server.js of projectWithAServer: its server starts in this time. */
+export const serverStartingIn = ms => `export const isSlow = ${ms > 0}
+export const startServer = async () => {
+  await new Promise(resolve => setTimeout(resolve, ${ms}))
+  return { close() {} }
+}
+`
+
+/**
+ * A project whose src/server.js starts a server at once, with these test
+ * files, by name: the source of the tests in each. There, start() has the
+ * server started as server, undefined before, and isSlow says whether
+ * src/server.js is a mutant that takes longer (serverStartingIn).
+ */
+export function projectWithAServer(testFiles) {
+  return {
+    sourceFile: 'src/server.js',
+    files: {
+      'vitest.config.js': DEFAULT_CONFIG,
+      'src/server.js': serverStartingIn(0),
+      ...Object.fromEntries(Object.entries(testFiles).map(
+        ([name, tests]) => [`tests/${name}`, `${SERVER_TEST_HEAD}${tests}\n`]))
+    }
+  }
+}
+
+const SERVER_TEST_HEAD = `import {
+  afterAll, afterEach, aroundAll, aroundEach, beforeAll, beforeEach, describe,
+  expect, it, onTestFailed, onTestFinished
+} from 'vitest'
+import { isSlow, startServer } from '../src/server.js'
+
+let server
+const start = async () => { server = await startServer() }
+`
+
+/**
+ * A project of three sources, one mutant each (+ → -), with a runner of its
+ * own for each. That of src/b.js passes on the original, and then runs and
+ * closes as these say: the body of a function each. The others' tests kill.
+ */
+export function projectWhoseSecondRunnerBreaksDown({ run, close }) {
+  const names = ['a', 'b', 'c']
+  return {
+    files: {
+      'mutagen.config.js': `import { mutators } from '@bwawan/mutagen'
+
+const runnerThatBreaksDown = () => {
+  let runs = 0
+  return {
+    run: async () => {
+      runs += 1
+      if (runs === 1) return { passed: true, killedBy: [] }
+      ${run}
+    },
+    close() { ${close} }
+  }
+}
+const runnerThatKills = () => {
+  let runs = 0
+  return {
+    run: async () => ({ passed: ++runs === 1, killedBy: [] }),
+    async close() {}
+  }
+}
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => name === '+ → -'),
+  include: ['src/**/*.js'],
+  createRunner: async source =>
+    source.endsWith('b.js') ? runnerThatBreaksDown() : runnerThatKills()
+}
+`,
+      ...Object.fromEntries(names.map(name =>
+        [`src/${name}.js`, `export const ${name} = (x, y) => x + y\n`]))
+    }
+  }
+}
+
 /**
  * A project with an invented .env, which its test reads as it loads, or,
  * with readByConfig, its Vitest config does. Its mutagen config makes only

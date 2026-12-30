@@ -3,10 +3,12 @@
 Breaking changes:
 - Mutagen needs Node 26 or later, for using it and for developing it (it
   needed Node >= 20.11.0)
-- The Vitest runner supports Vitest 5 only. `vitest` is now declared as an
-  optional peer dependency (`^5.0.0`), so projects without the Vitest runner
-  need no Vitest. npm refuses to install mutagen next to Vitest 4
-  (`ERESOLVE`): upgrade Vitest first
+- The Vitest runner needs Vitest 5.1.1 or later, the first that marks a test
+  that ran out of time. It refuses an older one, naming its version, before
+  any mutant runs. `vitest` is now declared as an optional peer dependency
+  (`^5.1.1`), so projects without the Vitest runner need no Vitest. npm
+  refuses to install mutagen next to an older one (`ERESOLVE`): upgrade
+  Vitest first
 - Upgraded `@babel/parser` to 8.1.5: custom mutators and `skipNodes`
   patterns see Babel 8's AST (`import()` is an `ImportExpression`, for
   one). Template literal types are no longer mutated, and a file with JSX
@@ -39,14 +41,37 @@ Breaking changes:
 - Two new mutant statuses, `inconclusive` and `error`, neither killed nor
   survived. A run that neither kills nor passes (a test file that didn't
   finish, an error outside any test) is run once more, and the mutant is
-  `inconclusive` if that run is too. A run that throws, other than by
-  timing out, is an `error`: it used to count as a kill. Both count in a
+  `inconclusive` if that run is too. A run that throws is an `error`: it
+  used to count as a kill. So is one whose error says that something timed
+  out (a connection to a browser, say), which counted as a `timeout`, and so
+  as a kill, by the words of its message. Both count in a
   report's total and score but not among the killed, and show as `?` and
   `E` in `--progress`. `--incremental` runs a source with either again
   every time, changed or not, as neither says anything of the tests. A
   `--survivors-only` report keeps them as well as the survivors.
   Either makes the run exit 1. With `--min-score`, the score decides for
   inconclusive mutants, but an errored one still makes the run exit 1
+- A mutant whose tests only ran out of their own time is a `timeout`, not
+  `killed`, with the Vitest runner: the first error of every test that failed
+  was Vitest's `testTimeout` or `hookTimeout`, or a limit of its own, or, in
+  browser mode, a Playwright action in it used up the test's time. Clean-up
+  that fails after that, because of what was left undone, is no kill either.
+  Whether a slower mutant reaches a limit depends on how busy the machine
+  is. A `timeout` still counts among the killed in the score. Each of a
+  mutant's `failures` in the JSON report has its `cause`, `error` or
+  `time-limit`, and one failure that is an `error` makes the mutant
+  `killed`. The waits for something to come true (`expect.poll`,
+  `vi.waitFor`, `vi.waitUntil` and `expect.element`) still count as checks
+  that failed, as Vitest doesn't mark their limits. A
+  `timeout` lists its `failures`, the errors outside any test, and the test
+  files that did not finish. The runner no longer stops a run at a test that
+  ran out of time, as a later one may fail a check: the run goes on until it
+  has had 10 seconds, or 5 times what its tests took on the original source,
+  whichever is longer. A custom runner may give each of its `failures` a
+  `cause` too; one that gives none has every failed run counted as a kill, as
+  before, and so has the Jest runner, as Jest's report marks no time limit.
+  `--incremental` keeps the statuses it has until a file or its tests change:
+  delete the report to run every file again
 - The Vitest runner judges each run only by the test files it asked for,
   so an earlier mutant's failure no longer kills a later one, and
   `coveredBy` lists only the test files that ran. It runs Vitest with no
@@ -89,6 +114,13 @@ Breaking changes:
   changes"). The warm Vitest runner moves its Vitest on while the sources'
   `config` and `root` stay the same, so sources run one after another on
   them start one Vitest, not one each
+- A runner whose `close()` throws no longer ends mutagen, which left a
+  copy of the project behind, ran none of the sources left, and showed
+  that error in place of the one that had broken the runner: mutagen warns
+  of it and goes on, as after a `close()` that takes longer than 5
+  seconds. No mutant's status changes for it. Where a new runner would
+  take the place of one that didn't close, in the same copy, that one is
+  closed too, and `createRunner` called again in a new copy
 - The warm Vitest runner's preflight runs the test files the source's
   mutants are run against, or every test file it may run when there are
   none: it ran every test file it may run, for every source. A test file
@@ -189,6 +221,16 @@ Other changes:
   did not finish and the errors; an errored one the error
 - A failed preflight now names the failing tests with their errors, the
   test files that did not finish and errors outside any test
+- On Windows every mutant survived with the warm Vitest runner, `--all`,
+  `--incremental` or a single file: Vitest keeps each file it has read by
+  its path with forward slashes, and was told that `src\math.js` had changed,
+  so it ran the original every time and said nothing. Its related lookup
+  found no test file for the same reason, so every one ran. The runner now
+  names a file as Vite does, with Vite's own `normalizePath`, and by every
+  other path that Vitest holds it under too: with `resolve.preserveSymlinks`,
+  a project reached through a symlink had the same fault on every platform.
+  A score from Windows before this says nothing of the tests: run every
+  source again
 - The Vitest runner takes `testFiles`, an exact list of test files to run,
   and `relatedTests(source)`, a hook naming the test files that reach a
   source, given by its path from the runner's root

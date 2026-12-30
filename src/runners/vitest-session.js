@@ -35,10 +35,15 @@ export async function startVitestSession(createVitest, vitestOpts) {
   const running = new Set()
   return {
     vitest,
-    async run(specs) {
+    /**
+     * Runs the specs, and judges the run. Once a test has reached its time
+     * limit, the run has the allowance given to end (vitest-run-watch.js).
+     */
+    async run(specs, allowance) {
       if (!specs.length) return judgeRun([], [])
       const run = {
-        verdict: workers.startedBy(() => runAndJudge(vitest, runWatch, specs)),
+        verdict: workers.startedBy(() =>
+          runAndJudge(vitest, runWatch, specs, allowance)),
         isAborted: false
       }
       running.add(run)
@@ -61,12 +66,18 @@ export async function startVitestSession(createVitest, vitestOpts) {
   }
 }
 
-async function runAndJudge(vitest, runWatch, specs) {
-  runWatch.begin(vitest)
-  const { unhandledErrors } = await vitest.runTestSpecifications(specs)
-  await runWatch.end()
+async function runAndJudge(vitest, runWatch, specs, allowance) {
+  runWatch.begin(vitest, allowance)
+  let result
+  try {
+    result = await vitest.runTestSpecifications(specs)
+  } finally {
+    await runWatch.end()
+  }
   return judgeRun(
-    specs, runWatch.endedModules(), errorsJudged(vitest, unhandledErrors))
+    specs, runWatch.endedModules(),
+    errorsJudged(vitest, result.unhandledErrors),
+    { isCut: runWatch.isCut() })
 }
 
 const ABORT_REASON = 'abort'

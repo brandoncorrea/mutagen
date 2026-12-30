@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
+vi.mock('vitest/node', () => ({ createVitest: vi.fn(), version: '5.1.2' }))
+vi.mock('../../src/runners/vite-paths.js', () => ({
+  loadNormalizePath: async () => path => path
+}))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
 import { createVitest } from 'vitest/node'
 import { PREFLIGHT_LIMIT_MS } from '../../src/core/preflight-limit.js'
-import { createMockVitest, mockWithPreflightEndingAfter, moveOn, runResult, runStuckInALoop, runStuckUntilItsWorkerIsKilled, runThatNeverEnds, symlinkedProject, useMockVitest, vitestOptionsPassed } from './vitest-helpers.js'
+import { createMockProject, createMockVitest, holdModulesOf, mockWithPreflightEndingAfter, moveOn, runResult, runStuckInALoop, runStuckUntilItsWorkerIsKilled, runThatNeverEnds, symlinkedProject, useMockVitest, vitestOptionsPassed } from './vitest-helpers.js'
 
 /** How long a cancelled run has before its workers are killed, as the README gives it. */
 const DOCUMENTED_STOP_WAIT_MS = 5000
@@ -49,6 +52,54 @@ describe('createVitestRunner', () => {
       } finally {
         project.remove()
       }
+    })
+
+    it('invalidates the source by every path that Vitest holds it under too', async () => {
+      const project = symlinkedProject(['src/a.js', 'lib/a.js'])
+      try {
+        const mock = createMockVitest()
+        useMockVitest(mock)
+        const runner = await createVitestRunner(project.real('src/a.js'))
+        holdModulesOf(mock, [project.linked('src/a.js'), project.real('lib/a.js')])
+        mock.invalidateFile.mockClear()
+
+        await runner.run()
+
+        expect(mock.invalidateFile.mock.calls)
+          .toEqual([[project.real('src/a.js')], [project.linked('src/a.js')]])
+      } finally {
+        project.remove()
+      }
+    })
+
+    it('looks for those paths in every environment of every project', async () => {
+      const project = symlinkedProject(['src/a.js'])
+      try {
+        const mock = createMockVitest()
+        const last = createMockProject(['ssr', 'client'])
+        mock.projects = [createMockProject(['ssr', 'client']), last]
+        useMockVitest(mock)
+        const runner = await createVitestRunner(project.real('src/a.js'))
+        holdModulesOf(mock, [project.linked('src/a.js')], last.vite.environments.client)
+
+        await runner.run()
+
+        expect(mock.invalidateFile).toHaveBeenCalledWith(project.linked('src/a.js'))
+      } finally {
+        project.remove()
+      }
+    })
+
+    it('invalidates once a source that Vitest holds by its real path', async () => {
+      const mock = createMockVitest()
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      holdModulesOf(mock, ['src/a.js'])
+      mock.invalidateFile.mockClear()
+
+      await runner.run()
+
+      expect(mock.invalidateFile).toHaveBeenCalledTimes(1)
     })
 
     it('cancels a run once, on its first failure', async () => {
@@ -147,7 +198,7 @@ describe('createVitestRunner', () => {
       expect(runner.preflight).toEqual({
         passed: false,
         failures: [
-          { file: 'test/b.test.js', test: 'fails', errors: ['Error: failed'] }
+          { file: 'test/b.test.js', test: 'fails', errors: ['Error: failed'], cause: 'error' }
         ],
         unfinished: [],
         errors: [],
@@ -449,6 +500,25 @@ describe('createVitestRunner', () => {
       expect(mock.runTestSpecifications).toHaveBeenCalledTimes(2)
     })
 
+    it('says a run in two tiers was aborted when it stops the second', async () => {
+      const mock = createMockVitest()
+      mock.globTestSpecifications.mockResolvedValue([
+        { moduleId: 'test/a.test.js' }, { moduleId: 'test/other.test.js' }
+      ])
+      useMockVitest(mock)
+      const runner = await createVitestRunner('src/a.js')
+      const run = runner.run()
+      // The first tier ends; the second is the one stuck
+      runStuckInALoop(mock)
+      await vi.waitFor(() => expect(mock.runTestSpecifications).toHaveBeenCalledTimes(3))
+
+      await runner.abort()
+
+      await expect(run).resolves.toMatchObject({
+        inconclusive: true, aborted: true, coveredBy: ['test/a.test.js']
+      })
+    })
+
     it('cancels nothing when no run is going', async () => {
       const mock = createMockVitest()
       mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
@@ -504,7 +574,7 @@ describe('createVitestRunner', () => {
       expect(runner.preflight).toEqual({
         passed: false,
         failures: [
-          { file: 'test/b.test.js', test: 'fails', errors: ['Error: failed'] }
+          { file: 'test/b.test.js', test: 'fails', errors: ['Error: failed'], cause: 'error' }
         ],
         unfinished: [],
         errors: [],

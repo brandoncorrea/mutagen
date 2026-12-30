@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
-import { judgeMutant } from '../../core/judge-mutant.js'
+import { isRunLeftGoing, judgeMutant } from '../../core/judge-mutant.js'
 import { assignMutationIds } from '../../core/mutation-id.js'
 import { STATUS } from '../../core/mutation-status.js'
 import {
@@ -114,7 +114,7 @@ async function judgeOnWorker(run, mutation) {
   const { worker, options } = run
   worker.applyMutation(mutation.source)
   const verdict = await judgeMutant(worker.run, options.timeout)
-  if (verdict.status === STATUS.TIMEOUT)
+  if (isRunLeftGoing(verdict))
     run.mutantsLeftError = await worker.stopTimedOutRun()
   return verdict
 }

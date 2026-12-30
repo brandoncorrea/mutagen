@@ -18,11 +18,12 @@ Breaking changes:
   or a file with something in it that is not JSON, and, among several files, a path that
   is not a file, now exit 1 with a message. 0.1 ignored them.
 - Mutagen needs Node.js 26 or later. 0.1 ran on Node.js 20.11 and later.
-- The Vitest runner supports Vitest 5 only. `vitest` is an optional peer
-  dependency (`^5.0.0`): projects that use the Vitest runner need Vitest 5,
-  and others (with the Jest runner, say) need no Vitest at all. npm refuses
-  to install mutagen next to Vitest 4 (`ERESOLVE`), so upgrade Vitest
-  first.
+- The Vitest runner needs Vitest 5.1.1 or later, and refuses an older one,
+  naming its version, before any mutant runs. `vitest` is an optional peer
+  dependency (`^5.1.1`): projects that use the Vitest runner need that
+  Vitest, and others (with the Jest runner, say) need none at all. npm
+  refuses to install mutagen next to an older one (`ERESOLVE`), so upgrade
+  Vitest first.
 - Sources are parsed with `@babel/parser` 8, so custom mutators and
   `skipNodes` patterns see Babel 8's AST: `import()` is an
   `ImportExpression`, for one, no longer a `CallExpression`. Babel lists the
@@ -52,8 +53,8 @@ Breaking changes:
   source is read by its extension; without it, the source is read as
   TypeScript with JSX.
 - Mutants have two new statuses, `inconclusive` and `error` (see
-  [Mutant statuses](#mutant-statuses)). A run that throws, other than by
-  timing out, used to count as a kill; it is now an `error`. Either status
+  [Mutant statuses](#mutant-statuses)). A run that throws, whatever its
+  error says, used to count as a kill; it is now an `error`. Either status
   counts in the score's total, not among the killed, so some scores fall,
   and makes mutagen exit 1. With `--min-score`, the score decides for
   inconclusive mutants, but an errored one still makes mutagen exit 1.
@@ -189,7 +190,7 @@ each file it couldn't parse.
 | Status | Meaning |
 |--------|---------|
 | `killed` | A test failed against the mutant |
-| `timeout` | The run outlasted `--timeout`; counted as killed |
+| `timeout` | The run outlasted `--timeout`, or every test that failed only ran out of its own time (its `failures` then name them); counted as killed |
 | `survived` | Every test passed against the mutant |
 | `inconclusive` | Two runs showed neither: no test failed, and a test file did not finish, an error came from outside any test, or no test ran (with the Vitest runner, no test file to run, or test files with only skipped or todo tests; with the Jest runner, a report that could not be read or showed no test run) |
 | `error` | The run threw (the runner broke down), so it showed nothing of the mutant; or the mutant was not run, because a runner created again after a timed-out run failed the tests on the original source, or didn't finish them within the preflight time limit (see [Runner interface](#runner-interface)) |
@@ -225,7 +226,7 @@ When `--json [path]` is used, a structured report is written:
         "original": "if (a === b) {}",
         "mutated": "if (a !== b) {}",
         "killedBy": ["tests/foo.test.js"],
-        "failures": [{ "file": "tests/foo.test.js", "test": "foo > compares" }]
+        "failures": [{ "file": "tests/foo.test.js", "test": "foo > compares", "cause": "error" }]
       }]
     },
     "src/bar.js": {
@@ -260,7 +261,7 @@ When `--json [path]` is used, a structured report is written:
 }
 ```
 
-Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, column, original, mutated, killedBy/coveredBy). `line` and `column`, counting from 1, are where the mutated syntax starts; a survivor has them too. A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. With `--survivors-only`, the `mutants` arrays hold the survived, inconclusive and errored mutants only, the ones the tests were not shown to kill: `--incremental` reads the inconclusive and errored ones back to run their sources again. Survivors are collected into the top-level `survivors` array for quick access. An entry's `baseline` is how long the source's tests took on the original source (the preflight), in ms: the `duration` of the runner's own `preflight`, or the time mutagen measured when it ran them itself. It is there when known: a runner's `preflight` with no `duration` gives none, and a retest's report has none. `--incremental` keeps it in a cached file's entry. A file mutagen could not parse has an empty `mutants` array and a `parseError` field with the parser's message: it has no mutants, so it is not tested, and its score is not a result. Files that parse have no such field. `--incremental` runs such a file again every time, and warns again. A file whose tests failed, or didn't finish, on the original source before any of its mutants ran has no entry in `files`, as none of them ran; `--incremental` runs it again. The `deltas` field is only present in incremental mode.
+Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, column, original, mutated, killedBy/coveredBy). `line` and `column`, counting from 1, are where the mutated syntax starts; a survivor has them too. A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them, each with its `cause` when the runner gives it: `error`, a check that failed or an error the code threw, or `time-limit`, a time limit of the test's or of its hook's. A mutant whose every failure is a `time-limit` is a `timeout`, with those failures; it also lists the test files that did not finish in `unfinished`, and the errors outside any test in `errors`, such as one that kept a test waiting. One whose run outlasted `--timeout` has none of these. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. With `--survivors-only`, the `mutants` arrays hold the survived, inconclusive and errored mutants only, the ones the tests were not shown to kill: `--incremental` reads the inconclusive and errored ones back to run their sources again. Survivors are collected into the top-level `survivors` array for quick access. An entry's `baseline` is how long the source's tests took on the original source (the preflight), in ms: the `duration` of the runner's own `preflight`, or the time mutagen measured when it ran them itself. It is there when known: a runner's `preflight` with no `duration` gives none, and a retest's report has none. `--incremental` keeps it in a cached file's entry. A file mutagen could not parse has an empty `mutants` array and a `parseError` field with the parser's message: it has no mutants, so it is not tested, and its score is not a result. Files that parse have no such field. `--incremental` runs such a file again every time, and warns again. A file whose tests failed, or didn't finish, on the original source before any of its mutants ran has no entry in `files`, as none of them ran; `--incremental` runs it again. The `deltas` field is only present in incremental mode.
 
 ## Config file
 
@@ -433,11 +434,11 @@ Mutagen creates a temporary worktree (project copy) and writes mutations there. 
 | `killedBy` | The test files that failed |
 | `coveredBy` | The test files that ran (optional) |
 | `inconclusive` | The run showed neither a kill nor a survival (optional): mutagen runs it once more |
-| `failures` | The tests that failed, as `{ file, test, errors }` (optional) |
+| `failures` | The tests that failed, as `{ file, test, errors, cause }` (optional). `cause` is `'time-limit'` when a time limit of the test's own, or of its hook's, was the first thing to fail it, and otherwise `'error'` |
 | `unfinished` | The test files that did not finish (optional) |
 | `errors` | Errors from outside any test (optional) |
 
-A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them), with how long they took in ms as its `duration` if the runner knows it. Each source's report entry has that `duration` as its `baseline`, or, when mutagen ran the tests on the original itself, how long they took. With `--parallel`, the tests run on the original on every worker, in its copy, before any mutant of the source: mutagen reads each worker's runner's `preflight`, or runs them itself on a runner with none, and creates no runner only to run them. The first worker's time is the `baseline`. A failed run of `run()` that is not `inconclusive` counts as a kill. A `run()` that throws, other than by timing out, is an `error`. One that throws on the original source, or a `createRunner` that throws or gives back no runner (one has a `run()` and a `close()`), breaks the preflight: the source is aborted, as one whose tests fail there is, with the error.
+A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them), with how long they took in ms as its `duration` if the runner knows it. Each source's report entry has that `duration` as its `baseline`, or, when mutagen ran the tests on the original itself, how long they took. With `--parallel`, the tests run on the original on every worker, in its copy, before any mutant of the source: mutagen reads each worker's runner's `preflight`, or runs them itself on a runner with none, and creates no runner only to run them. The first worker's time is the `baseline`. A failed run of `run()` that is not `inconclusive` counts as a kill, unless it has `failures` and the `cause` of each is `'time-limit'`: the mutant is then a `timeout`. A runner that gives no `cause` has every failed run counted as a kill. A `run()` that throws is an `error`, whatever its message says: only a run that outlasts mutagen's own `--timeout` is stopped as a `timeout`. One that throws on the original source, or a `createRunner` that throws or gives back no runner (one has a `run()` and a `close()`), breaks the preflight: the source is aborted, as one whose tests fail there is, with the error.
 
 With `--all`, one runner goes on from source to source, in one copy of the project; with `--all --parallel`, each worker's does, in the worker's copy. For each source after its first, mutagen calls `createRunner` again, for that source, with the runner it has as `previousRunner` in the options, so that whatever `createRunner` builds from the source holds for every source. `createRunner` may move that runner on to the new source and give it back, rather than create another: it then runs as a runner created for the new source would, and has no `preflight` unless it ran one for that source. Any other runner it gives back takes its place, and mutagen then closes the one it had, so the two are open at once while `createRunner` makes the new one. A runner that holds something only one may hold at a time, such as a port or a lock, should move the runner it is given on. Mutagen puts the original of the source a runner leaves back before it calls `createRunner`, so a runner that caches modules should read that source again.
 
@@ -447,7 +448,7 @@ With `--all`, a source whose tests failed, or didn't finish within the preflight
 
 A runner created again that ran the tests on the original source as it started (it has a `preflight`, as the warm Vitest runner does) is run on only if they passed. A suite that fails on the original fails on every mutant too, and the mutant that timed out may have left something behind, outside the copy, that fails it, such as a lock file in a folder every copy shares that a test stopped part-way never removed. So if they failed, or didn't finish within the preflight time limit, or if `createRunner` threw, mutagen runs no more mutants of that source, on any worker: each is an `error`, saying why it was not run, and a warning names the tests that failed, or gives the error. Runs already going on other workers end as usual. As with any errored mutant, mutagen then exits 1, `--min-score` or not. With `--all`, the next source is run in a new copy of the project, on a runner created for it with no `previousRunner`; with `--all --parallel`, a new worker, with a copy of the project of its own, takes the place of the one given up on. A runner created again with no `preflight` runs no tests as it starts, and mutagen runs none on the original for it.
 
-`close()` should stop a run still going too. Mutagen gives it 5 seconds and then goes on without it.
+`close()` should stop a run still going too. Mutagen gives it 5 seconds and then goes on without it. So it does when `close()` throws. Either way it warns, with the error if there is one, and removes the copy the runner ran in. The mutants the runner ran keep their status, as each was judged by a run that had ended, and an error that `run()` threw stays the reason of its mutant. With `--all`, a runner that takes the place of one that didn't close is closed too, and `createRunner` called again with no `previousRunner`, in a new copy of the project: the one left may still be at work in the old copy, and fail the next source's tests there.
 
 The tests have 5 minutes to finish on the original source (the preflight). If they haven't, mutagen aborts, saying so and how to give them longer. A suite that takes longer on the original source sets `preflightTimeout` in the config, or `--preflight-timeout N` on the command line, in milliseconds. The flag wins over the config, as `--timeout` does. Either must be a positive number of milliseconds, a fraction included, of at most 2147483647 (about 25 days: a timer can't wait longer). A config that sets anything else, and a flag with such a value, is refused before any test runs, with a message. `preflightTimeout: null` is the same as not setting it.
 
@@ -455,7 +456,7 @@ Mutagen passes the limit, when one is set, to `createRunner` in its options as `
 
 ## Vitest runner
 
-Built-in adapter for Vitest 5:
+Built-in adapter for Vitest 5, from 5.1.1:
 
 ```js
 import { createVitestRunner } from '@bwawan/mutagen/runners/vitest'
@@ -479,8 +480,60 @@ kills the mutant, crediting the test files and tests that failed; one in
 which every one ends passed (or skipped) with no error outside a test
 lets it survive, if a test ran; anything else is inconclusive, a run in
 which no test ran (no test file asked for, or only skipped or todo
-tests) included. It stops a run on its
-first failure. It collects no coverage.
+tests) included. It collects no coverage.
+
+A test that fails because it, or its hook, reached Vitest's time limit
+(`testTimeout`, `hookTimeout` or a limit of its own) shows that the mutant is
+slower, and how much slower depends on how busy the machine is too, not that a
+test caught it. So the runner gives each failure its `cause`, by the kind of
+error Vitest fails it with, and a mutant whose every failure is a time limit is
+a `timeout`, not `killed`. Vitest marks its limits so from 5.1.1 on, which is
+why the runner refuses an older one.
+
+The runner stops a run on its first failure that is not a time limit. After
+one that is, it goes on, as a later test may fail a check, until the run has
+had 10 seconds, or 5 times as long as the tests took on the original source,
+whichever is longer. It then stops the run and judges it by the tests that
+have ended, so a mutant that leaves many tests waiting doesn't run through the
+limit of each. A hook that is running then runs to its end, as Vitest stops only
+tests.
+
+When it isn't clear that a test noticed the mutant, it is not a kill:
+
+- Only the first error of a test counts, or of a suite's hooks. What fails after
+  a time limit may follow from it: an `afterAll` hook that closes the server
+  whose `beforeAll` hook ran out of time, say. A test that fails a check first,
+  and then runs out of time, still kills the mutant. A test that is tried again
+  kills it if any attempt failed a check first.
+- The clean-up of a suite in which a test or a hook ran out of time doesn't
+  count, nor does anything that fails once the run was stopped as its time was
+  up. Their errors are among the run's `errors`.
+- In browser mode, a Playwright action (a click, say) with no limit of its own
+  gets what is left of the time of its test or hook. One that uses up the
+  test's time is the test's time limit. So is one in a `beforeAll` or `afterAll`
+  hook, or in a test that runs concurrently with others, whichever limit it
+  reached: Vitest doesn't say how long the hook had, and concurrent tests share
+  one deadline.
+- An `aroundEach` or `aroundAll` hook that reaches its limit before it runs the
+  tests has the same error as one that never runs them. Both are a time limit.
+
+These may be no more than a slower mutant too, but nothing Vitest reports tells
+them from a check that failed. The failure's `cause` is `error`, and the mutant
+is `killed`:
+
+- The waits for something to come true: `expect.poll`, `vi.waitFor` and
+  `vi.waitUntil`, which wait 1 second by default, and `expect.element` in
+  browser mode, which by default waits for what is left of the test's time. Give
+  them a longer limit where that matters.
+- A browser action's limit when it is given one, or gets it from the provider's
+  `actionTimeout`; an action that uses up the time of a `beforeEach` or
+  `afterEach` hook with a shorter limit than the test's; and any action's with
+  a provider other than Playwright.
+- An action's time-out that the test catches, and then throws another error or
+  fails a check.
+- A test that fails a check because another ran out of time before it: it needed
+  what that one would have made, or a soft check in that one failed late, while
+  this one ran.
 
 A run that outlasts `--timeout` is stopped with Vitest's cancel, twice,
 which stops its workers mid-test. If the run hasn't ended 5 seconds later,
@@ -574,6 +627,11 @@ found none, with `passWithNoTests`) or only files whose tests were all
 skipped or todo. Its `errors` say why, with the end of Jest's stderr as
 the runner keeps it (the first 10 MB), and a failed preflight shows
 them. A test file that ran no test is not in `coveredBy`.
+
+Jest's report tells a test that ran out of time from one that failed a check
+only by the words of its message, which mutagen doesn't go by. So with the Jest
+runner a mutant that only slows its tests past their limit still counts as
+`killed`.
 
 ### Next.js projects (next/jest)
 
@@ -702,7 +760,7 @@ it (`devEngines` in `package.json`).
     npm run test
 
     # Run the integration tests: the Vitest runner against a real Vitest
-    # (slower, and mostly not on Windows)
+    # (slower, and only some of them on Windows)
     npm run test:integration
 
     # Run tests (auto)

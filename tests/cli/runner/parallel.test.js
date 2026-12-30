@@ -1035,19 +1035,25 @@ describe('runners that never finish closing', () => {
     expect(createTempCopy.mock.results[0].value.cleanup).toHaveBeenCalled()
   })
 
-  it('a pool worker moving to another source gives up on the runner it had, and goes on with another', async () => {
+  it('a pool worker moving to another source gives up on the runner it had, and goes on in a new copy', async () => {
     const stuck = { ...fakePoolRunner([]), close: vi.fn(() => new Promise(() => {})) }
-    const next = fakePoolRunner([])
+    const inOldCopy = fakePoolRunner([])
+    const inNewCopy = fakePoolRunner([{ passed: true }])
     const createRunner = vi.fn()
       .mockResolvedValueOnce(stuck)
-      .mockResolvedValueOnce(next)
+      .mockResolvedValueOnce(inOldCopy)
+      .mockResolvedValueOnce(inNewCopy)
     const worker = await workerOver(createRunner)
 
     const switching = worker.switchFile(resolve('src/b.js'))
     await vi.advanceTimersByTimeAsync(CLOSE_LIMIT_MS)
     await switching
+    await worker.run()
 
-    expect(createRunner).toHaveBeenCalledTimes(2)
+    expect(createTempCopy.mock.results.map(({ value }) => value.cleanup.mock.calls.length)).toEqual([1, 0])
+    expect(inOldCopy.close).toHaveBeenCalledTimes(1)
+    expect(inNewCopy.run).toHaveBeenCalledTimes(1)
+    expect(createRunner.mock.lastCall[1]).not.toHaveProperty('previousRunner')
   })
 })
 

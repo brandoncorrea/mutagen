@@ -163,6 +163,24 @@ describe('toJsonMutants', () => {
     expect(output.mutants[0].name).toBe('&& → ||')
   })
 
+  it.each([
+    ['killed', 'error'],
+    ['timedOut', 'time-limit']
+  ])('lists each failure of a %s mutation, with its cause', (outcome, cause) => {
+    const results = {
+      killed: [],
+      survived: [],
+      [outcome]: [{
+        line: 3, name: '&& → ||', original: 'a && b', mutated: 'a || b',
+        failures: [{ file: 'tests/a.test.js', test: 'waits', errors: ['Error: no'], cause }]
+      }]
+    }
+
+    const [mutant] = toJsonMutants('/project/src/foo.js', results).mutants
+
+    expect(mutant.failures).toEqual([{ file: 'tests/a.test.js', test: 'waits', cause }])
+  })
+
   it('includes inconclusive mutations, with what their runs left unsettled', () => {
     const results = {
       killed: [],

@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 
-vi.mock('vitest/node', () => ({ createVitest: vi.fn() }))
+vi.mock('vitest/node', () => ({ createVitest: vi.fn(), version: '5.1.2' }))
+vi.mock('../../src/runners/vite-paths.js', () => ({
+  loadNormalizePath: async () => path => path
+}))
 
 import { createVitestRunner } from '../../src/runners/vitest.js'
 import { createMockVitest, moveOn, symlinkedProject, useMockVitest } from './vitest-helpers.js'

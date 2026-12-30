@@ -227,7 +227,7 @@ function toMutant(relPath, mutation, status) {
     ...(killedBy?.length && { killedBy }),
     ...(coveredBy?.length && { coveredBy }),
     ...(failures?.length && {
-      failures: failures.map(({ file, test }) => ({ file, test }))
+      failures: failures.map(({ file, test, cause }) => ({ file, test, cause }))
     }),
     ...(unfinished?.length && { unfinished }),
     ...(errors?.length && { errors }),
