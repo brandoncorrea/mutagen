@@ -20,7 +20,7 @@ The config file runs arbitrary code by design. This is the same trust model as `
 
 ## 2. Child Process Spawning
 
-The Jest runner spawns `npx jest` as a child process. This is the primary process-execution boundary.
+The Jest runner spawns `bun x jest` as a child process. This is the primary process-execution boundary.
 
 - [ ] Arguments to `spawn` are passed as an array, not a shell string — no shell injection risk
 - [ ] `stdio` is set to `['ignore', 'pipe', 'pipe']` — stdin is not passed through
@@ -65,7 +65,7 @@ Mutagen has two runtime dependencies:
 | `@babel/parser` | AST parsing of source files | Parses untrusted source code — parser bugs could cause crashes but not code execution |
 | `picomatch` | Glob pattern matching for source/test file discovery | Matches file paths against user-defined patterns — regex DoS is theoretically possible with pathological patterns |
 
-- [ ] Run `npm audit` before each release
+- [ ] Run `bun audit` before each release
 - [ ] Dependencies use semver ranges (`^`) — patch/minor updates are accepted automatically
 - [ ] No unused dependencies in `package.json`
 - [ ] `vitest` and `@vitest/coverage-v8` are devDependencies only — not shipped to users

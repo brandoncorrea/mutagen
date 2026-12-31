@@ -2,10 +2,10 @@
 
 A lightweight mutation testing engine for JavaScript/TypeScript projects. AST-based mutations with automatic worktree isolation — original source files are never modified.
 
-Requires Node.js 26 or later.
+Runs on [Bun](https://bun.com) 1.5 or later, and not on Node.js.
 
 ```bash
-npm install @bwawan/mutagen
+bun add --dev @bwawan/mutagen
 ```
 
 ## Upgrading from 0.1
@@ -31,13 +31,30 @@ Breaking changes:
   to `--all`, `--incremental`, `--retest` or `--diff`, a `--json` path that is a folder
   or a file with something in it that is not JSON, and, among several files, a path that
   is not a file, now exit 1 with a message. 0.1 ignored them.
-- Mutagen needs Node.js 26 or later. 0.1 ran on Node.js 20.11 and later.
+- Mutagen runs on Bun 1.5 or later. 0.1 ran on Node.js. Start it with
+  `bun mutagen`. `npx mutagen` starts it on Bun too, where Bun is installed, but
+  on Windows only in a project whose packages npm installed: npx doesn't find the
+  commands that Bun installs there, and looks in the registry for a package named
+  `mutagen`, which is not this one. Started with `node`, or by an older Bun, it stops at once, and says what it needs. With the
+  Vitest runner, your tests run on Bun as well, so see that they pass with
+  `bun --bun --no-env-file vitest run` first.
+- Mutagen starts Bun with `--no-env-file`, so that your tests get no more of your
+  [.env files](#env-files) than they should. If you start it by the path of its
+  command, give Bun the flag, or mutagen stops at once, and says so:
+  `bun --no-env-file node_modules/@bwawan/mutagen/src/bin/mutagen.js`. A script
+  of your own that calls mutagen in code, or starts it, needs the flag itself
+  (`bun --no-env-file your-script.js`): what Bun has loaded for the script, it hands
+  on to mutagen, and nothing stops that one.
+- The command's first line needs an `env` that knows `-S`. BusyBox's, as on Alpine
+  Linux, does not: start mutagen by its path there, as above.
+- On Bun, your tests see what is in the project's `.env`, `.env.test` and
+  `.env.test.local`, on every system (see [.env files](#env-files)).
 - The Vitest runner needs Vitest 5.1.1 or later, and refuses an older one,
   naming its version, before any mutant runs. `vitest` is an optional peer
   dependency (`^5.1.1`): projects that use the Vitest runner need that
-  Vitest, and others (with the Jest runner, say) need none at all. npm
-  refuses to install mutagen next to an older one (`ERESOLVE`), so upgrade
-  Vitest first.
+  Vitest, and others (with the Jest runner, say) need none at all. Upgrade
+  Vitest first: next to an older one, npm refuses to install mutagen, and Bun
+  installs it all the same.
 - Sources are parsed with `@babel/parser` 8, so custom mutators and
   `skipNodes` patterns see Babel 8's AST: `import()` is an
   `ImportExpression`, for one, no longer a `CallExpression`. Babel lists the
@@ -174,12 +191,12 @@ export default {
 2. Run mutations:
 
 ```bash
-npx mutagen --all                   # All configured sources
-npx mutagen src/foo.js              # Single file
-npx mutagen src/foo.js src/bar.js   # Every file given, one after another
-npx mutagen --incremental           # Skip unchanged files
-npx mutagen --all --parallel 4      # 4 parallel workers
-npx mutagen --diff a.json b.json    # Compare two reports
+bun mutagen --all                   # All configured sources
+bun mutagen src/foo.js              # Single file
+bun mutagen src/foo.js src/bar.js   # Every file given, one after another
+bun mutagen --incremental           # Skip unchanged files
+bun mutagen --all --parallel 4      # 4 parallel workers
+bun mutagen --diff a.json b.json    # Compare two reports
 ```
 
 ## Agent usage
@@ -188,31 +205,31 @@ Mutagen is designed for agent consumption. Use `--quiet` and `--json` for machin
 
 ```bash
 # One-line summary to stderr, structured JSON to file
-npx mutagen --all --quiet --json reports/mutation.json
+bun mutagen --all --quiet --json reports/mutation.json
 
 # Incremental: only re-test changed files, JSON report
-npx mutagen --incremental --quiet --json reports/mutation.json
+bun mutagen --incremental --quiet --json reports/mutation.json
 
 # Only mutate files changed in git (pairs with --all or --incremental)
-npx mutagen --all --changed --quiet --json reports/mutation.json
+bun mutagen --all --changed --quiet --json reports/mutation.json
 
 # Only mutate what this branch has changed since it left origin/main
-npx mutagen --all --changed origin/main --quiet --json reports/mutation.json
+bun mutagen --all --changed origin/main --quiet --json reports/mutation.json
 
 # Retest: re-run only previously-surviving mutations from a report
-npx mutagen --retest reports/mutation.json --quiet --json reports/retest.json
+bun mutagen --retest reports/mutation.json --quiet --json reports/retest.json
 
 # Fail if mutation score drops below 80%
-npx mutagen --all --quiet --min-score 80
+bun mutagen --all --quiet --min-score 80
 
 # Compare reports for regressions (exit code 1 = regressions found)
-npx mutagen --diff before.json after.json --json
+bun mutagen --diff before.json after.json --json
 
 # JSON report to stdout (for piping)
-npx mutagen --all --quiet --json - | jq '.survivors'
+bun mutagen --all --quiet --json - | jq '.survivors'
 
 # Only show surviving mutations on stdout (what to fix)
-npx mutagen --all --survivors-only
+bun mutagen --all --survivors-only
 ```
 
 ### Exit codes
@@ -449,6 +466,27 @@ Name what to copy, not what to leave out: a pattern that begins with `!` is refu
 With the Vitest runner the working directory is still the project itself, so a file read
 from there, as dotenv does by default, is found without being copied.
 
+Left out of the copy doesn't mean unknown to the tests. With the Vitest runner, they see
+the files that Bun has for tests. In a worker that is a process (Vitest's
+default, `forks`), Bun sets what is in `.env.test.local`, `.env.test` and `.env` as
+environment variables, from the folder you start mutagen in; in one that is a thread, it
+sets nothing. It reads `.env.local` and `.env.development` only if you set `NODE_ENV` to
+something other than `test`. So a mutant runs with the keys in those files: give the
+tests keys that can do no harm.
+
+`bun --bun vitest run` gives your tests the same, except on Windows. There it
+depends on what installed the project's packages:
+
+- Bun: the tests, in threads too, also get `.env.local` and the files for development,
+  which win over the files for tests. So a test that needs one of those can pass with
+  that command and fail with mutagen. `bun --bun --no-env-file vitest run` gives them what
+  mutagen does.
+- npm: the tests get none of the files, so one that needs `.env.test` can fail with that
+  command and pass with mutagen.
+
+Mutagen itself loads none of these files, so `mutagen.config.js` and `vitest.config.js`
+don't see what is in them, nor does Jest. A config that needs one loads it itself.
+
 Name only files whose keys you could lose, since they are in the copy a killed run
 leaves. Tests that need only the variables, not the file, can do without: set them for
 mutagen itself, and the built-in runners pass them on.
@@ -488,7 +526,7 @@ lists the files it left out. It lists them once when the tests pass too (not wit
 
 ### Several files
 
-`npx mutagen a.js b.js` mutates both, in the order given, and not the configured
+`bun mutagen a.js b.js` mutates both, in the order given, and not the configured
 sources. It runs them as `--all` runs its sources: one after another in one copy of the
 project (or on the workers of one pool, with `--parallel`), with the same batch summary,
 one report (`--json`), one score for `--min-score`, and one exit code: 1 when a mutant
@@ -783,7 +821,7 @@ createJestRunner(sourceFile, {
 })
 ```
 
-It runs `jest --json --findRelatedTests` on the source and reads Jest's
+It runs `bun x jest --json --findRelatedTests` on the source and reads Jest's
 report. A run whose report it can't read (Jest found no tests for the
 source and wrote none, say, or crashed) is `inconclusive`, never a kill.
 So is a run in which no test ran: a report that lists no test file (Jest
@@ -791,6 +829,10 @@ found none, with `passWithNoTests`) or only files whose tests were all
 skipped or todo. Its `errors` say why, with the end of Jest's stderr as
 the runner keeps it (the first 10 MB), and a failed preflight shows
 them. A test file that ran no test is not in `coveredBy`.
+
+Mutagen itself runs on Bun, but Jest runs as `bun x jest` runs it: on Node, if
+there is one on the PATH, and otherwise on Bun. Start mutagen with
+`bun --bun --no-env-file mutagen` to have Jest run on Bun in any case.
 
 Jest's report tells a test that ran out of time from one that failed a check
 only by the words of its message, which mutagen doesn't go by. So with the Jest
@@ -884,9 +926,9 @@ AST mutations are precise — they understand syntax structure, so they never ac
 The `--parallel` flag runs mutations concurrently using an in-process worker pool. Each worker operates in its own worktree for crash-safe isolation.
 
 ```bash
-npx mutagen src/foo.js --parallel       # 2 workers (default)
-npx mutagen --all --parallel 8          # 8 workers across all sources
-npx mutagen --incremental --parallel 4  # Incremental + parallel
+bun mutagen src/foo.js --parallel       # 2 workers (default)
+bun mutagen --all --parallel 8          # 8 workers across all sources
+bun mutagen --incremental --parallel 4  # Incremental + parallel
 ```
 
 ## Incremental mode
@@ -894,7 +936,7 @@ npx mutagen --incremental --parallel 4  # Incremental + parallel
 Incremental mode tracks SHA-256 hashes of source and test files between runs. Only changed files are re-mutated, along with any file that has an inconclusive or errored mutant: neither says anything of the tests, so those are run again every time. So is a file the last report has no result for: its tests failed or didn't finish on the original source before any of its mutants ran, or the run ended before it reached the file, so it was not tested. Cached results carry forward. **After a change in the tests, only a full run (`--all`) proves a score:** when a test file changes, `--incremental` runs again only the files with a surviving mutant, and keeps every kill of the others, though the test that made it may be weaker now or gone. The last report is not trusted further than it can be read: a file whose entry in it has any field that is damaged, or a status this version doesn't know, or one that the rest of the entry doesn't bear out, such as `not-parsed` with no `parseError`, runs again. So does one with no mutants that an earlier version wrote, as it said the same of a file it couldn't parse, and one with a kill, or a timeout, that an earlier version counted, as it may be of a mutant that didn't parse: the first `--incremental` run after an upgrade is nearly a full one. And all of them do when it is no report at all. A test file is known by `testSources` or `testInclude`, and mutagen warns, on every run, of a pattern in `testInclude` that matches none, as `--incremental` can't see a change in the tests it was for. The JSON report includes `deltas` showing fixes and regressions since the last run, and apart from them, as `notCompared`, the survivors that only an earlier version's results speak against.
 
 ```bash
-npx mutagen --incremental --json reports/mutation.json
+bun mutagen --incremental --json reports/mutation.json
 ```
 
 ## Retest mode
@@ -903,7 +945,7 @@ Retest mode runs only the survivors of a JSON report again, to see whether
 the tests kill them now, without mutating everything again.
 
 ```bash
-npx mutagen --retest reports/mutation.json
+bun mutagen --retest reports/mutation.json
 ```
 
 It finds each survivor again in its own file, by its line and its mutator.
@@ -946,8 +988,8 @@ the retest doesn't find it, and counts it as skipped.
 Compare two JSON reports to find regressions, improvements, and new/removed mutants:
 
 ```bash
-npx mutagen --diff before.json after.json
-npx mutagen --diff before.json after.json --json   # Machine-readable diff
+bun mutagen --diff before.json after.json
+bun mutagen --diff before.json after.json --json   # Machine-readable diff
 ```
 
 Returns exit code 1 if regressions are found, or if a file is not a mutagen
@@ -974,47 +1016,50 @@ found such a file exited 1.
 
 ### Setup
 
-Developing mutagen needs Node.js 26 or later, as using it does; npm checks
-it (`devEngines` in `package.json`).
+Developing mutagen needs Bun 1.5 or later, as using it does, and nothing else.
+npm refuses to install its dependencies (`devEngines` in `package.json`).
 
-    # Install Node
-    brew install node
+    # Install Bun
+    curl -fsSL https://bun.com/install | bash
 
     # Install Dependencies
-    npm install
+    bun install
 
 ### Useful Commands
 
+The tests are Vitest's, run on Bun: `bun run test`, not `bun test`, which is Bun's
+own test runner.
+
     # Run the unit tests once (also what mutation runs use)
-    npm run test
+    bun run test
 
     # Run the integration tests: the Vitest runner against a real Vitest
     # (slower, and only some of them on Windows)
-    npm run test:integration
+    bun run test:integration
 
     # Run tests (auto)
-    npm run test:watch
+    bun run test:watch
 
     # Run test coverage
-    npm run test:coverage
+    bun run test:coverage
 
     # Run mutation tests
-    npm run mutate
+    bun run mutate
 
     # Dry Run mutation tests
-    npm run mutate:dry
+    bun run mutate:dry
 
 
 ### Release
 
-1. Run tests: `npm test`
-2. Run integration tests: `npm run test:integration`
-3. Run mutation tests: `npm run mutate`
+1. Run tests: `bun run test`
+2. Run integration tests: `bun run test:integration`
+3. Run mutation tests: `bun run mutate`
 4. Update version in `package.json`
 5. Update `CHANGELOG.md`
 6. Tag: `git tag vx.x.x`
 7. Push: `git push && git push --tags`
-8. Publish: `npm publish --access public`
+8. Publish: `bun publish --access public`
 
 ## License
 

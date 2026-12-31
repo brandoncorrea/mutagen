@@ -224,15 +224,15 @@ describe('parseArgs', () => {
       expect(result.error).toContain('<after.json>')
     })
 
-    it('diff error message uses npx mutagen as command prefix', () => {
+    it('diff error message uses bun mutagen as command prefix', () => {
       const result = parseArgs(['--diff'])
-      expect(result.error).toContain('npx mutagen')
+      expect(result.error).toContain('bun mutagen')
       expect(result.error).not.toContain('<script>')
     })
 
-    it('retest error message uses npx mutagen as command prefix', () => {
+    it('retest error message uses bun mutagen as command prefix', () => {
       const result = parseArgs(['--retest'])
-      expect(result.error).toContain('npx mutagen')
+      expect(result.error).toContain('bun mutagen')
       expect(result.error).not.toContain('<script>')
     })
   })

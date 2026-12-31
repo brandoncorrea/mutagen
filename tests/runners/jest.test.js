@@ -55,8 +55,8 @@ describe('createJestRunner', () => {
     await runner.run()
 
     expect(spawn).toHaveBeenCalledWith(
-      'npx',
-      expect.arrayContaining(['jest', '--json', '--findRelatedTests', 'src/foo.js']),
+      'bun',
+      ['x', 'jest', '--json', '--findRelatedTests', 'src/foo.js'],
       expect.any(Object)
     )
   })
@@ -111,7 +111,7 @@ describe('createJestRunner', () => {
     await runner.run()
 
     expect(spawn).toHaveBeenCalledWith(
-      'npx',
+      'bun',
       expect.arrayContaining(['--config', '/app/jest.config.js']),
       expect.any(Object)
     )
@@ -127,7 +127,7 @@ describe('createJestRunner', () => {
     await runner.run()
 
     expect(spawn).toHaveBeenCalledWith(
-      'npx',
+      'bun',
       expect.any(Array),
       expect.objectContaining({ cwd: '/app/project' })
     )
@@ -193,7 +193,7 @@ describe('createJestRunner', () => {
     await runner.run()
 
     expect(spawn).toHaveBeenCalledWith(
-      'npx',
+      'bun',
       expect.arrayContaining(['--config', '/app/jest.config.js']),
       expect.objectContaining({ cwd: '/app/project' })
     )
@@ -391,7 +391,7 @@ describe('a preflight of the Jest runner', () => {
     expect(errors.join('')).toBe(
       PREFLIGHT_ABORT_MSG
       + '\nErrors outside any test:\n'
-      + '  Could not read Jest\'s --json report: Unexpected end of JSON input\n'
+      + '  Could not read Jest\'s --json report: JSON Parse error: Unexpected EOF\n'
       + '  No tests found, exiting with code 1\n'
       + 'Run with `--passWithNoTests` to exit with code 0\n'
     )

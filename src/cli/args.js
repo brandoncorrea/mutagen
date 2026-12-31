@@ -55,9 +55,9 @@ Exit codes:
        surviving and inconclusive mutants, and a score below it`
 
 const diffMessage =
-  'Usage: npx mutagen --diff <before.json> <after.json> [--json]'
+  'Usage: bun mutagen --diff <before.json> <after.json> [--json]'
 const retestMessage =
-  'Usage: npx mutagen --retest <report.json>' +
+  'Usage: bun mutagen --retest <report.json>' +
   ' [--json [path]] [--timeout N] [--preflight-timeout N]' +
   ' [--parallel [N]] [--quiet]'
 

@@ -9,14 +9,34 @@ Breaking changes:
   killed. Go by the report's `passed`, or accept a file only when its
   `status` is `judged` or `no-mutants`. `score` may be `null`, and is of
   the mutants that ran, so 100 can stand beside `"passed": false`
-- Mutagen needs Node 26 or later, for using it and for developing it (it
-  needed Node >= 20.11.0)
+- Mutagen runs on Bun 1.5 or later, and no longer on Node (0.1 needed Node
+  >= 20.11.0). `bun mutagen` starts it, and so does `npx mutagen` where Bun
+  is installed, but on Windows only where npm installed the project's packages.
+  Started with `node`, or by an older Bun, the command says what
+  it needs, and exits 1. With the Vitest runner the project's tests run on Bun too. The
+  Jest runner starts Jest with `bun x jest`, so on Node where there is one
+  and otherwise on Bun, and needs no `npx`
+- With the Vitest runner, tests see what is in the project's `.env`,
+  `.env.test` and `.env.test.local` as environment variables, on every
+  system, though the files stay out of the copy. `bun --bun vitest run` gives
+  them the same, except on Windows (see README, .env files). Mutagen
+  itself loads no such file, so a `mutagen.config.js` or a `vitest.config.js`
+  that needs one loads it itself. For this the command
+  starts Bun with `--no-env-file`, and refuses to run without it: give Bun the
+  flag when you start mutagen by the path of its command. Give it also to a
+  script of your own that calls mutagen in code, or starts it: the script hands
+  on what Bun loaded for it, and nothing checks for that. The command's first line now
+  needs an `env` that knows `-S`, which BusyBox's, as on Alpine, does not
+- `NODE_ENV` is `test` in the tests that the Vitest runner runs, unless it is
+  set, as it is with Vitest's own command. It was `development`. And a
+  `vitest.config.js`, with its plugins, finds `VITEST` and `TEST` set to
+  `true`, as there: until now only the tests did
 - The Vitest runner needs Vitest 5.1.1 or later, the first that marks a test
   that ran out of time. It refuses an older one, naming its version, before
   any mutant runs. `vitest` is now declared as an optional peer dependency
-  (`^5.1.1`), so projects without the Vitest runner need no Vitest. npm
-  refuses to install mutagen next to an older one (`ERESOLVE`): upgrade
-  Vitest first
+  (`^5.1.1`), so projects without the Vitest runner need no Vitest. Upgrade
+  Vitest first: next to an older one, npm refuses to install mutagen, and Bun
+  installs it all the same
 - Upgraded `@babel/parser` to 8.1.5: custom mutators and `skipNodes`
   patterns see Babel 8's AST (`import()` is an `ImportExpression`, for
   one). Template literal types are no longer mutated, and a file with JSX
@@ -475,7 +495,7 @@ Other changes:
 - Mutagen's own tests now run on Vitest 5
 - The Vitest runner is now tested against a real Vitest 5, not only against
   mocks, in integration tests apart from the unit tests
-  (`npm run test:integration`)
+  (`bun run test:integration`)
 - The `if (cond) → if (!cond)` mutator, which covers `if` and `while`, now
   negates the whole condition. It put `!` in front of the condition's first
   operand only, so `if (a < b)` became `if (!a < b)`, which is `(!a) < b`:

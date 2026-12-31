@@ -807,6 +807,39 @@ describe('createVitestRunner', () => {
     })
   })
 
+  describe('the environment Vitest starts in, as its own command has it', () => {
+    afterEach(() => vi.unstubAllEnvs())
+
+    async function environmentAsVitestStarts() {
+      const mock = createMockVitest()
+      let environment
+      createVitest.mockImplementation(async () => {
+        environment = { ...process.env }
+        return mock
+      })
+      await createVitestRunner('src/a.js')
+      return environment
+    }
+
+    it.each([
+      ['test where nothing set it', undefined, 'test'],
+      ['what it was set to', 'staging', 'staging'],
+      ['empty where it was set to that', '', '']
+    ])('has a NODE_ENV that is %s', async (_, given, expected) => {
+      vi.stubEnv('NODE_ENV', given)
+
+      expect(await environmentAsVitestStarts()).toHaveProperty('NODE_ENV', expected)
+    })
+
+    it.each([undefined, 'false'])('says that it is Vitest\'s and a test\'s, where that was %s', async given => {
+      vi.stubEnv('TEST', given)
+      vi.stubEnv('VITEST', given)
+
+      expect(await environmentAsVitestStarts())
+        .toMatchObject({ TEST: 'true', VITEST: 'true' })
+    })
+  })
+
   describe('signal handler cleanup', () => {
     it('removes SIGINT and SIGTERM listeners added by Vitest', async () => {
       const mock = createMockVitest()

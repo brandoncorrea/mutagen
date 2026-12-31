@@ -2,11 +2,10 @@
  * The processes a Vitest starts for its runs (its workers), so that a run
  * that its cancels can't stop can still be ended by killing them.
  *
- * Node announces every child process it starts on the child_process
- * diagnostics channel. Each one is credited to the runs whose code started
- * it, followed through promises by an AsyncLocalStorage, so several
- * Vitests in one process each kill only their own. A runtime that
- * announces nothing there leaves nothing to kill.
+ * Bun announces every child process that node:child_process starts on the
+ * child_process diagnostics channel. Each one is credited to the runs whose
+ * code started it, followed through promises by an AsyncLocalStorage, so
+ * several Vitests in one process each kill only their own.
  *
  * Vitest's watchdog is left alone. Vitest starts one for every Vitest in
  * the process, as the first worker of any of them starts, to kill their
@@ -43,7 +42,7 @@ const VITEST_WATCHDOG = /[\\/]vitest[\\/]dist[\\/]workers[\\/]watchdog\.js/
 
 /**
  * Whether the process is Vitest's watchdog. Its spawnargs, which name the
- * module, are set once it has spawned, after Node announces it: one that
+ * module, are set once it has spawned, after Bun announces it: one that
  * never spawned is no watchdog.
  */
 function isVitestWatchdog(child) {

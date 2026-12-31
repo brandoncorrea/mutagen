@@ -76,11 +76,12 @@ function patternsAmong(nodes) {
   return nodes.filter(({ type }) => type === 'RegExpLiteral')
 }
 
-function patternError({ pattern, flags }) {
+/** Names the regular expression: the change shown need not hold it. */
+function patternError(literal) {
   try {
-    new RegExp(pattern, flags)
+    new RegExp(literal.pattern, literal.flags)
   } catch (error) {
-    return error
+    return new Error(`${patternText(literal)}: ${error.message}`)
   }
 }
 

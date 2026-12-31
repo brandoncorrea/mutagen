@@ -2,7 +2,7 @@
  * checkForStuckWorkers, the check a fixture test file makes as it loads,
  * on what it finds of a worker stuck in a call that loops forever: still
  * running until it has ended, and only a worker that never ended the call.
- * The file here is a plain Node script, each run of it a worker.
+ * The file here is a plain script, each run of it a worker.
  */
 
 import { execFileSync, spawn } from 'node:child_process'
@@ -61,7 +61,7 @@ describe.skipIf(ON_WINDOWS)('checkForStuckWorkers', () => {
   it('finds a worker stuck in the call ended, once it has ended', async () => {
     const worker = await startStuckWorker()
     worker.kill('SIGKILL')
-    // Node emits 'exit' once it has reaped the process
+    // Bun emits 'exit' once it has reaped the process
     await once(worker, 'exit')
 
     runScript()

@@ -20,8 +20,15 @@ const STOP_WAIT_MS = 5000
  * Vitest cancels as well is cancelled twice, which stops its workers
  * mid-test and leaves the files that failed unfinished. Coverage is off
  * too: mutagen reads none, and workers would collect it all the same.
+ *
+ * The environment is what Vitest's own command makes it, as configs and Vite
+ * plugins ask for VITEST. Where NODE_ENV isn't set, Vite would make it
+ * development, and in the workers Bun would read .env.development in place
+ * of .env.test.
  */
 export async function startVitestSession(createVitest, vitestOpts) {
+  Object.assign(process.env, { TEST: 'true', VITEST: 'true' })
+  process.env.NODE_ENV ??= 'test'
   const runWatch = createRunWatch()
   const workers = trackWorkers()
   const vitest = await withoutVitestSignalHandlers(() => createVitest({
@@ -110,9 +117,9 @@ function errorsJudged(vitest, unhandledErrors) {
 }
 
 /**
- * Vitest adds SIGINT and SIGTERM handlers each time it starts. Mutagen
- * cleans up on those itself, and with several Vitests at once theirs pile
- * up past Node's listener limit, so they are taken off.
+ * Vitest adds SIGINT and SIGTERM handlers each time it starts, and they
+ * end the process at once. Mutagen cleans up on those signals itself,
+ * which takes longer, so Vitest's are taken off.
  */
 async function withoutVitestSignalHandlers(start) {
   const sigint = process.listeners('SIGINT')

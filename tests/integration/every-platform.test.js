@@ -12,7 +12,7 @@ import { ANYWHERE_TIMEOUT, createProjectAnywhere } from './real-vitest/anywhere.
 import {
   MATH_MUTANTS, ORIGINAL_MATH, TOTAL_STARTING_AT_ONE,
   mathProjectWithIndirectTests, projectWhoseSecondRunnerBreaksDown,
-  projectWithALoopingMutant
+  projectWithALoopingMutant, projectWithOverridesOverDefaults
 } from './real-vitest/fixtures.js'
 
 const KILLED = { passed: false, inconclusive: false }
@@ -83,7 +83,45 @@ describe('createVitestRunner on real Vitest, with a config that preserves symlin
   })
 })
 
+// Fails on another runtime, so the tests then fail on the original source
+const TEST_OF_THE_RUNTIME = `import { expect, it } from 'vitest'
+import '../src/settings.js'
+
+it('runs on Bun', () => expect(process.versions.bun).toBeDefined())
+`
+
+const VITEST_CONFIG_THAT_TELLS_ITS_ENVIRONMENT = `
+const { NODE_ENV, TEST, VITEST } = process.env
+console.log(\`config: NODE_ENV=\${NODE_ENV} TEST=\${TEST} VITEST=\${VITEST}\`)
+
+export default {}
+`
+
 describe('mutagen\'s command line, on every platform', () => {
+  it.each(['forks', 'threads'])('runs the tests on Bun, with workers in %s', async pool => {
+    project = createProjectAnywhere({
+      ...projectWithOverridesOverDefaults({ pinsTheOrder: true }).files,
+      'vitest.config.js': `export default { test: { pool: '${pool}' } }\n`,
+      'tests/runtime.test.js': TEST_OF_THE_RUNTIME
+    })
+
+    const { mutants, exitCode } = await project.runMutagen(['--all'])
+
+    expect(mutants).toMatchObject([{ status: 'killed' }])
+    expect(exitCode).toBe(0)
+  })
+
+  it('loads the project\'s Vitest config with the variables that Vitest\'s own command sets', async () => {
+    project = createProjectAnywhere({
+      ...projectWithOverridesOverDefaults({ pinsTheOrder: true }).files,
+      'vitest.config.js': VITEST_CONFIG_THAT_TELLS_ITS_ENVIRONMENT
+    })
+
+    const { output } = await project.runMutagenForOutput(['--all'])
+
+    expect(output).toContain('config: NODE_ENV=test TEST=true VITEST=true')
+  })
+
   it('refuses a Vitest too old for its runner by its version, before any mutant', async () => {
     project = createProjectAnywhere(projectWithALoopingMutant().files)
     project.installVitestThatOnlySaysItIs('5.1.0')

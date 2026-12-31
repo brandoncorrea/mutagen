@@ -1,4 +1,4 @@
-# Clean Code Standards — JavaScript (Node)
+# Clean Code Standards — JavaScript (Bun)
 
 Clean code is a UX problem. Our users are other developers, coding agents, and our
 future selves — we're creating a user experience for people who read our code.
@@ -522,7 +522,7 @@ correctly. An agent adding an import to an unsorted pile may put it anywhere.
 
 Group imports into sections, separated by a blank line, in this order:
 
-1. **Node built-ins** — `node:fs`, `node:path`, etc. (with the `node:` prefix)
+1. **Built-in modules** — `node:fs`, `node:path`, etc. (with the `node:` prefix)
 2. **External packages** — `@babel/parser`, `picomatch`
 3. **Internal modules** — your own code, relative imports
 

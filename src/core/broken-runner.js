@@ -18,7 +18,7 @@ export function runnerThatDidNotStart(error) {
 /**
  * The error with where it was thrown, the errors an AggregateError holds,
  * and its causes, each told once: causes may come round to an error again.
- * Not what else it holds, as Node prints of an error nobody caught, and
+ * Not what else it holds, as Bun prints of an error nobody caught, and
  * util.inspect with it: that may be a secret, such as the headers of a
  * request. Anything can be thrown, so what can't be read is passed over:
  * telling an error never throws another.

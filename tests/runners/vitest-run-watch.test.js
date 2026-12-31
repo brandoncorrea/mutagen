@@ -80,7 +80,7 @@ describe('createRunWatch', () => {
     runWatch.reporter.onTestCaseResult(testCase('failed', [LIMIT]))
     runWatch.reporter.onTestSuiteResult(mockSuite('suite', { errors: [LIMIT, CHECK] }))
     runWatch.reporter.onTestModuleEnd(testModule('failed', [LIMIT]))
-    // Node's timers fire at once when given more than they can wait
+    // Timers fire at once when given more than they can wait
     await new Promise(resolve => setTimeout(resolve, 20))
 
     expect(vitest.cancelCurrentRun).not.toHaveBeenCalled()

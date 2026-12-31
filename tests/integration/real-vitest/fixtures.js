@@ -173,25 +173,26 @@ it('adds, later', () => {
 }
 
 /**
- * A project whose mutagen config, as mutagen loads it, starts a Node
- * process running the script given, in mutagen's process group. The
- * process's input is a pipe from mutagen, which ends once mutagen has
- * ended, as Vitest's watchdog reads its channel to the process that
- * started it. The project has nothing to mutate.
+ * A project whose mutagen config, as mutagen loads it, starts a
+ * process running the script given, in mutagen's process group: as the file
+ * at scriptPath, if one is given. The process's input is a pipe from
+ * mutagen, which ends once mutagen has ended, as Vitest's watchdog reads
+ * its channel to the process that started it. The project has nothing to
+ * mutate.
  */
-export function projectWhoseConfigStarts(script) {
+export function projectWhoseConfigStarts(script, scriptPath = 'started.js') {
   return {
     sourceFile: 'src/math.js',
     files: {
       'mutagen.config.js': `import { spawn } from 'node:child_process'
 
-spawn(process.execPath, ['started.js'], {
+spawn(process.execPath, ['${scriptPath}'], {
   stdio: ['pipe', 'ignore', 'ignore']
 })
 
 export default { include: [] }
 `,
-      'started.js': script,
+      [scriptPath]: script,
       'src/math.js': ORIGINAL_MATH
     }
   }
@@ -800,4 +801,80 @@ it('adds', () => expect(add(2, 1)).toBe(3))
 `)
     }
   }
+}
+
+/** The .env files Bun knows, for a run that is a test and one that isn't. */
+const ENV_FILES = [
+  '.env', '.env.local', '.env.development', '.env.development.local',
+  '.env.test', '.env.test.local'
+]
+const variableOf = envFile =>
+  `SET_BY${envFile.replaceAll('.', '_').toUpperCase()}`
+
+/** Where the tests of projectWithEnvFiles log, from the project's root. */
+export const ENVIRONMENTS_LOG = '../environments.log'
+
+// Lines that log which of ENV_FILES set their variables, among other things
+const logEnvironment = log => `import { appendFileSync } from 'node:fs'
+const envFiles = ${JSON.stringify(ENV_FILES.map(file => [file, variableOf(file)]))}
+  .filter(([, variable]) => process.env[variable])
+  .map(([file]) => file)
+appendFileSync(${log}, JSON.stringify({
+  isOnBun: Boolean(process.versions.bun),
+  NODE_ENV: process.env.NODE_ENV,
+  envFiles
+}) + '\\n')
+`
+
+/**
+ * A project with every .env file that Bun knows, each setting a variable of
+ * its own to an invented value, whose tests log what they find in their
+ * environment as a line of JSON in ENVIRONMENTS_LOG. Its mutagen config
+ * makes only the one mutant of src/math.js, which the tests kill, and
+ * creates the runner named.
+ */
+export function projectWithEnvFiles({ runner, vitestConfig = {} }) {
+  return {
+    files: {
+      ...Object.fromEntries(
+        ENV_FILES.map(file => [file, `${variableOf(file)}=invented\n`])),
+      'mutagen.config.js': `import { ${runner}, mutators } from '@bwawan/mutagen'
+
+export default {
+  mutators: mutators.javascript.filter(({ name }) => name === '+ → -'),
+  include: ['src/**/*.js'],
+  createRunner: ${runner}
+}
+`,
+      'vitest.config.js': `export default ${JSON.stringify(vitestConfig)}\n`,
+      'src/math.js': ORIGINAL_MATH,
+      'tests/math.test.js': `${logEnvironment(`new URL('../${ENVIRONMENTS_LOG}', import.meta.url)`)}
+import { expect, it } from 'vitest'
+import { add } from '../src/math.js'
+
+it('adds', () => expect(add(2, 1)).toBe(3))
+`
+    }
+  }
+}
+
+/**
+ * A package that stands in for Jest in such a project: started as Jest is,
+ * it logs its environment, and reports one test, which passes on the
+ * original source only.
+ */
+export const JEST_STAND_IN = {
+  'package.json': JSON.stringify(
+    { name: 'jest', version: '30.0.0', type: 'module', bin: 'jest.js' }),
+  'jest.js': `#!/usr/bin/env node
+${logEnvironment(`'${ENVIRONMENTS_LOG}'`)}
+import { readFileSync } from 'node:fs'
+
+const isOriginal =
+  readFileSync('src/math.js', 'utf-8') === ${JSON.stringify(ORIGINAL_MATH)}
+const status = isOriginal ? 'passed' : 'failed'
+console.log(JSON.stringify({
+  testResults: [{ name: 'tests/math.test.js', status, assertionResults: [{ status }] }]
+}))
+`
 }

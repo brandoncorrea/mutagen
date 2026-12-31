@@ -1,64 +1,37 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S bun --no-env-file
 /**
- * CLI entry point for mutagen.
- * Loads mutagen.config.js from cwd and delegates to createManualRunner.
+ * The mutagen command. It loads the rest only once it knows that it runs on a
+ * Bun that will do: Node, or an older Bun, may not be able to load it, or may
+ * judge mutants wrongly.
  *
- * Usage:
- *   npx mutagen <source>               # Single file
- *   npx mutagen --all                   # All configured sources
- *   npx mutagen --incremental           # Skip unchanged files
- *   npx mutagen --diff a.json b.json    # Compare reports
- *   npx mutagen --version               # Print version
+ * The flag above keeps the project's .env files out of mutagen's environment,
+ * which the tests get. A start without it is refused, since a value that Bun
+ * has loaded can't be told from one that the user has set.
  */
 
-import { resolve, parse } from 'node:path'
 import { createRequire } from 'node:module'
-import { pathToFileURL } from 'node:url'
-import { createManualRunner } from '../cli/manual.js'
-import { defaultOut } from '../cli/shared.js'
 
-const require = createRequire(import.meta.url)
-const { version } = require('../../package.json')
+const { engines } = createRequire(import.meta.url)('../../package.json')
 
-export async function run(
-  args, { config, configPath, out, err = console.error } = {}
-) {
-  if (!out) out = defaultOut()
-
-  if (versionRequested(args)) {
-    out.log(version)
-    return 0
-  }
-
-  if (!config) {
-    const path = configPath || resolve('mutagen.config.js')
-    try {
-      const mod = await import(pathToFileURL(path).href)
-      config = mod.default || mod
-    } catch {
-      err(`Error: could not load ${path}`)
-      err('Create a mutagen.config.js in your project root.')
-      return 1
-    }
-  }
-
-  return createManualRunner({ out, ...config }).run(args)
+const refusal = reasonNotToStart()
+if (refusal) {
+  console.error(refusal)
+  process.exit(1)
 }
 
-function versionRequested(args) {
-  return args.includes('--version') || args.includes('-v')
-}
+const { run } = await import('../cli/main.js')
 
-export function isMain(argv) {
-  const scriptPath = argv[1]
-  if (scriptPath)
-    return stemOf(import.meta.url) === stemOf(scriptPath)
-}
+process.exit(await run(process.argv.slice(2)))
 
-function stemOf(filepath) {
-  return parse(filepath.replace(/\\/g, '/')).name
+function reasonNotToStart() {
+  const { bun } = process.versions
+  if (!bun)
+    return 'Mutagen runs on Bun (https://bun.com), not on Node: start it with'
+      + ' `bun mutagen`.'
+  if (!Bun.semver.satisfies(bun, engines.bun))
+    return `Mutagen needs Bun ${engines.bun}, and found ${bun}: update Bun.`
+  if (!process.execArgv.includes('--no-env-file'))
+    return 'Started like this, Bun gives the tests what is in the project\'s'
+      + ' .env files: start mutagen with `bun mutagen`, or by its path with'
+      + ' `bun --no-env-file`.'
 }
-
-/* v8 ignore next 2 */
-if (isMain(process.argv))
-  process.exit(await run(process.argv.slice(2)))

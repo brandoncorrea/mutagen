@@ -2,6 +2,9 @@
  * Jest test runner adapter (cold mode only).
  * Runner interface: { run, close }
  *
+ * Jest is started as `bun x jest` starts it: on Node where there is one, as
+ * its own command asks, and otherwise on Bun.
+ *
  * Options:
  *   config  - path to jest.config.js
  *   root    - project root directory (used as cwd)
@@ -36,14 +39,14 @@ export async function createJestRunner(sourceFile, options = {}) {
 }
 
 function buildArgs(sourceFile, config) {
-  const args = ['jest', '--json', '--findRelatedTests', sourceFile]
+  const args = ['x', 'jest', '--json', '--findRelatedTests', sourceFile]
   if (config) args.push('--config', config)
   return args
 }
 
 function execJest(args, spawnOpts, onProc) {
   return new Promise((resolve, reject) => {
-    const proc = spawn('npx', args, spawnOpts)
+    const proc = spawn('bun', args, spawnOpts)
     onProc(proc)
     let stdout = ''
     let stderr = ''

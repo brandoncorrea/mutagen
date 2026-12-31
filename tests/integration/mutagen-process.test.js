@@ -19,17 +19,17 @@ const ENDING_A_SECOND_AFTER_MUTAGEN = `process.stdin.resume()
 process.stdin.on('end', () => setTimeout(() => {}, 1000))
 `
 const GOING_ON = 'setInterval(() => {}, 1000)\n'
-const VITEST_WATCHDOG_GOING_ON = `process.title = 'vitest-watchdog'
-${GOING_ON}`
+const VITEST_WATCHDOG = 'other/node_modules/vitest/dist/workers/watchdog.js'
 
 describe.skipIf(ON_WINDOWS)('runMutagen, with a process that mutagen started', () => {
   let project
 
   afterEach(() => project?.remove())
 
-  /** Runs mutagen on a project whose config starts the script. */
-  async function runMutagenStarting(script) {
-    project = await createFixtureProject(projectWhoseConfigStarts(script))
+  /** Runs mutagen on a project whose config starts the script, by its path. */
+  async function runMutagenStarting(script, scriptPath) {
+    project = await createFixtureProject(
+      projectWhoseConfigStarts(script, scriptPath))
     return runMutagen(project, ['--all'])
   }
 
@@ -46,7 +46,7 @@ describe.skipIf(ON_WINDOWS)('runMutagen, with a process that mutagen started', (
   })
 
   it('reads it as not left running when it is Vitest\'s watchdog, going on after mutagen has ended', async () => {
-    const run = await runMutagenStarting(VITEST_WATCHDOG_GOING_ON)
+    const run = await runMutagenStarting(GOING_ON, VITEST_WATCHDOG)
 
     expect(run.leftRunning).toBe(false)
   })

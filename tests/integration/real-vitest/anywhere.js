@@ -7,18 +7,19 @@
 
 import { execFile, execFileSync } from 'node:child_process'
 import {
-  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
   symlinkSync, unlinkSync, writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 
 import { buildProject } from './fixture-project.js'
 
 /** Starting a Vitest, or mutagen, takes seconds, and more on Windows. */
 export const ANYWHERE_TIMEOUT = 60_000
 
-const MUTAGEN = 'node_modules/@bwawan/mutagen/src/bin/mutagen.js'
+const MUTAGEN_PACKAGE = 'node_modules/@bwawan/mutagen'
+const MUTAGEN = `${MUTAGEN_PACKAGE}/src/bin/mutagen.js`
 // Windows keeps a worker's files locked for a moment after it ends
 const REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }
 
@@ -55,6 +56,34 @@ export function createProjectAnywhere(files) {
 export const createVitest = () => { throw new Error('started') }
 `)
     },
+    /**
+     * Has Bun install a package made of these files, and so its command: a
+     * link in node_modules/.bin, or on Windows a program made from the first
+     * line of the command's file.
+     */
+    installPackage(name, files) {
+      const source = join(root, packageSource(name))
+      for (const [path, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(source, path)), { recursive: true })
+        writeFileSync(join(source, path), text)
+      }
+      addPackage(root, name)
+    },
+    /**
+     * Has Bun install mutagen in the same way, in place of the copy there. Its
+     * dependencies stay the ones linked, so nothing is downloaded.
+     */
+    installMutagen() {
+      const source = join(root, packageSource('mutagen'))
+      cpSync(join(root, MUTAGEN_PACKAGE), source, { recursive: true })
+      const manifest = join(source, 'package.json')
+      const { dependencies, peerDependencies, devDependencies, ...rest } =
+        JSON.parse(readFileSync(manifest, 'utf-8'))
+      writeFileSync(manifest, JSON.stringify(rest))
+      addPackage(root, 'mutagen')
+    },
+    /** Runs bun with these arguments. Resolves to its exit code and output. */
+    runBun: args => runBunIn(root, folder, args),
     /** Runs mutagen on the project. Resolves to its exit code and output. */
     runMutagenForOutput: args => runMutagenIn(root, folder, args),
     /**
@@ -88,20 +117,37 @@ const GIT_SETTINGS = [
 
 /**
  * This process's environment, less what a git hook sets, as it would lead
- * git to the repository the hook runs in, and with git's messages in
- * English.
+ * git to the repository the hook runs in, and what running these tests sets:
+ * Vitest's variables, and the node on the PATH that is Bun (bun --bun). Git's
+ * messages are in English.
  */
 function environment() {
   const own = Object.entries(process.env)
-    .filter(([name]) => !name.startsWith('GIT_'))
+    .filter(([name]) => !/^(GIT_.*|VITEST.*|TEST|NODE_ENV)$/.test(name))
+    .map(([name, value]) =>
+      [name, /^path$/i.test(name) ? withoutBunAsNode(value) : value])
   return { ...Object.fromEntries(own), LC_ALL: 'C' }
 }
 
-function runMutagenIn(cwd, temp, args) {
+const withoutBunAsNode = path => path.split(delimiter)
+  .filter(folder => !/[\\/]bun-node/.test(folder))
+  .join(delimiter)
+
+// A path from the project's root, which Bun takes on Windows too
+const packageSource = name => `../packages/${name}`
+
+const addPackage = (root, name) => execFileSync(
+  process.execPath, ['add', `file:${packageSource(name)}`],
+  { cwd: root, stdio: 'pipe', env: environment() })
+
+const runMutagenIn = (cwd, temp, args) =>
+  runBunIn(cwd, temp, ['--no-env-file', MUTAGEN, ...args])
+
+function runBunIn(cwd, temp, args) {
   const env = { ...environment(), TMPDIR: temp, TEMP: temp, TMP: temp }
   return new Promise(resolve => {
     execFile(
-      process.execPath, [MUTAGEN, ...args], { cwd, env },
+      process.execPath, args, { cwd, env },
       (error, stdout, stderr) => resolve({
         exitCode: error ? error.code : 0, stdout, stderr, output: stdout + stderr
       }))

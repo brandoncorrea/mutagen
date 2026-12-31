@@ -105,14 +105,14 @@ describe('a mutant that its whole source takes', () => {
 
 describe('a mutant with a regular expression', () => {
   it.each([
-    ['a = b', 'b', '/(/', /^Invalid regular expression: \/\(\//],
-    ['a = b', 'b', '/\\p{b}/u', /^Invalid regular expression/],
-    ['a = b', 'b', '/b/gg', /flag/],
-    ['a = [/a/, b, /c/]', 'b', '/(/', /^Invalid regular expression/],
-    ['a = b / c ** e /d', 'b', '', /^Invalid regular expression: \/ c \*\* e \//],
-    ['/[a--b]/v', 'v', '', /^Invalid regular expression/]
-  ])('is told of when it can be none: %s with %s made %s', (code, text, replacement, error) => {
-    expect(changeText(code, [text, replacement]).broken[0].error).toMatch(error)
+    ['a = b', 'b', '/(/', '/(/: Invalid regular expression'],
+    ['a = b', 'b', '/\\p{b}/u', '/\\p{b}/u: Invalid regular expression'],
+    ['a = b', 'b', '/b/gg', 'Duplicate regular expression flag'],
+    ['a = [/a/, b, /c/]', 'b', '/(/', '/(/: Invalid regular expression'],
+    ['a = b / c ** e /d', 'b', '', '/ c ** e /d: Invalid regular expression'],
+    ['/[a--b]/v', 'v', '', '/[a--b]/: Invalid regular expression']
+  ])('is told of when it can be none, by name: %s with %s made %s', (code, text, replacement, error) => {
+    expect(changeText(code, [text, replacement]).broken[0].error).toContain(error)
   })
 
   it.each([

@@ -1,5 +1,5 @@
 /**
- * The worker tracker on real child processes, as Node announces them: a
+ * The worker tracker on real child processes, as Bun announces them: a
  * process stuck in a loop, which nothing else stops, is killed.
  */
 

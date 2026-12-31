@@ -28,7 +28,8 @@ const MUTAGEN = 'node_modules/@bwawan/mutagen/src/bin/mutagen.js'
 function runMutagenIn(cwd, env) {
   return new Promise(resolve => {
     execFile(
-      process.execPath, [MUTAGEN, 'src/math.js', '--quiet'],
+      process.execPath,
+      ['--no-env-file', MUTAGEN, 'src/math.js', '--quiet'],
       { cwd, env: { ...process.env, ...env } },
       (error, _stdout, stderr) =>
         resolve({ exitCode: error ? error.code : 0, stderr })

@@ -33,16 +33,15 @@ const END_LIMIT_MS = 10_000
 const END_POLL_MS = 50
 
 /**
- * The title Vitest's watchdog gives itself. Each Vitest forks one, to
- * kill its workers if the process that started them dies, and it is made
- * to outlive mutagen: it ends once it reads that its channel to mutagen
- * has closed. It is Vitest's, not mutagen's, and the check leaves it
- * alone, as mutagen's worker tracker does (src/runners/vitest-workers.js).
- * Setting its title is the first thing it does, and on macOS that waits
- * on LaunchServices, which on a loaded machine has taken 20 seconds to
- * answer: it can end that long after mutagen.
+ * The file Vitest's watchdog runs, as its command line names it: ps shows
+ * that and not the title the watchdog gives itself, which Bun keeps within
+ * the process. Each Vitest forks one, to kill its workers if the process
+ * that started them dies, and it is made to outlive mutagen: it ends once
+ * it reads that its channel to mutagen has closed. It is Vitest's, not
+ * mutagen's, and the check leaves it alone, as mutagen's worker tracker
+ * does (src/runners/vitest-workers.js).
  */
-const VITEST_WATCHDOG = 'vitest-watchdog'
+const VITEST_WATCHDOG = '/vitest/dist/workers/watchdog.js'
 
 /**
  * Resolves, once mutagen has exited, to its exit code, its output, and
@@ -52,7 +51,7 @@ const VITEST_WATCHDOG = 'vitest-watchdog'
  * the watchdog kills it (see END_LIMIT_MS).
  */
 export async function runMutagen(project, args) {
-  const child = spawn(process.execPath, [BIN, ...args], {
+  const child = spawn(process.execPath, ['--no-env-file', BIN, ...args], {
     cwd: project.root,
     env: { ...process.env, TMPDIR: project.resolve('..') },
     detached: true,
@@ -95,7 +94,7 @@ async function ownProcessesEndWithin(group, ms) {
 
 /** Whether a process other than Vitest's watchdog is in the group. */
 function hasOwnProcessesIn(group) {
-  return commandsIn(group).some(command => command !== VITEST_WATCHDOG)
+  return commandsIn(group).some(command => !command.includes(VITEST_WATCHDOG))
 }
 
 /** The command lines of the processes in the group, as ps lists them. */

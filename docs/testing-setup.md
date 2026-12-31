@@ -4,16 +4,20 @@ Stack-specific testing conventions for mutagen. For general testing philosophy, 
 
 ## Framework
 
-Vitest with ESM. The unit tests are configured in `vitest.config.js`, and the
+Vitest with ESM, on Bun. The unit tests are configured in `vitest.config.js`, and the
 integration tests in `tests/integration/`, which start real processes and take
 seconds each, in `vitest.integration.config.js`. Mutagen's own mutation runs
 use the unit tests only (`mutagen.config.js`). A release runs both.
 
+The scripts start Vitest with `bun --bun vitest`: without `--bun`, Vitest and its
+workers run on Node where there is one, as its own command asks. `runtime.test.js`
+fails there. `bun test` is Bun's own test runner, and doesn't run these tests.
+
 ```bash
-npm run test              # Run the unit tests
-npm run test:integration  # Run the integration tests
-npm run test:coverage     # Run the unit tests with coverage
-npm test -- <file>        # Run a single unit test file
+bun run test              # Run the unit tests
+bun run test:integration  # Run the integration tests
+bun run test:coverage     # Run the unit tests with coverage
+bun run test <file>       # Run a single unit test file
 ```
 
 ## File Organization
@@ -42,6 +46,7 @@ src/
     stop-timed-out-run.js       ← stops a run that timed out, and starts the runner again
     close-runner.js             ← close() within its limit
   cli/
+    main.js                     ← what the command runs: loads the config
     args.js
     dispatch.js
     retest.js
@@ -66,7 +71,12 @@ src/
     vitest-version.js           ← the oldest Vitest the runner takes
     vitest-failures.js          ← failures by file and test, each with its cause, and the clean-up that failed only as time was up
     jest.js
+  bin/
+    mutagen.js                  ← the command: sees that it runs on Bun, then loads cli/main.js
 tests/
+  runtime.test.js               ← the unit tests run on Bun
+  bin/
+    mutagen.test.js             ← the command, on Bun and on a stand-in for Node
   core/
     ast-engine.test.js
     broken-mutants.test.js      ← what the engine makes of a mutant that doesn't parse, or is there already
@@ -111,7 +121,7 @@ tests/
     vite-paths.test.js
     vitest-helpers.js           ← vitest runner mock utilities
     reported-tasks.js           ← stand-ins for the tests, suites and modules Vitest gives its reporters
-  integration/                  ← npm run test:integration
+  integration/                  ← bun run test:integration
     own-mutants.test.js         ← every built-in mutator over mutagen's own sources: each mutant parses, and is there once
     vitest-real.test.js         ← the vitest runner on real Vitest
     vitest-real-timeout.test.js
@@ -123,6 +133,7 @@ tests/
     mutagen-failed-restart.test.js ← a runner started again failing on the original, on a lock every copy shares
     mutagen-member-swap.test.js ← a swap of two spreads, killed by a test that pins the order and surviving one that doesn't
     every-platform.test.js      ← the warm runner, and mutagen's command line, where the harness doesn't run too: on Windows
+    installed-command.test.js   ← mutagen as Bun installs it, started by its name: the tests run on Bun, and with which .env files; on Windows too
     time-limits.test.js         ← a mutant that is too slow for its tests, and a runner whose error says "timed out"; on Windows too
     after-a-time-limit.test.js  ← what still counts as a kill once time has run out, hook by hook; on Windows too
     mutagen-env-files.test.js   ← a project that reads its .env file: told that it was left out, and run when copyAnyway names it
@@ -288,13 +299,13 @@ mutagen's own dependencies. The runner then runs in a child process, as it does
 in a user's project, and the test talks to it over IPC. `mutagen-timeout.test.js`
 and `mutagen-batch.test.js` run mutagen's command line in such a project
 instead. They take a few seconds each, so they run apart from the unit tests
-(`npm run test:integration`).
+(`bun run test:integration`).
 
 | Export | Purpose |
 |--------|---------|
 | `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `writeFile(path, text)`, `resolve`, `throughSymlink()` (a path to the project through a symlink), `testFilesRun`, `forgetRuns`, `vitestStarts()` (how many Vitests started on a config that `recordStartOfVitest()` begins), `stuckWorkersFound()` (what a test file that `checkForStuckWorkers()` begins found of each worker stuck in a loop before it: `ended` or `running`), `remove` (the teardown) |
 | `buildProject(root, files)` | Builds such a project alone, on any platform, with nothing to end a process left running in it: for a test whose runs end by themselves |
-| `createProjectAnywhere(files)` | Such a project in a temp directory, for a test that runs on Windows too: `root`, `resolve`, `write(path, text)`, `linkedRoot()` (its root through a symlink, or a junction on Windows), `git(...args)` (in the folder that holds the project's), `runMutagen(args)` (its exit code and output, its report, and the mutants of the first source in it), `copiesLeft()` (the copies of the project mutagen has left behind), `runMutagenForOutput(args)` (its exit code and output), `installVitestThatOnlySaysItIs(version)`, `remove` |
+| `createProjectAnywhere(files)` | Such a project in a temp directory, for a test that runs on Windows too: `root`, `resolve`, `write(path, text)`, `linkedRoot()` (its root through a symlink, or a junction on Windows), `git(...args)` (in the folder that holds the project's), `installMutagen()` (has Bun install it, and so its command), `installPackage(name, files)` (likewise, a package made of these files), `runBun(args)` (its exit code and output), `runMutagen(args)` (its exit code and output, its report, and the mutants of the first source in it), `copiesLeft()` (the copies of the project mutagen has left behind), `runMutagenForOutput(args)` (its exit code and output), `installVitestThatOnlySaysItIs(version)`, `remove` |
 | `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
 | `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
 | `ORIGINAL_MATH`, `ORIGINAL_TOTAL` | The originals of `src/math.js` and `src/total.js`, to write back after a mutant |
@@ -312,8 +323,10 @@ instead. They take a few seconds each, so they run apart from the unit tests
 | `projectWhoseSecondRunnerBreaksDown({ run, close })` | A project of three sources with one mutant each, on runners of its own that need no test files: the first's and the last's kill the mutant, and the second's passes on the original, then runs and closes as `run` and `close` say, the body of a function each |
 | `projectWhoseRunnerThrows(message)` | The same source with one mutant, on a runner that passes on the original and throws an error with that message on every later run |
 | `projectThatReadsItsEnvFile({ readByConfig, warm, copyAnyway })` | A project with an invented `.env`, which its test reads as it loads, or its Vitest config when `readByConfig`; its runner is cold when `warm` is false; its mutagen config makes only `src/math.js`'s one mutant (`+ → -`), which the test kills, and sets the `copyAnyway` given |
+| `projectWithEnvFiles({ runner, vitestConfig })` | A project with every `.env` file that Bun knows, each setting an invented variable of its own, on the runner named (`createVitestRunner` or `createJestRunner`), whose tests log which files they find set, as JSON, in `ENVIRONMENTS_LOG` |
+| `JEST_STAND_IN` | The files of a package that stands in for Jest in that project, for `installPackage('jest', …)`: it logs the same, and reports a test that only the original source passes |
 | `projectWithAScriptCheckingForStuckWorkers()` | A project with nothing to mutate, whose script `tests/check.js` begins with `checkForStuckWorkers()` and calls through `callThatMayLoop`, looping forever in the call when run with the argument `loop`: for `checkForStuckWorkers`' own test |
-| `projectWhoseConfigStarts(script)` | A project with nothing to mutate, whose mutagen config starts a Node process running `script` in mutagen's process group, its input a pipe from mutagen that ends once mutagen has: for `runMutagen`'s own test |
+| `projectWhoseConfigStarts(script, scriptPath)` | A project with nothing to mutate, whose mutagen config starts a process running `script`, as the file at `scriptPath` if given, in mutagen's process group, its input a pipe from mutagen that ends once mutagen has: for `runMutagen`'s own test |
 | `runMutagen(project, args)` | Runs mutagen's command line in the project, in a process group the project owns; resolves to `{ exitCode, stdout, stderr, leftRunning }`. `leftRunning` is whether a process of mutagen's own was still running 10 seconds after mutagen exited. Vitest's watchdog, which outlives mutagen by design, is not one of its own. A Vitest worker left running most often reads as not left running, as the watchdog kills it once mutagen has gone: `mutagen-timeout.test.js`'s "stops the looping mutant's run before it runs the next mutant" checks for one while mutagen runs |
 | `looping-process.js` | A script stuck in a loop, for the worker tracker's test |
 | `ON_WINDOWS` | For `describe.skipIf`: the harness doesn't run on Windows |
@@ -336,20 +349,20 @@ it, and runs there too.
 
 ```bash
 # Unit tests
-npm run test
+bun run test
 
 # Integration tests
-npm run test:integration
+bun run test:integration
 
 # Single file
-npm test -- tests/core/ast-engine.test.js
+bun run test tests/core/ast-engine.test.js
 
 # Watch mode
-npm run test:watch
+bun run test:watch
 
 # Coverage
-npm run test:coverage
+bun run test:coverage
 
 # Only tests affected by uncommitted changes
-npm test -- --changed
+bun run test --changed
 ```

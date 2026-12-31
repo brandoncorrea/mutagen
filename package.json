@@ -25,12 +25,16 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=26.0.0"
+    "bun": ">=1.5.0"
   },
   "devEngines": {
     "runtime": {
-      "name": "node",
-      "version": ">=26.0.0"
+      "name": "bun",
+      "version": ">=1.5.0"
+    },
+    "packageManager": {
+      "name": "bun",
+      "version": ">=1.5.0"
     }
   },
   "exports": {
@@ -43,12 +47,12 @@
     "picomatch": "^4.0.7"
   },
   "scripts": {
-    "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.js",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "mutate": "node src/bin/mutagen.js --incremental --progress --parallel 8 --json reports/mutation/mutations.json",
-    "mutate:dry": "node src/bin/mutagen.js --all --dry-run"
+    "test": "bun --bun vitest run",
+    "test:integration": "bun --bun vitest run --config vitest.integration.config.js",
+    "test:watch": "bun --bun vitest",
+    "test:coverage": "bun --bun vitest run --coverage",
+    "mutate": "bun --no-env-file src/bin/mutagen.js --incremental --progress --parallel 8 --json reports/mutation/mutations.json",
+    "mutate:dry": "bun --no-env-file src/bin/mutagen.js --all --dry-run"
   },
   "peerDependencies": {
     "vitest": "^5.1.1"

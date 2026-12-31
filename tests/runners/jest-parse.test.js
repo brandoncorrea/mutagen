@@ -229,7 +229,7 @@ describe('parseJestOutput', () => {
         + 'Run with `--passWithNoTests` to exit with code 0\n'
 
       expect(parseJestOutput('', stderr).errors).toEqual([
-        'Could not read Jest\'s --json report: Unexpected end of JSON input',
+        'Could not read Jest\'s --json report: JSON Parse error: Unexpected EOF',
         'No tests found, exiting with code 1\n'
           + 'Run with `--passWithNoTests` to exit with code 0'
       ])

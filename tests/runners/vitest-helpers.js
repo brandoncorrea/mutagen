@@ -119,7 +119,7 @@ export function runStuckInALoop(mock, { stopsAfterMs = 0 } = {}) {
 }
 
 /**
- * Has the mock's next run start a worker process, as Node announces one,
+ * Has the mock's next run start a worker process, as Bun announces one,
  * and hang until that worker is killed: a run its cancels don't stop. The
  * run then ends no test module, and each cancel resolves once it has
  * ended. Returns the worker.

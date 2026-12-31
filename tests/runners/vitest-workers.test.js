@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { trackWorkers } from '../../src/runners/vitest-workers.js'
 
 /**
- * A child process, as Node announces each one it starts: before it has
+ * A child process, as Bun announces each one it starts: before it has
  * spawned, so with no spawnargs yet. They are set once it has.
  */
 function startProcess(spawnargs) {
