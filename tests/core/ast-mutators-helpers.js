@@ -1,3 +1,4 @@
+import { generateMutations } from '../../src/core/ast-engine.js'
 import { javascript } from '../../src/core/ast-mutators.js'
 
 export function find(name) {
@@ -61,4 +62,15 @@ export function staticCall(objName, methodName, nodeStart, nodeEnd, propStart, p
     arguments: [],
     start: nodeStart, end: nodeEnd
   }
+}
+
+/** What the mutator of that name, alone, makes of the source: its texts. */
+export function mutantsBy(name, source, sourceFile) {
+  return generateMutations(source, [find(name)], {
+    sourceFile,
+    onParseError: error => { throw error },
+    onBrokenMutant: ({ mutated, error }) => {
+      throw new Error(`${mutated} doesn't parse: ${error}`)
+    }
+  }).map(mutant => mutant.source)
 }

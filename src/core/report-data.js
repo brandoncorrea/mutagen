@@ -25,7 +25,7 @@ const STATUS_OF_OUTCOME = {
 
 /** A source's entry in the report, with its path, from its mutants' runs. */
 export function toSourceEntry(
-  sourceFile, outcomes, { parseError, baseline } = {}
+  sourceFile, outcomes, { parseError, brokenMutants = [], baseline } = {}
 ) {
   const path = relative(process.cwd(), sourceFile)
   const toMutants = outcome => (outcomes[outcome] ?? [])
@@ -34,6 +34,9 @@ export function toSourceEntry(
   return {
     path,
     mutants: Object.keys(STATUS_OF_OUTCOME).flatMap(toMutants),
+    // There even when it is empty: without it, an entry is from a version
+    // that ran such mutants, and counted them as killed
+    brokenMutants,
     ...(parseError && { parseError }),
     // Undefined when the runner didn't say how long its preflight took:
     // the report, written as JSON, then has none
@@ -91,6 +94,7 @@ export function buildStructuredReport(
       timedOut: account.timedOut,
       inconclusive: account.inconclusive,
       errored: account.errored,
+      broken: account.broken,
       files: mapEntries(files, toReportedEntry),
       survivors: Object.entries(files).flatMap(survivorsIn),
       ...(deltas && { deltas }),

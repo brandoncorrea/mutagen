@@ -68,6 +68,16 @@ const MUTATION = {
 // A status this version doesn't know is no damage: run-account.js counts it
 const mutant = { ...MUTATION, ...EVIDENCE, status: text, error: text }
 
+/** A mutant that didn't parse, so that it was not run. */
+const brokenMutant = {
+  mutator: text,
+  line: count,
+  column: count,
+  original: text,
+  mutated: text,
+  error: text
+}
+
 const entry = {
   ...EVIDENCE,
   status: text,
@@ -79,7 +89,8 @@ const entry = {
   skipped: count,
   unchangedSince: filledText,
   maybeUnparsed: only(value => value === true),
-  mutants: listOf(objectOf(mutant))
+  mutants: listOf(objectOf(mutant)),
+  brokenMutants: listOf(objectOf(brokenMutant))
 }
 
 const survivor = { ...MUTATION, file: filledText }
@@ -93,7 +104,7 @@ const report = {
 }
 
 /** The fields of each part of a report. */
-export const SHAPE = { report, entry, mutant, survivor }
+export const SHAPE = { report, entry, mutant, brokenMutant, survivor }
 
 /** The entry, or undefined when a field of it is damaged. */
 export const readEntry = objectOf(entry)

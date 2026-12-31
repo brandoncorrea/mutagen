@@ -117,6 +117,22 @@ describe('the end of a summary of several files', () => {
     ])
   })
 
+  it('names each mutator once whose mutants did not parse, whichever sources they are of', () => {
+    const brokenBy = (...names) => ({
+      ...judged({ killed: 1 }),
+      brokenMutants: names.map(mutator => ({ mutator }))
+    })
+    const account = accountWith({ killed: 1 }, {
+      'b.js': brokenBy('x → (', 'y → ('), 'c.js': brokenBy('x → (')
+    })
+
+    expect(linesFor(account)).toEqual([
+      'Score: 100.0% (3/3)',
+      'Broken: 3 (did not parse, so not run nor in the score,'
+        + ' by a fault of: x → (, y → ()'
+    ])
+  })
+
   it('gives each reason for leaving sources out once', () => {
     const leftOut = reason => ({ status: 'left-out', reason, mutants: [] })
 

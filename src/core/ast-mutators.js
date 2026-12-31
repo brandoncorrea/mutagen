@@ -9,8 +9,12 @@
  * Mutator interface:
  *   name: string                              — human-readable mutation name
  *   types: string[]                           — ESTree node types to visit
- *   test(node, source, parent) → boolean      — does this node match?
- *   mutate(node, source, parent) → patch|null — { start, end, replacement }
+ *   test(node, source, parent, ancestors) → boolean
+ *                                             — does this node match?
+ *   mutate(node, source, parent, ancestors) → patch|null
+ *                                             — { start, end, replacement }
+ *
+ * The ancestors are the nodes the node is in, from the program to its parent.
  *
  * The engine splices `replacement` into source at [start, end) to produce
  * the mutated file, then derives { line, column, original, mutated, name,

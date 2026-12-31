@@ -164,7 +164,7 @@ describe('the deltas of an incremental run', () => {
     const { fixes, regressions } = computeDeltas(
       { files: { 'a.js': { mutants: [
         at(1, 'survived'), at(2, 'killed'), at(3, 'survived')
-      ] } } },
+      ], brokenMutants: [] } } },
       { 'a.js': { mutants: [
         run(1, 'killed'), run(2, 'survived'), run(3, 'survived')
       ] } },
@@ -172,5 +172,34 @@ describe('the deltas of an incremental run', () => {
 
     expect(fixes).toEqual([{ file: 'a.js', line: 1, name: 'x' }])
     expect(regressions).toEqual([{ file: 'a.js', line: 2, name: 'x' }])
+  })
+
+  const now = { 'a.js': {
+    mutants: [run(1, 'killed'), run(2, 'survived')], brokenMutants: []
+  } }
+  const deltasSince = entry => computeDeltas(
+    { files: { 'a.js': entry } }, now, { unchangedSources: [] })
+  const SURVIVOR = { file: 'a.js', line: 2, name: 'x' }
+
+  it.each([
+    ['killed', [at(1, 'survived'), at(2, 'killed')]],
+    ['counted as timed out', [at(1, 'survived'), at(2, 'timeout')]],
+    ['did not make', [at(1, 'survived')]]
+  ])('call no survivor a regression that an earlier version %s', (_, mutants) => {
+    expect(deltasSince({ mutants })).toMatchObject({
+      fixes: [{ file: 'a.js', line: 1, name: 'x' }],
+      regressions: [],
+      notCompared: [SURVIVOR]
+    })
+  })
+
+  it.each([
+    ['this version killed', { mutants: [at(2, 'killed')], brokenMutants: [] }],
+    ['this version did not make', { mutants: [], brokenMutants: [] }],
+    ['got no verdict, as its source was not tested',
+      { status: 'aborted', reason: 'why', mutants: [] }]
+  ])('call a survivor a regression that %s', (_, entry) => {
+    expect(deltasSince(entry))
+      .toMatchObject({ regressions: [SURVIVOR], notCompared: [] })
   })
 })

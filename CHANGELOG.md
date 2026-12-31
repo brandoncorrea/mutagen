@@ -59,6 +59,52 @@ Breaking changes:
   every time, changed or not, as neither says anything of the tests.
   Either makes the run exit 1. With `--min-score`, the score decides for
   inconclusive mutants, but an errored one still makes the run exit 1
+- Scores fall a little, with no change in the tests, as mutants that don't
+  parse no longer count as kills. Every test fails on such a mutant, so each
+  one was a kill that no test had earned: 200 of the 4,814 mutants of
+  mutagen's own sources, and up to 12% of one source's. `return {} →
+  Object.freeze (syntax break)` made nothing else, and is gone. The mutators
+  that made some are mended, so that these mutants are now real, and may
+  survive: `break`, `continue` and `return;` leave an empty statement in
+  their place, `return → void` brackets what it needs to, `throw → return`
+  leaves a `throw` outside a function alone, and what takes an operator, a
+  keyword or an operand away keeps or adds the brackets that its new place
+  needs. For the same reason some mutants that did parse are other than they
+  were: `a % b * c` became `a + b * c` and is now `(a + b) * c`. If a run
+  fails its `--min-score` after the upgrade, the score was too high before
+- Two mutants of a source with the same text are now one, by the first
+  mutator that makes it, and one with the text of the source itself is none
+- A mutant that doesn't parse, as a custom mutator may make, is not run, is
+  not in the score or the total, and is never silent: mutagen warns of it on
+  stderr with its mutator's name, an example and the parser's message, in
+  every mode, and the summaries count it (`| 3 broken (not run)`). The JSON
+  report has the count as `broken`, and the mutants as each file's
+  `brokenMutants`. Beside other mutants it doesn't change the exit code. A
+  file none of whose mutants parses is not tested: its `status` is the new
+  `all-broken`, and the run exits 1, `--min-score` or not. A pattern that no
+  regular expression can have counts as one that doesn't parse, and so does
+  a mutant that the parser itself breaks down on, which is told of as that,
+  and one that makes something else of a statement beside it where a `;`,
+  which mutagen puts there, doesn't part them
+- To tell which mutants parse, mutagen parses the whole source for each. That
+  takes a second or a few for a source of 500 lines, and 10 to 40 seconds,
+  or longer on a busy machine, for one of 3,000
+- `--incremental` runs a file again when an earlier version wrote its entry
+  with a kill in it, timed out or not, as that may be of a mutant that
+  didn't parse. So the first such run after the upgrade is nearly a full
+  one. A `--retest` of such a report says, once, that its score may be too
+  high
+- A mutant that an earlier version's report has as killed, and that survives
+  now, is not called a regression, as the kill may have been no test's. A
+  `--diff` lists it under `NOT COMPARED`, says why, and doesn't exit 1 for
+  it; the JSON has it as `notCompared`, in a diff and in the `deltas` of an
+  `--incremental` report. A diff also says how many mutants were broken in
+  each report, and names the files none of whose mutants parses any more
+- A mutator's `test` and `mutate` get a fourth argument, `ancestors`: the
+  nodes the node is in, the outermost first and its parent last. A mutator
+  that wraps a built-in one has to pass it on: without it, a built-in one
+  makes no mutant of a `throw`, and can't tell some places where its mutant
+  wouldn't parse. Each call gets a list of its own
 - `--survivors-only` shapes only what a run prints: the JSON report holds
   every mutant with it too. It left the killed ones out, so the report said
   0% of a run that killed most of its mutants, and the next `--incremental`
@@ -199,7 +245,8 @@ Breaking changes:
   mutants. Both ran nothing, scored 100% and exited 0
 - `files` in the JSON report names every source the run was asked for, with
   what became of it as its `status`: `judged`, `no-mutants`, `not-parsed`,
-  `aborted`, `not-run` or `left-out`, the last three with a `reason`. A file
+  `aborted`, `not-run` or `left-out`, the last three with a `reason`, or
+  `all-broken`. A file
   whose tests failed on the original source was missing from the report: it
   is there as `aborted`, with the tests that failed, or with the error of a
   test runner that broke down. The report has `passed`, which is what the
@@ -290,6 +337,8 @@ Breaking changes:
   run the mutator's sources again before relying on either
 
 Other changes:
+- `generateMutations` takes an `onBrokenMutant` option, called with each
+  mutant that doesn't parse, which it does not return
 - `--changed` takes a base: `--changed origin/main` runs what the branch has
   changed since the last commit it has in common with `origin/main`,
   committed or not
@@ -466,6 +515,8 @@ Other changes:
   `null` in the other, and behind TypeScript's `as`, `satisfies`, `!` or
   `<T>`; nor do two identical spreads. Expect more mutants, and so more
   survivors to kill, wherever the code spreads objects
+- `Object.freeze(a, b)` and `Object.seal(a, b)` get a mutant, `a`, as
+  `Array.from(a, b)` and `Object.assign(a, b)` do: they got none
 - TypeScript's types get no mutants. A literal in a type was mutated as a
   value is: in `function broken(): { ok: false; problem: Problem }`, `false`
   became `true`, which compiles to the same code, so the mutant always

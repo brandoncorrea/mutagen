@@ -13,9 +13,8 @@ import { STATUS } from '../../core/mutation-status.js'
 import { emptyOutcomes, recordOutcome } from '../../core/outcomes.js'
 import { toAbortedEntry, toSourceEntry } from '../../core/report-data.js'
 import { printRunReport } from '../report.js'
-import {
-  generateMutationsOrWarn, runPreflightTests, reportMutation, printBanner
-} from './shared.js'
+import { generateMutationsOrWarn } from './generate-or-warn.js'
+import { runPreflightTests, reportMutation, printBanner } from './shared.js'
 import { createWorker } from './worker.js'
 
 /**
@@ -57,8 +56,8 @@ export async function runOnWorker(worker, options) {
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 
   const original = readFileSync(sourceFile, 'utf-8')
-  const { mutations, parseError } = retestMutations
-    ? { mutations: retestMutations }
+  const { mutations, brokenMutants, parseError } = retestMutations
+    ? { mutations: retestMutations, brokenMutants: options.brokenMutants }
     : generateMutationsOrWarn(
         out, original, mutationConfig, { sourceFile, targetLine }
       )
@@ -78,7 +77,7 @@ export async function runOnWorker(worker, options) {
     })
 
   const entry = toSourceEntry(sourceFile, outcomes, {
-    parseError, baseline: preflight.baseline
+    parseError, brokenMutants, baseline: preflight.baseline
   })
   printRunReport(out, entry)
   return entry

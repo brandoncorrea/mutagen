@@ -4,10 +4,10 @@
  */
 
 import {
-  isMemberCall, isStaticCall, methodNameSwap,
-  staticMethodSwap, globalFnSwap,
-  memberCallRemoval, staticMethodRemoval
+  callRemoval, globalFnSwap, isMemberCall, isStaticCall, memberCallRemoval,
+  methodNameSwap, staticMethodSwap
 } from './helpers.js'
+import { outerRange, placeOf, replaceNode } from './patches.js'
 
 const noArgs = node => !node.arguments.length
 const hasArgs = node => node.arguments.length > 0
@@ -19,24 +19,22 @@ export const methodExpressions = [
   {
     name: 'filter(predicate) → filter(true) (ignore predicate)',
     types: ['CallExpression'],
-    test: node => isMemberCall(node, 'filter') && node.arguments.length > 0,
-    mutate: node => ({
-      start: node.arguments[0].start,
-      end: node.arguments[0].start,
-      replacement: 'x => true, '
-    })
+    test: node => isMemberCall(node, 'filter') && hasArgs(node),
+    mutate: (node, source) => argumentBefore(node, source, 'x => true, ')
   },
   {
     name: 'slice() → slice(1,',
     types: ['CallExpression'],
     test: node => isMemberCall(node, 'slice'),
-    mutate: (node, source) => {
-      const openParen = source.indexOf('(', node.callee.end)
-      if (openParen === -1) return null
-      return { start: openParen + 1, end: openParen + 1, replacement: '1,' }
-    }
+    mutate: (node, source) => argumentBefore(node, source, '1,')
   }
 ]
+
+/** Puts the text before the call's arguments, if it has any. */
+function argumentBefore({ arguments: [first], end }, source, replacement) {
+  const start = first ? outerRange(first, source).start : end - 1
+  return { start, end: start, replacement }
+}
 
 export const stringMethodSwaps = [
   methodNameSwap('includes → indexOf', 'includes', 'indexOf'),
@@ -48,16 +46,20 @@ export const stringMethodSwaps = [
   methodNameSwap('trimEnd → trimStart', 'trimEnd', 'trimStart')
 ]
 
+function staticCallRemoval(name, object, method) {
+  return callRemoval(name, node => isStaticCall(node, object, method))
+}
+
 export const mathMethodSwaps = [
   staticMethodSwap('Math.floor → Math.ceil', 'Math', 'floor', 'ceil'),
   staticMethodSwap('Math.ceil → Math.floor', 'Math', 'ceil', 'floor'),
   staticMethodSwap('Math.min → Math.max', 'Math', 'min', 'max'),
   staticMethodSwap('Math.max → Math.min', 'Math', 'max', 'min'),
-  staticMethodRemoval('Math.abs → (removed)', 'Math', 'abs'),
+  staticCallRemoval('Math.abs → (removed)', 'Math', 'abs'),
   staticMethodSwap('Math.round → Math.floor', 'Math', 'round', 'floor'),
   staticMethodSwap('Math.sqrt → Math.cbrt', 'Math', 'sqrt', 'cbrt'),
   staticMethodSwap('Math.trunc → Math.floor', 'Math', 'trunc', 'floor'),
-  staticMethodRemoval('Math.sign → (removed)', 'Math', 'sign')
+  staticCallRemoval('Math.sign → (removed)', 'Math', 'sign')
 ]
 
 export const arrayMethodSwaps = [
@@ -68,11 +70,9 @@ export const arrayMethodSwaps = [
     name: 'Array.isArray → !Array.isArray',
     types: ['CallExpression'],
     test: node => isStaticCall(node, 'Array', 'isArray'),
-    mutate: ({ start }) => ({
-      start,
-      end: start,
-      replacement: '!'
-    })
+    mutate: (node, source, ...rest) => replaceNode(
+      placeOf(node, source, ...rest), `!${source.slice(node.start, node.end)}`,
+      { type: 'UnaryExpression' })
   },
   methodNameSwap('push → pop', 'push', 'pop'),
   {
@@ -199,75 +199,12 @@ export const typeConversions = [
 ]
 
 export const objectMutationRemovals = [
-  {
-    name: 'Object.freeze() → identity',
-    types: ['CallExpression'],
-    test: node =>
-      isStaticCall(node, 'Object', 'freeze')
-      && node.arguments.length === 1,
-    mutate: (node, source) => ({
-      start: node.start,
-      end: node.end,
-      replacement: source.slice(
-        node.arguments[0].start, node.arguments[0].end
-      )
-    })
-  },
-  {
-    name: 'Object.seal() → identity',
-    types: ['CallExpression'],
-    test: node =>
-      isStaticCall(node, 'Object', 'seal')
-      && node.arguments.length === 1,
-    mutate: (node, source) => ({
-      start: node.start,
-      end: node.end,
-      replacement: source.slice(
-        node.arguments[0].start, node.arguments[0].end
-      )
-    })
-  },
-  {
-    name: 'Array.from() → identity',
-    types: ['CallExpression'],
-    test: node =>
-      isStaticCall(node, 'Array', 'from')
-      && node.arguments.length >= 1,
-    mutate: (node, source) => ({
-      start: node.start,
-      end: node.end,
-      replacement: source.slice(
-        node.arguments[0].start, node.arguments[0].end
-      )
-    })
-  },
-  {
-    name: 'Object.assign() → identity',
-    types: ['CallExpression'],
-    test: node =>
-      isStaticCall(node, 'Object', 'assign')
-      && node.arguments.length >= 1,
-    mutate: (node, source) => ({
-      start: node.start,
-      end: node.end,
-      replacement: source.slice(
-        node.arguments[0].start, node.arguments[0].end
-      )
-    })
-  },
-  {
-    name: 'structuredClone() → identity',
-    types: ['CallExpression'],
-    test: node =>
-      node.callee?.type === 'Identifier'
-      && node.callee.name === 'structuredClone'
-      && node.arguments.length >= 1,
-    mutate: (node, source) => ({
-      start: node.start,
-      end: node.end,
-      replacement: source.slice(node.arguments[0].start, node.arguments[0].end)
-    })
-  }
+  staticCallRemoval('Object.freeze() → identity', 'Object', 'freeze'),
+  staticCallRemoval('Object.seal() → identity', 'Object', 'seal'),
+  staticCallRemoval('Array.from() → identity', 'Array', 'from'),
+  staticCallRemoval('Object.assign() → identity', 'Object', 'assign'),
+  callRemoval('structuredClone() → identity', ({ callee }) =>
+    callee.type === 'Identifier' && callee.name === 'structuredClone')
 ]
 
 export const jsonMethodSwaps = [

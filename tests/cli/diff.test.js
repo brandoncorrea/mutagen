@@ -90,8 +90,10 @@ describe('diffReports', () => {
           makeMutant('m1', 'one', 'survived', 1),
           makeMutant('m2', 'two', 'killed', 2),
           makeMutant('m3', 'three', 'killed', 3)
-        ] },
-        'aborted.js': { mutants: [makeMutant('m4', 'four', 'killed', 4)] }
+        ], brokenMutants: [] },
+        'aborted.js': {
+          mutants: [makeMutant('m4', 'four', 'killed', 4)], brokenMutants: []
+        }
       },
       {
         'a.js': { mutants: [
@@ -99,7 +101,7 @@ describe('diffReports', () => {
           makeMutant('m2', 'two', 'survived', 2),
           makeMutant('m5', 'five', 'killed', 5),
           makeMutant('m6', 'six', 'survived', 6)
-        ] },
+        ], brokenMutants: [] },
         'aborted.js': { status: 'aborted', reason: 'why', mutants: [] }
       }
     )
@@ -504,7 +506,7 @@ describe('diffReports', () => {
     )
 
     expect(result).toEqual({
-      newlyKilled: 0, regressions: 1, undecided: 0,
+      newlyKilled: 0, regressions: 1, undecided: 0, notCompared: 0,
       newMutants: 0, removedMutants: 0
     })
   })
@@ -593,6 +595,163 @@ describe('diffReports', () => {
     const perFile = output().slice(output().indexOf('PER-FILE'))
     expect(perFile).toContain('0.0% → 100.0%')
   })
+
+  describe('with results of an earlier version, which ran what does not parse', () => {
+    const NOTICE = file => `${file} has results of an earlier version, which`
+      + ' counted a mutant that does not parse as killed'
+    const earlier = (...mutants) => ({ 'a.js': { mutants } })
+    const current = (...mutants) =>
+      ({ 'a.js': { mutants, brokenMutants: [] } })
+    const mutant = status => makeMutant('m1', 'one', status, 4)
+    const NO_CHANGE = { newlyKilled: 0, regressions: 0, undecided: 0 }
+
+    it.each([
+      ['killed', 'survived'], ['timeout', 'survived'], ['killed', 'inconclusive']
+    ])('compares no kill of its own: %s, and now %s', (before, after) => {
+      const result = runDiff(earlier(mutant(before)), current(mutant(after)))
+
+      expect(result).toMatchObject({ ...NO_CHANGE, notCompared: 1 })
+      expect(output()).toContain(`\n\n${NOTICE('before.json')}`)
+      expect(output()).toContain(
+        '\nSuch a kill is not compared with what a later version found.')
+      expect(output()).not.toContain(NOTICE('after.json'))
+      expect(output()).toContain('? NOT COMPARED (1)\n  a.js:4 one')
+      expect(output()).not.toContain('REGRESSIONS')
+    })
+
+    it('compares none when it is the later of the two, either', () => {
+      const result =
+        runDiff(current(mutant('survived')), earlier(mutant('killed')))
+
+      expect(result).toMatchObject({ ...NO_CHANGE, notCompared: 1 })
+      expect(output()).toContain(NOTICE('after.json'))
+      expect(output()).not.toContain(NOTICE('before.json'))
+    })
+
+    it('compares what survived there, as it was run', () => {
+      expect(runDiff(earlier(mutant('survived')), current(mutant('killed'))))
+        .toMatchObject({ newlyKilled: 1, notCompared: 0 })
+      expect(runDiff(current(mutant('killed')), earlier(mutant('survived'))))
+        .toMatchObject({ regressions: 1, notCompared: 0 })
+    })
+
+    it('compares two of them, as both counted alike, and says so of both', () => {
+      const killed = makeMutant('m2', 'two', 'killed', 5)
+      const result =
+        runDiff(earlier(mutant('killed'), killed),
+          earlier(mutant('survived'), killed))
+
+      expect(result).toMatchObject({ regressions: 1, notCompared: 0 })
+      const notices = lines.join('\n').split('\n')
+        .filter(line => line.includes('of an earlier version'))
+      expect(notices).toEqual([
+        expect.stringMatching(/^before\.json has/),
+        expect.stringMatching(/^after\.json has/)
+      ])
+    })
+
+    it('says so when only one of the sources has such a kill', () => {
+      const both = {
+        ...earlier(mutant('killed')),
+        'b.js': { mutants: [], brokenMutants: [] }
+      }
+      runDiff(both, current(mutant('killed')))
+
+      expect(output()).toContain(NOTICE('before.json'))
+    })
+
+    it('says nothing of them when neither report has such a kill', () => {
+      runDiff(earlier(mutant('survived')), current(mutant('killed')))
+
+      expect(output()).not.toContain('earlier version')
+      expect(output()).not.toContain('NOT COMPARED')
+    })
+
+    it('has them apart in the JSON, with the notice', () => {
+      const printed = jsonDiff(
+        earlier(mutant('killed')), current(mutant('survived')))
+
+      expect(printed).toMatchObject({
+        regressions: [],
+        notCompared: [{ file: 'a.js', line: 4, name: 'one', status: 'survived' }],
+        notices: [expect.stringContaining(NOTICE('before.json'))]
+      })
+      expect(jsonDiff(current(mutant('killed')), current(mutant('killed'))))
+        .toMatchObject({ notCompared: [], notices: [] })
+    })
+  })
+
+  describe('with mutants that don\'t parse', () => {
+    const broken = count => Array(count).fill({
+      mutator: 'x → (', line: 1, column: 1,
+      original: 'x', mutated: '(', error: 'Unexpected token'
+    })
+    const killed = [makeMutant('m1', 'one', 'killed')]
+    const judged = { mutants: killed, brokenMutants: [] }
+    const brokenBeside = count =>
+      ({ mutants: killed, brokenMutants: broken(count) })
+    const allBroken = { mutants: [], brokenMutants: broken(2) }
+
+    it('says how many there were in each report', () => {
+      runDiff({ 'a.js': brokenBeside(1) }, { 'a.js': brokenBeside(3) })
+
+      expect(output()).toContain('Broken: 1 → 3 (did not parse, so not run)')
+    })
+
+    it('says that there are none any more', () => {
+      runDiff({ 'a.js': brokenBeside(2) }, { 'a.js': judged })
+
+      expect(output()).toContain('Broken: 2 → 0 (')
+    })
+
+    it('says that an earlier version did not count them', () => {
+      runDiff({ 'a.js': { mutants: killed } }, { 'a.js': brokenBeside(1) })
+
+      expect(output()).toContain('Broken: not counted → 1 (')
+    })
+
+    it('says so too when that version ran only some of the sources', () => {
+      runDiff({ 'a.js': { mutants: killed }, 'b.js': judged },
+        { 'a.js': brokenBeside(1), 'b.js': judged })
+
+      expect(output()).toContain('Broken: not counted → 1 (')
+    })
+
+    it('says nothing of them when there are none', () => {
+      runDiff({ 'a.js': { mutants: killed } }, { 'a.js': judged })
+
+      expect(output()).not.toContain('Broken')
+    })
+
+    it('names the sources of which no mutant parses any more', () => {
+      runDiff(
+        { 'a.js': judged, 'b.js': allBroken },
+        { 'a.js': allBroken, 'b.js': allBroken, 'c.js': allBroken })
+
+      expect(output()).toContain([
+        '✗ ALL BROKEN: NO MUTANT PARSES, SO NOT TESTED (2)', '  a.js', '  c.js'
+      ].join('\n'))
+      expect(output()).not.toContain('  b.js')
+    })
+
+    it('has all of this in the JSON', () => {
+      expect(jsonDiff({ 'a.js': { mutants: killed } }, { 'a.js': allBroken }))
+        .toMatchObject({
+          broken: { before: null, after: 2 }, allBroken: ['a.js']
+        })
+      expect(jsonDiff({ 'a.js': judged }, { 'a.js': judged }))
+        .toMatchObject({ broken: { before: 0, after: 0 }, allBroken: [] })
+    })
+  })
+
+  function jsonDiff(beforeFiles, afterFiles) {
+    readFileSync
+      .mockReturnValueOnce(JSON.stringify(makeReport(beforeFiles)))
+      .mockReturnValueOnce(JSON.stringify(makeReport(afterFiles)))
+    lines.length = 0
+    diffReports('before.json', 'after.json', out, true)
+    return JSON.parse(output())
+  }
 
   describe('JSON output mode', () => {
     function runDiffJson(beforeFiles, afterFiles) {

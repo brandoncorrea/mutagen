@@ -6,7 +6,8 @@
  *
  * It is worked out from the run's files: each source the run was asked
  * for, by its path, with its entry in the report. An entry has the
- * source's mutants, and a status when its mutants alone don't show it.
+ * source's mutants, those that didn't parse, which were not run, and a
+ * status when its mutants alone don't show it.
  */
 
 import { STATUS } from './mutation-status.js'
@@ -17,6 +18,8 @@ export const SOURCE_STATUS = {
   JUDGED: 'judged',
   /** It parsed, and there is nothing in it to mutate. */
   NO_MUTANTS: 'no-mutants',
+  /** It got mutants, and none of them parses, so it is not tested. */
+  ALL_BROKEN: 'all-broken',
   /** It could not be parsed, so it has no mutants and is not tested. */
   NOT_PARSED: 'not-parsed',
   /**
@@ -33,7 +36,7 @@ export const SOURCE_STATUS = {
 // What an entry's mutants and parse error show by themselves
 const SHOWN_STATUSES = new Set([
   undefined, SOURCE_STATUS.JUDGED, SOURCE_STATUS.NO_MUTANTS,
-  SOURCE_STATUS.NOT_PARSED
+  SOURCE_STATUS.ALL_BROKEN, SOURCE_STATUS.NOT_PARSED
 ])
 
 /**
@@ -41,19 +44,21 @@ const SHOWN_STATUSES = new Set([
  * it is worked out where it can be.
  */
 export function sourceStatus(entry) {
-  const { status, parseError } = entry
+  const { status, parseError, brokenMutants } = entry
   if (!SHOWN_STATUSES.has(status)) return status
   if (parseError) return SOURCE_STATUS.NOT_PARSED
-  return mutantStatuses(entry).length
-    ? SOURCE_STATUS.JUDGED
+  if (mutantStatuses(entry).length) return SOURCE_STATUS.JUDGED
+  return brokenMutants?.length
+    ? SOURCE_STATUS.ALL_BROKEN
     : SOURCE_STATUS.NO_MUTANTS
 }
 
 /**
  * The run's files, with how many there are and how many of them were not
- * tested, by why, its mutants counted, how many of the last report's
- * survivors a retest did not find in them (skipped), and whether the run
- * may pass, with the least score it was given, if any.
+ * tested, by why, its mutants counted, those that didn't parse (broken)
+ * apart, how many of the last report's survivors a retest did not find in
+ * them (skipped), and whether the run may pass, with the least score it was
+ * given, if any.
  */
 export function accountFor(files, minScore) {
   const account = countsOf(files)
@@ -67,17 +72,19 @@ function countsOf(files) {
     files,
     fileCount: entries.length,
     unparsed: countOf(statuses, SOURCE_STATUS.NOT_PARSED),
+    allBroken: countOf(statuses, SOURCE_STATUS.ALL_BROKEN),
     aborted: countOf(statuses, SOURCE_STATUS.ABORTED),
     notRun: statuses.filter(isUnaccounted).length,
     leftOut: countOf(statuses, SOURCE_STATUS.LEFT_OUT),
     skipped: entries.reduce((sum, { skipped = 0 }) => sum + skipped, 0),
+    broken: entries.flatMap(({ brokenMutants = [] }) => brokenMutants).length,
     ...countMutants(entries.flatMap(mutantStatuses))
   }
 }
 
 const ACCOUNTED_STATUSES = new Set([
-  SOURCE_STATUS.JUDGED, SOURCE_STATUS.NO_MUTANTS, SOURCE_STATUS.NOT_PARSED,
-  SOURCE_STATUS.ABORTED, SOURCE_STATUS.LEFT_OUT
+  SOURCE_STATUS.JUDGED, SOURCE_STATUS.NO_MUTANTS, SOURCE_STATUS.ALL_BROKEN,
+  SOURCE_STATUS.NOT_PARSED, SOURCE_STATUS.ABORTED, SOURCE_STATUS.LEFT_OUT
 ])
 
 /** Not run, or with a status from a report that this version doesn't know. */
@@ -123,14 +130,16 @@ function mutantStatuses({ mutants, killed = 0, total = 0 }) {
 /**
  * Whether the run may pass. It may not when a source it was asked for went
  * untested, or a mutant's run broke down or never took place, whatever the
- * score: that shows nothing of the tests. Else the score decides when a
- * least score is given, and any mutant not shown killed when none is. A
- * run asked for nothing has nothing to pass on.
+ * score: that shows nothing of the tests. A mutant that didn't parse shows
+ * nothing of them either, but is a fault of its mutator: beside others that
+ * were judged, it doesn't keep the run from passing. Else the score decides
+ * when a least score is given, and any mutant not shown killed when none
+ * is. A run asked for nothing has nothing to pass on.
  */
 function mayPass(account, minScore) {
-  const { fileCount, unparsed, aborted, notRun, errored } = account
-  const isAllTested =
-    fileCount && !unparsed && !aborted && !notRun && !errored
+  const { fileCount, unparsed, allBroken, aborted, notRun, errored } = account
+  const isAllTested = fileCount
+    && !unparsed && !allBroken && !aborted && !notRun && !errored
   if (!isAllTested) return false
   const { killed, total } = account
   return minScore == null ? killed === total : isEnough(killed, total, minScore)

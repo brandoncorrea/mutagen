@@ -13,13 +13,17 @@ describe('printDiffReport', () => {
       regressions: [],
       newMutants: [],
       removedMutants: [],
-      undecided: []
+      undecided: [],
+      notCompared: []
     }
     const before = { files: { 'a.js': { mutants: [makeMutant('m1', 'x', 'survived')] } } }
     const after = { files: { 'a.js': { mutants: [makeMutant('m1', 'x', 'killed')] } } }
 
     printDiffReport(
-      { beforeFile: 'before.json', afterFile: 'after.json', before, after },
+      {
+        beforeFile: 'before.json', afterFile: 'after.json', before, after,
+        broken: { before: 0, after: 0 }, allBroken: [], notices: []
+      },
       changes, [], out
     )
 

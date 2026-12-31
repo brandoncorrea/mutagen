@@ -39,7 +39,8 @@ Options:
                      report holds every mutation all the same
   --min-score N      Exit 1 if mutation score is below N percent, a
                      mutant errored, a file could not be parsed or its
-                     tests did not pass on the original source
+                     tests did not pass on the original source, or none
+                     of its mutants parsed
   --changed [base]   Only run the source files git says have changed since
                      HEAD, or on this branch since it left the base, say
                      origin/main (--all and --incremental)
@@ -48,8 +49,9 @@ Exit codes:
   0    All mutants were killed, or there were none to run (or
        dry-run/diff succeeded)
   1    Surviving, inconclusive or errored mutants, a file that could not
-       be parsed or whose tests did not pass on the original source, no
-       source files, or errors; with --min-score, all of these but the
+       be parsed or whose tests did not pass on the original source, or
+       none of whose mutants parsed, no source files, or errors;
+       with --min-score, all of these but the
        surviving and inconclusive mutants, and a score below it`
 
 const diffMessage =

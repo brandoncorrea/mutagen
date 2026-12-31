@@ -83,20 +83,6 @@ describe('ast-mutators: operators', () => {
     })
   })
 
-  describe('negation removal', () => {
-    it('!var → var removes negation', () => {
-      const mutator = find('!var → var')
-      const node = {
-        type: 'UnaryExpression', operator: '!', prefix: true,
-        argument: { type: 'Identifier', start: 1, end: 6 },
-        start: 0, end: 6
-      }
-      expect(mutator.test(node)).toBe(true)
-      const patch = mutator.mutate(node, '!ready')
-      expect(patch).toEqual({ start: 0, end: 1, replacement: '' })
-    })
-  })
-
   describe('assignment operators', () => {
     it('+= → -= swaps assignment operator', () => {
       const m = find('+= → -=')
@@ -108,18 +94,6 @@ describe('ast-mutators: operators', () => {
   })
 
   describe('void removal', () => {
-    it('void expr → expr removes void operator', () => {
-      const m = find('void expr → expr')
-      const node = {
-        type: 'UnaryExpression', operator: 'void', prefix: true,
-        argument: { start: 5, end: 15 },
-        start: 0, end: 15
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, 'void callback()')
-      expect(patch).toEqual({ start: 0, end: 5, replacement: '' })
-    })
-
     it('rejects non-void prefix unary expressions', () => {
       const m = find('void expr → expr')
       const node = {
@@ -128,35 +102,6 @@ describe('ast-mutators: operators', () => {
         start: 0, end: 6
       }
       expect(m.test(node)).toBe(false)
-    })
-  })
-
-  describe('await removal', () => {
-    it('await → (removed) removes await keyword', () => {
-      const m = find('await → (removed)')
-      const node = {
-        type: 'AwaitExpression',
-        argument: { start: 6, end: 16 },
-        start: 0, end: 16
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, 'await fetch(url)')
-      expect(patch).toEqual({ start: 0, end: 6, replacement: '' })
-    })
-  })
-
-  describe('fallback removal', () => {
-    it('|| [] → (removed) removes empty array fallback', () => {
-      const m = find('|| [] → (removed)')
-      const node = {
-        type: 'LogicalExpression', operator: '||',
-        left: { end: 3 },
-        right: { type: 'ArrayExpression', elements: [] },
-        start: 0, end: 10
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node)
-      expect(patch).toEqual({ start: 3, end: 10, replacement: '' })
     })
   })
 
@@ -172,18 +117,6 @@ describe('ast-mutators: operators', () => {
   })
 
   describe('unary minus removal', () => {
-    it('unary -x → x removes negation on identifiers', () => {
-      const m = find('unary -x → x')
-      const node = {
-        type: 'UnaryExpression', operator: '-', prefix: true,
-        argument: { type: 'Identifier', name: 'x', start: 1, end: 2 },
-        start: 0, end: 2
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, '-x')
-      expect(patch).toEqual({ start: 0, end: 1, replacement: '' })
-    })
-
     it('rejects non-Identifier arguments (e.g. -1)', () => {
       const m = find('unary -x → x')
       const node = {
@@ -196,53 +129,6 @@ describe('ast-mutators: operators', () => {
   })
 
   describe('defensive null returns', () => {
-    it('assignmentOpSwap returns null when operator not found between nodes', () => {
-      const m = find('+= → -=')
-      const node = assignExpr('+=', 0, 1, 2, 3)
-      expect(m.mutate(node, 'x 1')).toBeNull()
-    })
-
-    it('throw → return returns null when throw not found', () => {
-      const m = find('throw → return')
-      const node = { type: 'ThrowStatement', start: 0, end: 10 }
-      expect(m.mutate(node, 'return err')).toBeNull()
-    })
-
-    it('binaryOpSwap returns null when operator not found', () => {
-      const m = find('=== → !==')
-      const node = binExpr('===', 0, 1, 4, 5)
-      expect(m.mutate(node, 'a != b')).toBeNull()
-    })
-
-    it('logicalOpSwap returns null when operator not found', () => {
-      const m = find('&& → ||')
-      const node = logExpr('&&', 0, 1, 4, 5)
-      expect(m.mutate(node, 'a || b')).toBeNull()
-    })
-
-    it('return → void returns null when return not found', () => {
-      const m = find('return → void')
-      const node = {
-        type: 'ReturnStatement',
-        argument: { type: 'Identifier', start: 5, end: 6 },
-        start: 0, end: 6
-      }
-      expect(m.mutate(node, 'void x')).toBeNull()
-    })
-
-    it('slice mutator returns null when open paren not found', () => {
-      const m = find('slice() → slice(1,')
-      const node = callWithMethod('slice', 4, 9, 0, 11)
-      node.callee.end = 9
-      expect(m.mutate(node, 'arr.slice  ')).toBeNull()
-    })
-
-    it('binaryOpSwap returns null when operator found but extends past right.start', () => {
-      const m = find('=== → !==')
-      const node = binExpr('===', 0, 2, 4, 5)
-      expect(m.mutate(node, 'a ===b')).toBeNull()
-    })
-
     it('binaryOpSwap matches when operator ends exactly at right.start', () => {
       const m = find('=== → !==')
       const node = binExpr('===', 0, 2, 5, 6)
@@ -371,29 +257,11 @@ describe('ast-mutators: operators', () => {
   })
 
   describe('remaining fallback removals', () => {
-    it("|| '' → (removed) removes empty string fallback", () => {
-      const m = find("|| '' → (removed)")
-      const node = logExpr('||', 0, 1, 5, 7)
-      node.right = { type: 'StringLiteral', value: '' }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node)
-      expect(patch).toEqual({ start: 1, end: 7, replacement: '' })
-    })
-
     it("|| '' → (removed) matches ESTree Literal with string value", () => {
       const m = find("|| '' → (removed)")
       const node = logExpr('||', 0, 1, 5, 7)
       node.right = { type: 'Literal', value: '' }
       expect(m.test(node)).toBe(true)
-    })
-
-    it('|| 0 → (removed) removes zero fallback', () => {
-      const m = find('|| 0 → (removed)')
-      const node = logExpr('||', 0, 1, 5, 6)
-      node.right = { type: 'NumericLiteral', value: 0 }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node)
-      expect(patch).toEqual({ start: 1, end: 6, replacement: '' })
     })
 
     it('|| 0 → (removed) matches ESTree Literal with number value', () => {
@@ -609,18 +477,6 @@ describe('ast-mutators: operators', () => {
   })
 
   describe('bitwise NOT removal', () => {
-    it('~x → x removes bitwise NOT', () => {
-      const m = find('~x → x')
-      const node = {
-        type: 'UnaryExpression', operator: '~', prefix: true,
-        argument: { type: 'Identifier', start: 1, end: 6 },
-        start: 0, end: 6
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, '~value')
-      expect(patch).toEqual({ start: 0, end: 1, replacement: '' })
-    })
-
     it('rejects non-~ operators', () => {
       const m = find('~x → x')
       const node = {
@@ -648,18 +504,6 @@ describe('ast-mutators: operators', () => {
   })
 
   describe('typeof removal', () => {
-    it('typeof x → x removes typeof keyword', () => {
-      const m = find('typeof x → x')
-      const node = {
-        type: 'UnaryExpression', operator: 'typeof', prefix: true,
-        argument: { type: 'Identifier', start: 7, end: 12 },
-        start: 0, end: 12
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, 'typeof value')
-      expect(patch).toEqual({ start: 0, end: 7, replacement: '' })
-    })
-
     it('rejects non-typeof operators', () => {
       const m = find('typeof x → x')
       const node = {

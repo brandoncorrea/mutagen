@@ -13,6 +13,7 @@ import { untestedEntry, writeStructuredReportFile } from '../core/report-data.js
 import {
   accountFor, SOURCE_STATUS, sourceStatus
 } from '../core/run-account.js'
+import { hasUnsoundKill } from './earlier-version.js'
 import {
   computeDeltas, printAllCachedSummary, printIncrementalHeader,
   printIncrementalSummary
@@ -144,11 +145,13 @@ function classifyAllSources(sources, testSources, previous, leftOut) {
   const testInvalidated = findTestInvalidatedSources(
     changedTestFiles, previous.files
   )
-  const undecided = findUndecidedSources(previous.files)
+  const { files } = previous
+  const unsound = Object.keys(files).filter(path => hasUnsoundKill(files[path]))
+  const undecided = findUndecidedSources(files)
   const classification = classifySources(sources, {
     canLeaveOut: path => leftOut[path] && !hadResult(previous, path),
     previousHashes: previous.sourceHashes,
-    reasons: rerunReasons(testInvalidated, undecided)
+    reasons: rerunReasons({ testInvalidated, unsound, undecided })
   })
   return {
     ...classification,
@@ -159,12 +162,14 @@ function classifyAllSources(sources, testSources, previous, leftOut) {
 
 /**
  * Why each source in the last report would run again if it did not change:
- * its mutants got no verdict, or a test changed. One with both counts
- * under the first, which would run it again whatever the tests did.
+ * its mutants got no verdict, an earlier version may have counted a mutant
+ * that doesn't parse as killed, or a test changed. One with several counts
+ * under the first of them, the last being the only one of the tests' doing.
  */
-function rerunReasons(testInvalidated, undecided) {
+function rerunReasons({ testInvalidated, unsound, undecided }) {
   const reasons = new Map()
   for (const source of testInvalidated) reasons.set(source, 'testChanges')
+  for (const source of unsound) reasons.set(source, 'unsoundKills')
   for (const source of undecided) reasons.set(source, 'noVerdict')
   return reasons
 }
@@ -180,7 +185,7 @@ function classifySources(sources, last) {
     changedSources: [],
     unchangedSources: [],
     leftOut: [],
-    rerun: { testChanges: 0, noVerdict: 0 }
+    rerun: { testChanges: 0, unsoundKills: 0, noVerdict: 0 }
   }
 
   for (const source of sources)

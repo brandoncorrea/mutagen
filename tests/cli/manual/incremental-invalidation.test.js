@@ -45,7 +45,7 @@ describe('createManualRunner', () => {
         [reportPath]: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [{
+              brokenMutants: [], mutants: [{
                 status: 'killed',
                 killedBy: [resolve('test/a.test.js')]
               }]
@@ -85,7 +85,7 @@ describe('createManualRunner', () => {
         [reportPath]: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [{ status: 'survived' }]
+              brokenMutants: [], mutants: [{ status: 'survived' }]
             }
           },
           sourceHashes: { 'src/a.js': srcHash },
@@ -121,7 +121,7 @@ describe('createManualRunner', () => {
         [src]: sourceCode,
         [testFile]: 'test code',
         [reportPath]: JSON.stringify({
-          files: { 'src/a.js': { mutants: [{ status }] } },
+          files: { 'src/a.js': { brokenMutants: [], mutants: [{ status }] } },
           sourceHashes: { 'src/a.js': hashOf(sourceCode) },
           testHashes: { 'test/a.test.js': hashOf('test code') }
         })
@@ -148,7 +148,7 @@ describe('createManualRunner', () => {
         [resolve('src/a.js')]: sourceCode,
         [resolve('test/a.test.js')]: 'test code',
         [reportPath]: JSON.stringify({
-          files: { 'src/a.js': { mutants: [{ status: 'error' }] } },
+          files: { 'src/a.js': { brokenMutants: [], mutants: [{ status: 'error' }] } },
           sourceHashes: { 'src/a.js': hashOf(sourceCode) },
           testHashes: { 'test/a.test.js': hashOf('test code') }
         })
@@ -210,10 +210,10 @@ describe('createManualRunner', () => {
         [resolve('test/a.test.js')]: 'test code',
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [
+            'src/a.js': { brokenMutants: [], mutants: [
               { status: 'timeout' }, { status: 'error', error: notRun }
             ] },
-            'src/c.js': { mutants: [{ status: 'killed' }] }
+            'src/c.js': { brokenMutants: [], mutants: [{ status: 'killed' }] }
           },
           sourceHashes: {
             'src/a.js': hashOf(sourceCode),
@@ -252,7 +252,7 @@ describe('createManualRunner', () => {
         [resolve('src/a.js')]: sourceCode,
         [resolve('test/a.test.js')]: testCode,
         [reportPath]: JSON.stringify({
-          files: { 'src/a.js': { mutants: [mutant] } },
+          files: { 'src/a.js': { brokenMutants: [], mutants: [mutant] } },
           sourceHashes: { 'src/a.js': 'old-hash' },
           testHashes: { 'test/a.test.js': hashOf('test code') }
         })
@@ -280,7 +280,7 @@ describe('createManualRunner', () => {
         [resolve('src/a.js')]: sourceCode,
         [resolve('test/a.test.js')]: 'new test code',
         [reportPath]: JSON.stringify({
-          files: { 'src/a.js': { mutants: [{ status: 'survived' }, { status: 'error' }] } },
+          files: { 'src/a.js': { brokenMutants: [], mutants: [{ status: 'survived' }, { status: 'error' }] } },
           sourceHashes: { 'src/a.js': hashOf(sourceCode) },
           testHashes: { 'test/a.test.js': hashOf('test code') }
         })
@@ -316,7 +316,7 @@ describe('createManualRunner', () => {
         [reportPath]: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [{ status: 'killed', killedBy: [resolve('test/a.test.js')] }]
+              brokenMutants: [], mutants: [{ status: 'killed', killedBy: [resolve('test/a.test.js')] }]
             }
           },
           sourceHashes: { 'src/a.js': srcHash },
@@ -353,7 +353,7 @@ describe('createManualRunner', () => {
         [reportPath]: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [{
+              brokenMutants: [], mutants: [{
                 status: 'killed',
                 killedBy: [resolve('test/a.test.js'), resolve('test/b.test.js')]
               }]
@@ -397,7 +397,7 @@ describe('createManualRunner', () => {
         [reportPath]: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [
+              brokenMutants: [], mutants: [
                 { status: 'killed', killedBy: ['/other/test.js'] },
                 { status: 'killed' }
               ]
@@ -466,7 +466,7 @@ describe('createManualRunner', () => {
         [testFile]: 'new test code',
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [{ status: 'survived' }] }
+            'src/a.js': { brokenMutants: [], mutants: [{ status: 'survived' }] }
           },
           sourceHashes: { 'src/a.js': srcHash },
           testHashes: { 'test/a.test.js': 'old-hash' }

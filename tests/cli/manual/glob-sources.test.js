@@ -137,7 +137,7 @@ describe('createManualRunner with include/exclude globs', () => {
       [reportPath]: JSON.stringify({
         files: {
           'src/a.js': {
-            mutants: [{ status: 'survived' }]
+            brokenMutants: [], mutants: [{ status: 'survived' }]
           }
         },
         sourceHashes: { 'src/a.js': srcHash },
@@ -177,7 +177,7 @@ describe('createManualRunner with include/exclude globs', () => {
       [reportPath]: JSON.stringify({
         files: {
           'src/a.js': {
-            mutants: [{ status: 'killed', killedBy: [resolve('tests/a.test.js')] }]
+            brokenMutants: [], mutants: [{ status: 'killed', killedBy: [resolve('tests/a.test.js')] }]
           }
         },
         sourceHashes: { 'src/a.js': srcHash },

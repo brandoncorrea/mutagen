@@ -117,4 +117,17 @@ describe('generateMutations parse failures', () => {
     expect(errors).toHaveLength(1)
     expect(errors[0].message).toMatch(/Unexpected token/)
   })
+
+  it('hands a mutant that does not parse to onBrokenMutant', () => {
+    const breaking = {
+      ...boolMutator,
+      mutate: node => ({ ...boolMutator.mutate(node), replacement: 'false(' })
+    }
+    const broken = []
+    const mutations = generateMutations('const x = true', { mutators: [breaking] }, {
+      onBrokenMutant: mutant => broken.push(mutant)
+    })
+    expect(mutations).toEqual([])
+    expect(broken).toMatchObject([{ mutator: 'true → false', line: 1 }])
+  })
 })

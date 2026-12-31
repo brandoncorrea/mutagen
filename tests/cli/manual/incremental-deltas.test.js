@@ -43,7 +43,7 @@ describe('incremental deltas', () => {
         ['reports/out.json']: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [
+              brokenMutants: [], mutants: [
                 {
                   id: mutationId('src/a.js', 1, '=== → !=='),
                   name: '=== → !==',
@@ -99,7 +99,7 @@ describe('incremental deltas', () => {
         ['reports/out.json']: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [
+              brokenMutants: [], mutants: [
                 {
                   id: mutationId('src/a.js', 1, '=== → !=='),
                   name: '=== → !==',
@@ -151,7 +151,7 @@ describe('incremental deltas', () => {
         [srcB]: codeB,
         ['reports/out.json']: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [{ id: 'x1', status: 'killed', name: 'x', line: 1 }] }
+            'src/a.js': { brokenMutants: [], mutants: [{ id: 'x1', status: 'killed', name: 'x', line: 1 }] }
           },
           sourceHashes: {
             'src/a.js': hashOf(codeA),
@@ -192,7 +192,7 @@ describe('incremental deltas', () => {
         ['reports/out.json']: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [{ id: 'x1', name: 'x', status: 'killed', killedBy: ['t.test.js'] }]
+              brokenMutants: [], mutants: [{ id: 'x1', name: 'x', status: 'killed', killedBy: ['t.test.js'] }]
             }
           },
           sourceHashes: { 'src/a.js': hashOf(codeA) },
@@ -225,7 +225,7 @@ describe('incremental deltas', () => {
         ['reports/out.json']: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [{ id: 'x1', name: 'x', status: 'killed', killedBy: ['t.test.js'] }]
+              brokenMutants: [], mutants: [{ id: 'x1', name: 'x', status: 'killed', killedBy: ['t.test.js'] }]
             }
           },
           sourceHashes: { 'src/a.js': hashOf(codeA) },
@@ -278,7 +278,7 @@ describe('incremental deltas', () => {
         ['reports/out.json']: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [
+              brokenMutants: [], mutants: [
                 {
                   id: mutationId('src/a.js', 1, '=== → !=='),
                   name: '=== → !==',
@@ -327,7 +327,7 @@ describe('incremental deltas', () => {
         [reportPath]: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [
+              brokenMutants: [], mutants: [
                 {
                   id: mutationId('src/a.js', 1, '=== → !=='),
                   name: '=== → !==',
@@ -409,7 +409,8 @@ describe('computeDeltas', () => {
 
 describe('what computeDeltas makes of a mutant', () => {
   const reportWith = status => ({ files: { 'a.js': {
-    mutants: status ? [{ id: 'x1', name: 'x', status, line: 1 }] : []
+    mutants: status ? [{ id: 'x1', name: 'x', status, line: 1 }] : [],
+    brokenMutants: []
   } } })
 
   it.each([
@@ -425,5 +426,21 @@ describe('what computeDeltas makes of a mutant', () => {
 
     expect({ fixes: fixes.length, regressions: regressions.length })
       .toEqual(expected)
+  })
+
+  it('that survives in a source the last report has not is a regression', () => {
+    expect(computeDeltas(
+      { files: {} }, reportWith('survived').files, { unchangedSources: [] }))
+      .toMatchObject({ regressions: [{ file: 'a.js' }], notCompared: [] })
+  })
+
+  it.each([
+    ['no mutants', { mutants: [] }],
+    ['a kill', { mutants: [{ id: 'x1', name: 'x', status: 'killed', line: 1 }] }]
+  ])('that survives where an earlier version found %s is neither', (_, entry) => {
+    expect(computeDeltas(
+      { files: { 'a.js': entry } }, reportWith('survived').files,
+      { unchangedSources: [] }
+    )).toMatchObject({ regressions: [], notCompared: [{ file: 'a.js' }] })
   })
 })

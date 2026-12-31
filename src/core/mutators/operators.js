@@ -4,7 +4,12 @@
  * update, unary, and void operators.
  */
 
-import { binaryOpSwap, logicalOpSwap, assignmentOpSwap } from './helpers.js'
+import {
+  assignmentOpSwap, binaryOpSwap, logicalOpSwap, prefixRemoval
+} from './helpers.js'
+import {
+  isInteger, nextToken, patch, placeOf, replaceNode, replaceWithPart
+} from './patches.js'
 
 export const equalityOperators = [
   binaryOpSwap('=== → !==', '===', '!=='),
@@ -33,25 +38,21 @@ export const arithmeticOperators = [
   binaryOpSwap('** → *', '**', '*')
 ]
 
-export const updateOperators = [
-  {
-    name: '++ → --',
+function updateSwap(name, from, replacement) {
+  return {
+    name,
     types: ['UpdateExpression'],
-    test: node => node.operator === '++',
-    mutate: ({ prefix, start, argument }) => {
-      const op = prefix ? start : argument.end
-      return { start: op, end: op + 2, replacement: '--' }
-    }
-  },
-  {
-    name: '-- → ++',
-    types: ['UpdateExpression'],
-    test: node => node.operator === '--',
-    mutate: ({ prefix, start, argument }) => {
-      const op = prefix ? start : argument.end
-      return { start: op, end: op + 2, replacement: '++' }
+    test: node => node.operator === from,
+    mutate: ({ prefix, start: first, argument }, source) => {
+      const start = prefix ? first : nextToken(source, argument.end)
+      return patch(source, { start, end: start + from.length, replacement })
     }
   }
+}
+
+export const updateOperators = [
+  updateSwap('++ → --', '++', '--'),
+  updateSwap('-- → ++', '--', '++')
 ]
 
 export const assignmentMutations = [
@@ -90,12 +91,10 @@ export const nullishCoalescing = [
   logicalOpSwap('?? → ||', '??', '||')
 ]
 
-// The ?. that follows an operand, past whitespace, the closing parentheses of
-// a parenthesised operand and comments (which may hold a ?.). A line comment
-// ends at any line terminator, as `.` does. Sticky, so it matches only from
-// the `lastIndex` set before each use, and leaves `lastIndex` after the ?. it
-// found.
-const OPERATOR_AFTER_OPERAND = /(?:[\s)]|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/.*)*\?\./y
+/** `5.toFixed()` reads the dot as the number's: `5 .toFixed()` doesn't. */
+function dotAfter(text) {
+  return isInteger(text) ? ' .' : '.'
+}
 
 // Babel emits a?.b and a?.[k] as OptionalMemberExpression and a?.() as
 // OptionalCallExpression. Only the link that holds the ?. gets a mutant: in
@@ -111,157 +110,68 @@ export const optionalChaining = [
     test: node => node.optional === true,
     mutate: (node, source) => {
       const isCall = node.type === 'OptionalCallExpression'
-      const operandEnd = (isCall ? node.callee : node.object).end
-      OPERATOR_AFTER_OPERAND.lastIndex = operandEnd
-      OPERATOR_AFTER_OPERAND.exec(source)
-      const start = OPERATOR_AFTER_OPERAND.lastIndex - 2
+      const operand = isCall ? node.callee : node.object
+      const start = nextToken(source, operand.end)
       const isPlainMember = !isCall && !node.computed
-      return { start, end: start + 2, replacement: isPlainMember ? '.' : '' }
+      const text = source.slice(operand.start, start)
+      return {
+        start,
+        end: start + '?.'.length,
+        replacement: isPlainMember ? dotAfter(text) : ''
+      }
     }
   }
 ]
 
-export const negationRemoval = [
-  {
-    name: '!var → var',
-    types: ['UnaryExpression'],
-    test: ({ operator, prefix }) => operator === '!' && prefix,
-    mutate: ({ start, argument }) => ({
-      start,
-      end: argument.start,
-      replacement: ''
-    })
-  }
-]
+export const negationRemoval = [prefixRemoval('!var → var', '!')]
 
-export const bitwiseNotRemoval = [
-  {
-    name: '~x → x',
-    types: ['UnaryExpression'],
-    test: ({ operator, prefix }) => operator === '~' && prefix,
-    mutate: ({ start, argument }) => ({
-      start,
-      end: argument.start,
-      replacement: ''
-    })
+export const bitwiseNotRemoval = [prefixRemoval('~x → x', '~')]
+
+function relationNegation(name, operator) {
+  return {
+    name,
+    types: ['BinaryExpression'],
+    test: node => node.operator === operator,
+    mutate: (node, source, ...rest) => replaceNode(
+      placeOf(node, source, ...rest),
+      `!(${source.slice(node.start, node.end)})`,
+      { type: 'UnaryExpression' })
   }
-]
+}
 
 export const instanceofNegation = [
-  {
-    name: 'x instanceof Y → !(x instanceof Y)',
-    types: ['BinaryExpression'],
-    test: node => node.operator === 'instanceof',
-    mutate: ({ start, end }, source) => ({
-      start,
-      end,
-      replacement: `!(${source.slice(start, end)})`
-    })
-  }
+  relationNegation('x instanceof Y → !(x instanceof Y)', 'instanceof')
 ]
 
-export const typeofRemoval = [
-  {
-    name: 'typeof x → x',
-    types: ['UnaryExpression'],
-    test: ({ operator, prefix }) => operator === 'typeof' && prefix,
-    mutate: ({ start, argument }) => ({
-      start,
-      end: argument.start,
-      replacement: ''
-    })
-  }
-]
+export const typeofRemoval = [prefixRemoval('typeof x → x', 'typeof')]
 
 export const inOperatorNegation = [
-  {
-    name: "'key' in obj → !('key' in obj)",
-    types: ['BinaryExpression'],
-    test: node => node.operator === 'in',
-    mutate: ({ start, end }, source) => ({
-      start,
-      end,
-      replacement: `!(${source.slice(start, end)})`
-    })
-  }
+  relationNegation("'key' in obj → !('key' in obj)", 'in')
 ]
 
-export const logicalShortCircuit = [
-  {
-    name: 'a && b → a',
+/** Leaves one operand, `left` or `right`, in the operation's place. */
+function shortCircuit(name, operator, side) {
+  return {
+    name,
     types: ['LogicalExpression'],
-    test: node => node.operator === '&&',
-    mutate: ({ start, end, left }, source) => ({
-      start, end, replacement: source.slice(left.start, left.end)
-    })
-  },
-  {
-    name: 'a && b → b',
-    types: ['LogicalExpression'],
-    test: node => node.operator === '&&',
-    mutate: ({ start, end, right }, source) => ({
-      start, end, replacement: source.slice(right.start, right.end)
-    })
-  },
-  {
-    name: 'a || b → a',
-    types: ['LogicalExpression'],
-    test: node => node.operator === '||',
-    mutate: ({ start, end, left }, source) => ({
-      start, end, replacement: source.slice(left.start, left.end)
-    })
-  },
-  {
-    name: 'a || b → b',
-    types: ['LogicalExpression'],
-    test: node => node.operator === '||',
-    mutate: ({ start, end, right }, source) => ({
-      start, end, replacement: source.slice(right.start, right.end)
-    })
-  },
-  {
-    name: 'a ?? b → a',
-    types: ['LogicalExpression'],
-    test: node => node.operator === '??',
-    mutate: ({ start, end, left }, source) => ({
-      start, end, replacement: source.slice(left.start, left.end)
-    })
-  },
-  {
-    name: 'a ?? b → b',
-    types: ['LogicalExpression'],
-    test: node => node.operator === '??',
-    mutate: ({ start, end, right }, source) => ({
-      start, end, replacement: source.slice(right.start, right.end)
-    })
+    test: node => node.operator === operator,
+    mutate: (node, ...rest) =>
+      replaceWithPart(placeOf(node, ...rest), node[side])
   }
+}
+
+export const logicalShortCircuit = [
+  shortCircuit('a && b → a', '&&', 'left'),
+  shortCircuit('a && b → b', '&&', 'right'),
+  shortCircuit('a || b → a', '||', 'left'),
+  shortCircuit('a || b → b', '||', 'right'),
+  shortCircuit('a ?? b → a', '??', 'left'),
+  shortCircuit('a ?? b → b', '??', 'right')
 ]
 
 export const unaryMinusRemoval = [
-  {
-    name: 'unary -x → x',
-    types: ['UnaryExpression'],
-    test: ({ operator, prefix, argument }) =>
-      operator === '-'
-      && prefix
-      && argument.type === 'Identifier',
-    mutate: ({ start, argument }) => ({
-      start,
-      end: argument.start,
-      replacement: ''
-    })
-  }
+  prefixRemoval(
+    'unary -x → x', '-', ({ argument }) => argument.type === 'Identifier')
 ]
 
-export const voidRemoval = [
-  {
-    name: 'void expr → expr',
-    types: ['UnaryExpression'],
-    test: ({ operator, prefix }) => operator === 'void' && prefix,
-    mutate: ({ start, argument }) => ({
-      start,
-      end: argument.start,
-      replacement: ''
-    })
-  }
-]
+export const voidRemoval = [prefixRemoval('void expr → expr', 'void')]

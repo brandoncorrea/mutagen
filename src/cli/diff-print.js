@@ -4,10 +4,11 @@
 
 import { isAlive, isKilled } from '../core/mutation-status.js'
 import { accountFor } from '../core/run-account.js'
+import { scoreDelta } from './compare-reports.js'
 import { HEADER_SEPARATOR } from './shared.js'
 
 export function printDiffReport(
-  { beforeFile, afterFile, before, after },
+  { beforeFile, afterFile, before, after, broken, allBroken, notices },
   changes, fileDeltas, out
 ) {
   out.log(`\n${HEADER_SEPARATOR}`)
@@ -17,11 +18,15 @@ export function printDiffReport(
   out.log(`After:  ${afterFile}\n`)
 
   printDiffSummary(out, before, after)
+  printBroken(out, broken)
+  printNotices(out, notices)
   printCategory(out, '✓ NEWLY KILLED', changes.newlyKilled)
   printCategory(out, '✗ REGRESSIONS', changes.regressions)
   printCategory(out, '? NO VERDICT ANY MORE', changes.undecided)
+  printCategory(out, '? NOT COMPARED', changes.notCompared)
   printNewMutants(out, changes.newMutants)
   printRemovedMutants(out, changes.removedMutants)
+  printAllBroken(out, allBroken)
   printFileDeltas(out, fileDeltas)
   out.log(`\n${HEADER_SEPARATOR}\n`)
 }
@@ -40,6 +45,18 @@ function printDiffSummary(out, before, after) {
     `Killed: ${bStats.killed} → ${aStats.killed}`
     + `  |  Survived: ${bStats.survived} → ${aStats.survived}`
   )
+}
+
+function printBroken(out, { before, after }) {
+  if (!before && !after) return
+  const [from, to] = [before, after].map(count => count ?? 'not counted')
+  out.log(`Broken: ${from} → ${to} (did not parse, so not run)`)
+}
+
+function printNotices(out, notices) {
+  if (!notices.length) return
+  out.log(`\n${notices.join('\n')}`)
+  out.log('Such a kill is not compared with what a later version found.')
 }
 
 function printCategory(out, label, results) {
@@ -73,6 +90,13 @@ function printRemovedMutants(out, removedMutants) {
     out.log(`\n- REMOVED MUTANTS: ${removedMutants.length}`)
 }
 
+function printAllBroken(out, allBroken) {
+  if (!allBroken.length) return
+  out.log('\n✗ ALL BROKEN: NO MUTANT PARSES, SO NOT TESTED'
+    + ` (${allBroken.length})`)
+  for (const file of allBroken) out.log(`  ${file}`)
+}
+
 function printFileDeltas(out, fileDeltas) {
   if (!fileDeltas.length) return
   fileDeltas.sort((a, b) => b.delta - a.delta)
@@ -91,13 +115,6 @@ function printFileDelta(out, { label, file, after, before, delta }) {
       `  ${file}: ${formatScore(before)} → ${formatScore(after)}`
       + (delta === null ? '' : ` (${delta.toFixed(1)}%)`)
     )
-}
-
-/** How much a score changed, in tenths; null when either report has none. */
-export function scoreDelta(before, after) {
-  return before === null || after === null
-    ? null
-    : Math.round((after - before) * 10) / 10
 }
 
 function formatScore(score) {

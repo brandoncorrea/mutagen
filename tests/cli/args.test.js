@@ -67,6 +67,12 @@ describe('parseArgs', () => {
       expect(result.help).toMatch(/1 .*errored mutants, a file that could not\s+be parsed/)
     })
 
+    it('says a file none of whose mutants parsed fails a run, with --min-score too', () => {
+      const result = parseArgs(['--help'])
+      expect(result.help).toMatch(/1 [^;]*none\s+of\s+whose\s+mutants\s+parsed[^;]*;\s+with --min-score, all of these but/)
+      expect(result.help).toMatch(/--min-score N\s+Exit 1 if [^-]*none\s+of\s+its\s+mutants\s+parsed/)
+    })
+
     it('says a file whose tests did not pass on the original source fails a run', () => {
       const result = parseArgs(['--help'])
       expect(result.help).toMatch(/1 .*a file that could not\s+be parsed or whose tests did not pass on the original source/)

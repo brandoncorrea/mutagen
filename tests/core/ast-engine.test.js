@@ -192,6 +192,36 @@ describe('ast-engine generateMutations', () => {
     expect(errors).toEqual([])
   })
 
+  it.each([
+    ['a; b =\n  HERE\nb', 3, 'c', 'HERE', 'a; c'],
+    ['a\n  HERE\nb', 0, 'c\n', 'HERE', 'c'],
+    ['a; HERE\nb', 3, 'c', 'a; HERE', 'a; c'],
+    ['a\nHERE', 1, '; c', 'HERE', 'a; c'],
+    ['HERE\nb', 0, '\nc', 'HERE', '']
+  ])('shows what became of %j from %d on', (source, start, replacement, original, mutated) => {
+    const mutator = {
+      name: 'up to HERE',
+      types: ['Identifier'],
+      test: ({ name }) => name === 'HERE',
+      mutate: ({ end }) => ({ start, end, replacement })
+    }
+
+    expect(generateMutations(source, [mutator]))
+      .toEqual([expect.objectContaining({ original, mutated })])
+  })
+
+  it('shows the first line of a node that is changed further down', () => {
+    const mutator = {
+      name: 'last argument → c',
+      types: ['CallExpression'],
+      mutate: ({ arguments: [, { start, end }] }) =>
+        ({ start, end, replacement: 'c' })
+    }
+
+    expect(generateMutations('f(a,\n  b)', [mutator]))
+      .toEqual([expect.objectContaining({ line: 1, original: 'f(a,', mutated: 'f(a,' })])
+  })
+
   it('trims whitespace from original and mutated fields', () => {
     const source = '  if (a === b) {}'
     const mutations = generateMutations(source, [equalityMutator])
@@ -464,6 +494,50 @@ describe('skipNodes', () => {
     const source = 'if (a === b) {}'
     const mutations = generateMutations(source, [equalityMutator], {})
     expect(mutations).toHaveLength(1)
+  })
+})
+
+describe('the ancestors given to a mutator', () => {
+  it('are none for the program, whose parent is null', () => {
+    const given = []
+    generateMutations('a', [{
+      name: 'none',
+      types: ['Program'],
+      mutate: (_node, _source, parent, ancestors) => {
+        given.push({ parent, ancestors })
+        return null
+      }
+    }])
+
+    expect(given).toEqual([{ parent: null, ancestors: [] }])
+  })
+
+  const SOURCE = 'function f(a) { if (a) { return a === b } }'
+  const OUTERMOST_FIRST = [
+    'Program', 'FunctionDeclaration', 'BlockStatement', 'IfStatement',
+    'BlockStatement', 'ReturnStatement'
+  ]
+  const typesOf = nodes => nodes.map(({ type }) => type)
+
+  it('are its own to change: neither its other calls nor other mutators\' are', () => {
+    const given = []
+    const turnRound = (node, source, parent, ancestors) => {
+      given.push(typesOf(ancestors))
+      ancestors.reverse()
+      ancestors.pop()
+    }
+    const turning = {
+      name: 'turning',
+      types: ['BinaryExpression'],
+      test: (...args) => turnRound(...args) ?? true,
+      mutate: (...args) => turnRound(...args) ?? null
+    }
+
+    const mutants = generateMutations(
+      SOURCE, [turning, turning, equalityMutator])
+
+    expect(given).toEqual(Array(4).fill(OUTERMOST_FIRST))
+    expect(mutants.map(({ name }) => name)).toEqual(['=== → !=='])
   })
 })
 

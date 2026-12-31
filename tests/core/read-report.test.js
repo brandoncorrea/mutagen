@@ -24,6 +24,7 @@ const entryRead = entry =>
   read(JSON.stringify({ files: { 'a.js': entry } })).report.files['a.js']
 
 const killed = { status: 'killed', killedBy: ['a.test.js'] }
+const broken = { mutator: 'x → (', line: 1, error: 'Unexpected token (1:3)' }
 
 describe('reading a report back', () => {
   it('says why when there is no such file', () => {
@@ -88,17 +89,32 @@ describe('an entry of a report', () => {
 /** Each status, with an entry that proves it and those that don't. */
 const PROOFS = {
   judged: {
-    proven: [{ mutants: [killed] }, { mutants: [killed], skipped: 1 }],
+    proven: [
+      { mutants: [killed] }, { mutants: [killed], skipped: 1 },
+      { mutants: [killed], brokenMutants: [broken] }
+    ],
     unproven: [{ mutants: [] }, { mutants: [killed], parseError: 'here' }]
   },
   'no-mutants': {
-    proven: [{ mutants: [] }, { mutants: [], total: 0, killed: 0, baseline: 3 }],
+    proven: [
+      { mutants: [] }, { mutants: [], total: 0, killed: 0, baseline: 3 },
+      { mutants: [], brokenMutants: [] }
+    ],
     unproven: [
       { mutants: [killed] }, { mutants: [], parseError: 'here' },
       { mutants: [], skipped: 1 }, { mutants: [], killedBy: ['a.test.js'] },
       { mutants: [], failures: [{ file: 'a.test.js' }] },
       { mutants: [], unfinished: ['a.test.js'] },
-      { mutants: [], errors: ['it broke'] }
+      { mutants: [], errors: ['it broke'] },
+      { mutants: [], brokenMutants: [broken] }
+    ]
+  },
+  'all-broken': {
+    proven: [{ mutants: [], brokenMutants: [broken] }],
+    unproven: [
+      { mutants: [] }, { mutants: [], brokenMutants: [] },
+      { mutants: [killed], brokenMutants: [broken] },
+      { mutants: [], brokenMutants: [broken], parseError: 'here' }
     ]
   },
   'not-parsed': {
@@ -202,10 +218,19 @@ const FIELDS = {
     unchangedSince: ['HEAD', NO_FILLED_TEXT],
     maybeUnparsed: [true, [false, null, 1, 'true', [true], {}]],
     mutants: [[{ status: 'killed' }], NO_OBJECTS],
+    brokenMutants: [[{ mutator: 'x → (' }], NO_OBJECTS],
     killedBy: [['a.test.js'], NO_TEXTS],
     failures: [[{ file: 'a.test.js' }], NO_OBJECTS],
     unfinished: [['b.test.js'], NO_TEXTS],
     errors: [['it broke'], NO_TEXTS]
+  },
+  brokenMutant: {
+    mutator: ['x → (', NO_TEXT],
+    line: [3, NO_COUNT],
+    column: [7, NO_COUNT],
+    original: ['a === b', NO_TEXT],
+    mutated: ['', NO_TEXT],
+    error: ['Unexpected token (1:3)', NO_TEXT]
   },
   survivor: {
     id: ['0a1b2c3d', NO_FILLED_TEXT],
@@ -271,6 +296,12 @@ describe('the shape of a report', () => {
     expect(entryRead({ mutants })).toEqual(DAMAGED)
   })
 
+  it.each(damagesOf('brokenMutant'))('has an entry count as not run on a broken mutant with this %s: %j', (field, value) => {
+    const brokenMutants = [{ ...sound('brokenMutant'), [field]: value }]
+
+    expect(entryRead({ mutants: [killed], brokenMutants })).toEqual(DAMAGED)
+  })
+
   it.each(damagesOf('survivor'))('has no list of survivors on one with this %s: %j', (field, value) => {
     expect(survivorsRead([{ ...sound('survivor'), [field]: value }]))
       .toBeUndefined()
@@ -301,7 +332,7 @@ describe('the report of a run', () => {
     const { path, ...judged } = toSourceEntry('a.js', {
       killed: [mutation], survived: [mutation],
       errored: [{ ...mutation, error: 'it broke down' }]
-    }, { baseline: 12 })
+    }, { baseline: 12, brokenMutants: [sound('brokenMutant')] })
     const { path: _, ...aborted } =
       toAbortedEntry('b.js', { ...evidence, reason: 'its tests fail' })
     const { report } = buildStructuredReport({

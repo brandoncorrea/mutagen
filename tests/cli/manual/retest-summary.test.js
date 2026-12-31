@@ -224,7 +224,7 @@ describe('the end of a retest, when it shows nothing of some mutants', () => {
     const { summary, note } = await endOf(
       {
         [A]: { mutants: [survived(A)] },
-        [B]: { mutants: [ended(B, 'killed')], skipped: 2 }
+        [B]: { brokenMutants: [], mutants: [ended(B, 'killed')], skipped: 2 }
       },
       { [A]: sourceCode, [B]: sourceCode })
 
@@ -254,8 +254,12 @@ describe('a retest of a report that cannot be loaded', () => {
 })
 
 describe('a retest of a report with no survivors', () => {
-  const noSurvivors =
-    { files: { 'src/a.js': { killed: 1, total: 1 } }, survivors: [] }
+  const noSurvivors = {
+    files: {
+      'src/a.js': { mutants: [{ status: 'killed' }], brokenMutants: [] }
+    },
+    survivors: []
+  }
 
   it('says there is nothing to retest', async () => {
     const { logs } = await retest(noSurvivors, sources)

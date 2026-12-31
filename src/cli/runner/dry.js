@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
 import { assignMutationIds } from '../../core/mutation-id.js'
-import { generateMutationsOrWarn } from './shared.js'
+import { generateMutationsOrWarn } from './generate-or-warn.js'
 
 export function dryRun(sourceFile, mutationConfig, targetLine, out) {
   const { mutations } = loadMutationsFromSource(

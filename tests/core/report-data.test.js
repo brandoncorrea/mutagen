@@ -629,6 +629,10 @@ describe('a file that does not parse, in a report', () => {
     expect(output.parseError).toBe('Unexpected token (1:10)')
   })
 
+  it('toSourceEntry says of a file without broken mutants that there are none, which an earlier version did not', () => {
+    expect(toSourceEntry('/project/src/foo.js', {}).brokenMutants).toEqual([])
+  })
+
   it('toSourceEntry gives a file that parses no parseError field', () => {
     expect(toSourceEntry('/project/src/foo.js', {})).not.toHaveProperty('parseError')
   })

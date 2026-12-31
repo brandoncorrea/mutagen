@@ -2,15 +2,11 @@
  * Shared helpers for mutation runners.
  */
 
-import { relative } from 'node:path'
-
 import { preflightBrokenBy } from '../../core/broken-runner.js'
-import { generateMutations } from '../../core/generate.js'
 import {
   PREFLIGHT_LIMIT_MS, PREFLIGHT_TIMED_OUT
 } from '../../core/preflight-limit.js'
 import { resolvesWithin } from '../../core/timeout.js'
-import { isDeclarationFile } from '../../core/type-only.js'
 import { HEADER_SEPARATOR } from '../shared.js'
 import {
   describeLeftOutEnvFiles, describePreflightFailure
@@ -157,31 +153,6 @@ async function runLivePreflight(runner, limit, announce) {
   } catch (error) {
     return preflightBrokenBy(error)
   }
-}
-
-/**
- * Generates the mutations of a source, with the parser's message when it
- * doesn't parse. A source that doesn't parse has none, which looks like a
- * file with nothing to mutate, so it says which file it couldn't parse
- * and why. It says so of a declaration file too, which it leaves out.
- */
-export function generateMutationsOrWarn(out, source, config, options) {
-  const { sourceFile } = options
-  const path = relative(process.cwd(), sourceFile)
-  if (isDeclarationFile(sourceFile))
-    out.log(`${path} holds only types, which get no mutants: it is left out.`)
-  let parseError
-  const mutations = generateMutations(source, config, {
-    ...options,
-    onParseError: error => {
-      parseError = error.message
-      out.error(
-        `Warning: could not parse ${path}: ${parseError}\n`
-        + `  No mutants were generated for it, so it is not tested.\n`
-      )
-    }
-  })
-  return { mutations, parseError }
 }
 
 export function reportMutation(out, total, { number, id, line, name }, status) {

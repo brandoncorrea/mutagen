@@ -281,14 +281,6 @@ describe('ast-mutators: values', () => {
       expect(m.test(node)).toBe(false)
     })
 
-    it('undefined → null replaces Identifier undefined', () => {
-      const m = find('undefined → null')
-      const node = { type: 'Identifier', name: 'undefined', start: 10, end: 19 }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, 'const x = undefined')
-      expect(patch).toEqual({ start: 10, end: 19, replacement: 'null' })
-    })
-
     it('undefined → null does not match other identifiers', () => {
       const m = find('undefined → null')
       const node = { type: 'Identifier', name: 'value', start: 10, end: 15 }

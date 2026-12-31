@@ -43,7 +43,7 @@ describe('createManualRunner', () => {
         [reportPath]: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [
+              brokenMutants: [], mutants: [
                 { status: 'killed' },
                 { status: 'survived' }
               ]
@@ -72,7 +72,7 @@ describe('createManualRunner', () => {
         [src]: sourceCode,
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { baseline: 412, mutants: [{ status: 'killed' }] }
+            'src/a.js': { baseline: 412, brokenMutants: [], mutants: [{ status: 'killed' }] }
           },
           sourceHashes: { 'src/a.js': hashOf(sourceCode) },
           testHashes: {}
@@ -140,7 +140,7 @@ describe('createManualRunner', () => {
 
     it.each([
       ['with no source hashes, as --all --json writes one', {
-        files: { 'src/a.js': { mutants: [{ status: 'killed' }] } }
+        files: { 'src/a.js': { brokenMutants: [], mutants: [{ status: 'killed' }] } }
       }],
       ['that is empty', {}]
     ])('runs every file over a previous report %s', async (_, previousReport) => {
@@ -174,7 +174,7 @@ describe('createManualRunner', () => {
         [src]: sourceCode,
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [{ status: 'killed' }] }
+            'src/a.js': { brokenMutants: [], mutants: [{ status: 'killed' }] }
           },
           sourceHashes: { 'src/a.js': hash },
           testHashes: {}
@@ -202,7 +202,7 @@ describe('createManualRunner', () => {
         [src]: sourceCode,
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [{ status: 'killed' }] }
+            'src/a.js': { brokenMutants: [], mutants: [{ status: 'killed' }] }
           },
           sourceHashes: { 'src/a.js': hash },
           testHashes: {}
@@ -226,8 +226,8 @@ describe('createManualRunner', () => {
         [src]: sourceCode,
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [{ status: 'killed' }] },
-            'src/removed.js': { mutants: [{ status: 'survived' }] }
+            'src/a.js': { brokenMutants: [], mutants: [{ status: 'killed' }] },
+            'src/removed.js': { brokenMutants: [], mutants: [{ status: 'survived' }] }
           },
           sourceHashes: { 'src/a.js': 'stale-hash', 'src/removed.js': 'x' },
           testHashes: {}
@@ -264,7 +264,7 @@ describe('createManualRunner', () => {
         [srcB]: codeB,
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [{ status: 'killed' }] }
+            'src/a.js': { brokenMutants: [], mutants: [{ status: 'killed' }] }
           },
           sourceHashes: {
             'src/a.js': hashOf(codeA),
@@ -312,7 +312,7 @@ describe('createManualRunner', () => {
         [srcC]: codeC,
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [{ status: 'killed' }] }
+            'src/a.js': { brokenMutants: [], mutants: [{ status: 'killed' }] }
             // src/b.js has a matching hash but no entry in files: it was
             // not run, as its tests failed on the original source
           },
@@ -352,7 +352,7 @@ describe('createManualRunner', () => {
         [reportPath]: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [
+              brokenMutants: [], mutants: [
                 { status: 'timeout' },
                 { status: 'survived' }
               ]
@@ -385,7 +385,7 @@ describe('createManualRunner', () => {
         [srcB]: codeB,
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [{ status: 'killed' }, { status: 'survived' }] }
+            'src/a.js': { brokenMutants: [], mutants: [{ status: 'killed' }, { status: 'survived' }] }
           },
           sourceHashes: {
             'src/a.js': hashOf(codeA),
@@ -492,7 +492,7 @@ describe('createManualRunner', () => {
         ['reports/merged.json']: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [
+              brokenMutants: [], mutants: [
                 { id: 'eq1', status: 'killed', name: 'eq', line: 1 },
                 { id: 'eq2', status: 'survived', name: 'eq2', line: 2 }
               ]
@@ -544,8 +544,8 @@ describe('createManualRunner', () => {
         [srcB]: codeB,
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { mutants: [{ status: 'killed' }] },
-            'deleted.js': { mutants: [{ status: 'killed' }] }
+            'src/a.js': { brokenMutants: [], mutants: [{ status: 'killed' }] },
+            'deleted.js': { brokenMutants: [], mutants: [{ status: 'killed' }] }
           },
           sourceHashes: {
             'src/a.js': hashOf(codeA),
@@ -588,7 +588,7 @@ describe('createManualRunner', () => {
         ['reports/custom.json']: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [{ id: 'x1', line: 1, name: '=== → !==', status: 'killed' }]
+              brokenMutants: [], mutants: [{ id: 'x1', line: 1, name: '=== → !==', status: 'killed' }]
             }
             // src/b.js absent from the previous report's files: it was not
             // run, as its tests failed on the original source
@@ -624,7 +624,7 @@ describe('createManualRunner', () => {
         ['reports/custom.json']: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [{ id: 'x1', line: 1, name: '=== → !==', status: 'killed' }]
+              brokenMutants: [], mutants: [{ id: 'x1', line: 1, name: '=== → !==', status: 'killed' }]
             }
           },
           sourceHashes: { 'src/a.js': hash },
@@ -715,7 +715,7 @@ describe('createManualRunner', () => {
         ['reports/custom.json']: JSON.stringify({
           files: {
             'src/a.js': {
-              mutants: [{ status: 'killed', killedBy: ['t.test.js'] }]
+              brokenMutants: [], mutants: [{ status: 'killed', killedBy: ['t.test.js'] }]
             }
           },
           sourceHashes: { 'src/a.js': hash },

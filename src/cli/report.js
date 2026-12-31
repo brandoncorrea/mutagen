@@ -17,6 +17,9 @@ export function printRunReport(out, { path, ...entry }) {
   writeUndecided(out, mutants)
   if (parseError)
     writeNotParsed(out, parseError)
+  else if (account.allBroken)
+    out.log(`\nNOT TESTED: none of its mutants parses,`
+      + ` by a fault of their mutator.`)
   else if (!account.total)
     out.log(`\nNo mutants: there was nothing to test.`)
   else if (account.killed === account.total)
@@ -31,7 +34,7 @@ function writeNotParsed(out, parseError) {
 }
 
 function writeCounts(out, account) {
-  const { total, killed, survived, inconclusive, errored } = account
+  const { total, killed, survived, inconclusive, errored, broken } = account
   out.log(`\n${SECTION_SEPARATOR}`)
   out.log(`MUTATION REPORT`)
   out.log(SECTION_SEPARATOR)
@@ -39,6 +42,7 @@ function writeCounts(out, account) {
     `Total: ${total}  |  Killed: ${killed}  |  Survived: ${survived}`
     + (inconclusive ? `  |  Inconclusive: ${inconclusive}` : '')
     + (errored ? `  |  Errored: ${errored}` : '')
+    + (broken ? `  |  Broken: ${broken}` : '')
   )
   out.log(`Mutation score: ${describeScore(account)}`)
 }

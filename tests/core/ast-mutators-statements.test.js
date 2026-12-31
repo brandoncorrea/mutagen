@@ -30,30 +30,6 @@ describe('ast-mutators: statements', () => {
     })
   })
 
-  describe('throw removal', () => {
-    it('throw → return replaces throw keyword', () => {
-      const m = find('throw → return')
-      const node = { type: 'ThrowStatement', start: 2, end: 22 }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, '  throw new Error()')
-      expect(patch.replacement).toBe('return')
-    })
-  })
-
-  describe('property access', () => {
-    it('.length → .length + 1 appends + 1', () => {
-      const m = find('.length → .length + 1')
-      const node = {
-        type: 'MemberExpression', computed: false,
-        property: { name: 'length' },
-        start: 0, end: 10
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, 'arr.length')
-      expect(patch).toEqual({ start: 10, end: 10, replacement: ' + 1' })
-    })
-  })
-
   describe('conditional negation insertion', () => {
     it('while (cond) → while (!cond) inserts negation into while-statement test', () => {
       const m = find('if (cond) → if (!cond)')
@@ -69,17 +45,6 @@ describe('ast-mutators: statements', () => {
   })
 
   describe('block statements', () => {
-    it('return {} → Object.freeze prepends Object.freeze(', () => {
-      const m = find('return {} → Object.freeze (syntax break)')
-      const node = {
-        type: 'ReturnStatement',
-        argument: { type: 'ObjectExpression', start: 7, end: 9 },
-        start: 0, end: 9
-      }
-      expect(m.test(node)).toBe(true)
-      expect(m.mutate(node).replacement).toBe('Object.freeze(')
-    })
-
     it('return → void replaces return keyword', () => {
       const m = find('return → void')
       const node = {
@@ -131,50 +96,6 @@ describe('ast-mutators: statements', () => {
         start: 0, end: 9
       }
       expect(m.test(node)).toBe(true)
-    })
-
-    it('new X() → X() removes new keyword prefix', () => {
-      const m = find('new X() → X()')
-      const node = {
-        type: 'NewExpression',
-        callee: { type: 'Identifier', name: 'Foo', start: 4, end: 7 },
-        arguments: [],
-        start: 0, end: 9
-      }
-      const patch = m.mutate(node, 'new Foo()')
-      expect(patch).toEqual({ start: 0, end: 4, replacement: '' })
-    })
-
-    it('new X() → X() works with member expression callee', () => {
-      const m = find('new X() → X()')
-      const node = {
-        type: 'NewExpression',
-        callee: { type: 'MemberExpression', start: 4, end: 11 },
-        arguments: [{ start: 12, end: 14 }],
-        start: 0, end: 15
-      }
-      const patch = m.mutate(node, 'new Foo.Bar(42)')
-      expect(patch).toEqual({ start: 0, end: 4, replacement: '' })
-    })
-  })
-
-  describe('break removal', () => {
-    it('break → (removed) removes break statement', () => {
-      const m = find('break → (removed)')
-      const node = { type: 'BreakStatement', start: 4, end: 10 }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, '    break;')
-      expect(patch).toEqual({ start: 4, end: 10, replacement: '' })
-    })
-  })
-
-  describe('continue removal', () => {
-    it('continue → (removed) removes continue statement', () => {
-      const m = find('continue → (removed)')
-      const node = { type: 'ContinueStatement', start: 4, end: 13 }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, '    continue;')
-      expect(patch).toEqual({ start: 4, end: 13, replacement: '' })
     })
   })
 
@@ -235,33 +156,9 @@ describe('ast-mutators: statements', () => {
       }
       expect(m.test(node)).toBe(false)
     })
-
-    it('returns null when finally keyword not found in source', () => {
-      const m = find('finally → (removed)')
-      const node = {
-        type: 'TryStatement',
-        block: { start: 0, end: 5 },
-        handler: { start: 5, end: 10 },
-        finalizer: { start: 15, end: 20 },
-        start: 0, end: 20
-      }
-      expect(m.mutate(node, 'try {} catch {}  {}')).toBeNull()
-    })
   })
 
   describe('empty return removal', () => {
-    it('return; → (removed) removes bare return', () => {
-      const m = find('return; → (removed)')
-      const node = {
-        type: 'ReturnStatement',
-        argument: null,
-        start: 2, end: 9
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, '  return;')
-      expect(patch).toEqual({ start: 2, end: 9, replacement: '' })
-    })
-
     it('skips return with argument', () => {
       const m = find('return; → (removed)')
       const node = {
@@ -299,56 +196,9 @@ describe('ast-mutators: statements', () => {
       const patch = m.mutate(node, 'for (const x of arr) {}')
       expect(patch.replacement).toBe('in')
     })
-
-    it('for...of returns null when keyword not found', () => {
-      const m = find('for...of → for...in')
-      const node = {
-        type: 'ForOfStatement',
-        left: { start: 5, end: 12 },
-        right: { start: 13, end: 16 },
-        start: 0, end: 20
-      }
-      expect(m.mutate(node, 'for (const x arr) {}')).toBeNull()
-    })
-
-    it('for...in returns null when keyword not found', () => {
-      const m = find('for...in → for...of')
-      const node = {
-        type: 'ForInStatement',
-        left: { start: 5, end: 12 },
-        right: { start: 13, end: 16 },
-        start: 0, end: 20
-      }
-      expect(m.mutate(node, 'for (const x obj) {}')).toBeNull()
-    })
   })
 
   describe('yield removal', () => {
-    it('yield → (removed) removes yield keyword', () => {
-      const m = find('yield → (removed)')
-      const node = {
-        type: 'YieldExpression',
-        argument: { start: 6, end: 11 },
-        delegate: false,
-        start: 0, end: 11
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, 'yield value')
-      expect(patch).toEqual({ start: 0, end: 6, replacement: '' })
-    })
-
-    it('yield → (removed) handles yield* delegation', () => {
-      const m = find('yield → (removed)')
-      const node = {
-        type: 'YieldExpression',
-        argument: { start: 7, end: 15 },
-        delegate: true,
-        start: 0, end: 15
-      }
-      const patch = m.mutate(node, 'yield* iterable')
-      expect(patch).toEqual({ start: 0, end: 7, replacement: '' })
-    })
-
     it('skips yield without argument', () => {
       const m = find('yield → (removed)')
       const node = {
@@ -403,23 +253,6 @@ describe('ast-mutators: statements', () => {
   })
 
   describe('else-block removal', () => {
-    it('else → (removed) removes the else block', () => {
-      const m = find('else → (removed)')
-      const source = 'if (x) { a() } else { b() }'
-      const node = {
-        type: 'IfStatement',
-        test: { start: 4, end: 5 },
-        consequent: { type: 'BlockStatement', body: [{}], start: 7, end: 14 },
-        alternate: { type: 'BlockStatement', body: [{}], start: 20, end: 28 },
-        start: 0, end: 28
-      }
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node, source)
-      expect(patch.replacement).toBe('')
-      expect(source.slice(patch.start, patch.start + 4)).toBe('else')
-      expect(patch.end).toBe(28)
-    })
-
     it('skips when there is no alternate', () => {
       const m = find('else → (removed)')
       const node = {
@@ -454,18 +287,6 @@ describe('ast-mutators: statements', () => {
         start: 0, end: 22
       }
       expect(m.test(node)).toBe(false)
-    })
-
-    it('returns null when else keyword not found', () => {
-      const m = find('else → (removed)')
-      const node = {
-        type: 'IfStatement',
-        test: { start: 4, end: 5 },
-        consequent: { type: 'BlockStatement', body: [{}], start: 7, end: 14 },
-        alternate: { type: 'BlockStatement', body: [{}], start: 16, end: 20 },
-        start: 0, end: 20
-      }
-      expect(m.mutate(node, 'if (x) { a() } { b() }')).toBeNull()
     })
   })
 

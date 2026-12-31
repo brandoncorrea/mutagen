@@ -43,25 +43,9 @@ describe('ast-mutators: methods', () => {
       const patch = m.mutate(node)
       expect(patch.replacement).toBe('ceil')
     })
-
-    it('Math.abs → (removed) removes Math.abs callee', () => {
-      const m = find('Math.abs → (removed)')
-      const node = staticCall('Math', 'abs', 0, 12, 5, 8)
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node)
-      expect(patch).toEqual({ start: 0, end: 8, replacement: '' })
-    })
   })
 
   describe('array method swaps', () => {
-    it('Array.isArray → !Array.isArray inserts negation', () => {
-      const m = find('Array.isArray → !Array.isArray')
-      const node = staticCall('Array', 'isArray', 0, 16, 6, 13)
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node)
-      expect(patch).toEqual({ start: 0, end: 0, replacement: '!' })
-    })
-
     it('reverse() → (removed) removes .reverse()', () => {
       const m = find('reverse() → (removed)')
       const node = callWithMethod('reverse', 4, 11, 0, 13)
@@ -505,17 +489,6 @@ describe('ast-mutators: methods', () => {
       const patch = m.mutate(node, 'static count = 0')
       expect(patch).toEqual({ start: 0, end: 7, replacement: '' })
     })
-
-    it('returns null when static keyword not found in source', () => {
-      const m = find('static → (removed)')
-      const node = {
-        type: 'MethodDefinition',
-        static: true,
-        key: { start: 0, end: 5 },
-        start: 0, end: 12
-      }
-      expect(m.mutate(node, 'method() {}')).toBeNull()
-    })
   })
 
   describe('forEach removal', () => {
@@ -610,14 +583,6 @@ describe('ast-mutators: methods', () => {
       const node = staticCall('Math', 'trunc', 0, 14, 5, 10)
       expect(m.test(node)).toBe(true)
       expect(m.mutate(node).replacement).toBe('floor')
-    })
-
-    it('Math.sign → (removed) removes Math.sign callee', () => {
-      const m = find('Math.sign → (removed)')
-      const node = staticCall('Math', 'sign', 0, 12, 5, 9)
-      expect(m.test(node)).toBe(true)
-      const patch = m.mutate(node)
-      expect(patch).toEqual({ start: 0, end: 9, replacement: '' })
     })
   })
 

@@ -29,10 +29,13 @@ function regexCharMutator(name, char, replacement) {
     types: ['RegExpLiteral'],
     test: node => hasUnescapedChar(node.pattern, char),
     mutate: ({ pattern, start }, _source) => {
-      const patternOffset = findUnescapedInPattern(pattern, char)
-      if (patternOffset === -1) return null
-      const sourcePos = start + 1 + patternOffset
-      return { start: sourcePos, end: sourcePos + 1, replacement }
+      const sourcePos = start + 1 + findUnescapedInPattern(pattern, char)
+      return {
+        start: sourcePos,
+        end: sourcePos + 1,
+        // Without its only character, `/^/` would be the comment `//`
+        replacement: pattern === char && !replacement ? '(?:)' : replacement
+      }
     }
   }
 }

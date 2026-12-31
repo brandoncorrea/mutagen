@@ -60,8 +60,8 @@ function unjudgedPart(entry, survivorCount) {
 }
 
 function isUntested(entry) {
-  const { unparsed, aborted, notRun } = accountFor({ file: entry })
-  return Boolean(unparsed || aborted || notRun)
+  const { unparsed, allBroken, aborted, notRun } = accountFor({ file: entry })
+  return Boolean(unparsed || allBroken || aborted || notRun)
 }
 
 const COUNTS_ALONE = untestedEntry(

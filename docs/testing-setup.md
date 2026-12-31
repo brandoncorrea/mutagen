@@ -24,6 +24,15 @@ Tests live in a `tests/` directory that mirrors the `src/` structure:
 src/
   core/
     ast-engine.js
+    mutant-syntax.js            ← whether a mutant parses, by its whole source, and why not
+    neighbours.js               ← what stands beside a change, and the semicolons that keep it apart
+    syntax-tree.js              ← the nodes directly in a node, and all below it
+    mutant-text.js              ← a mutant's text, and what tells it from another's
+    parse-source.js             ← a source as TypeScript reads its file, by its extension
+    mutators/                   ← the built-in mutators
+      patches.js                ← puts one expression in the place of another
+      brackets.js               ← when that needs brackets
+      positions.js              ← what a node is where it stands
     mutation-status.js
     judge-mutant.js             ← a mutant's status, from what failed in its run
     failure-cause.js            ← what failed a test: an error, or a time limit
@@ -36,7 +45,11 @@ src/
     args.js
     dispatch.js
     retest.js
+    diff.js
+    compare-reports.js          ← what changed from one report to another
+    earlier-version.js          ← which kills of an earlier version's report show nothing of the tests
     runner/
+      generate-or-warn.js       ← a source's mutants, and a warning of what doesn't parse
       single.js
       parallel.js
       worker.js                 ← a temp copy, and a runner in it, both new after a stopped run
@@ -56,6 +69,17 @@ src/
 tests/
   core/
     ast-engine.test.js
+    broken-mutants.test.js      ← what the engine makes of a mutant that doesn't parse, or is there already
+    mutant-syntax.test.js       ← what only the whole source refuses, or takes
+    neighbours.test.js          ← what is beside a change is still what it was, or the mutant is told of
+    change-text.js              ← changeText(code, [text, replacement]): what the engine makes of one change
+    every-place.test.js         ← every expression in every place, and every line's end beside every beginning: only the parser says what is right
+    read-source.js              ← what the parser reads in a source, as a text to compare
+    mutants-in-place.test.js    ← what each mutator makes where only the right text parses
+    ast-mutators-parse.test.js  ← every built-in mutator over the samples: each mutant parses, and is there once
+    ast-mutators-helpers.js     ← find(name), mutantsBy(name, source), and nodes made by hand
+    built-in-mutants.js         ← all that the built-in mutators make of a file, held against the parser alone
+    samples/                    ← a source each in JavaScript, JSX, TypeScript and TSX; every-mutator.js has something for each mutator to change
     report-data.test.js
     pool.test.js
     stop-timed-out-run.test.js
@@ -68,6 +92,7 @@ tests/
     manual/
       batch.test.js             ← integration tests using createManualRunner
       dispatch-core.test.js
+      broken-mutants.test.js    ← mutants that don't parse, by a custom mutator: told of in every mode, in no score
       helpers.js                ← manual-test-specific helpers
     runner/
       single.test.js
@@ -87,6 +112,7 @@ tests/
     vitest-helpers.js           ← vitest runner mock utilities
     reported-tasks.js           ← stand-ins for the tests, suites and modules Vitest gives its reporters
   integration/                  ← npm run test:integration
+    own-mutants.test.js         ← every built-in mutator over mutagen's own sources: each mutant parses, and is there once
     vitest-real.test.js         ← the vitest runner on real Vitest
     vitest-real-timeout.test.js
     vitest-workers-real.test.js ← the worker tracker on real processes

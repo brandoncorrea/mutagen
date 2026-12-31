@@ -10,12 +10,14 @@ import { assignMutationIds } from '../core/mutation-id.js'
 import { readReport } from '../core/read-report.js'
 import { untestedEntry, writeStructuredReportFile } from '../core/report-data.js'
 import { accountFor, SOURCE_STATUS } from '../core/run-account.js'
-import { runSingle, runParallel } from './runner/index.js'
-import { generateMutationsOrWarn, leftOutNote } from './runner/shared.js'
+import { noticeOfUnsoundKills } from './earlier-version.js'
 import {
   loadRetestTargets, NONE_FOUND, retestProblem, unjudgedIn, unvouchedIn,
   withUnjudged
 } from './retest-targets.js'
+import { generateMutationsOrWarn } from './runner/generate-or-warn.js'
+import { runSingle, runParallel } from './runner/index.js'
+import { leftOutNote } from './runner/shared.js'
 import {
   displayPath, isString, parallelWorkerCount, HEADER_SEPARATOR
 } from './shared.js'
@@ -58,7 +60,8 @@ export async function runRetest(runContext, parsed) {
   const survivorIdsByFile = loadRetestTargets(report)
   const unjudged = unjudgedIn(report, survivorIdsByFile)
   const unvouched = unvouchedIn(report, survivorIdsByFile, unjudged)
-  const notice = noticeOfUnvouched(unvouched)
+  const notice = [noticeOfUnvouched(unvouched), noticeOfUnsoundKills(report)]
+    .filter(Boolean).join('\n')
   if (!survivorIdsByFile.size && !Object.keys(unjudged).length)
     return {
       nothingToDo: 'No survivors in report — nothing to retest.', note: notice
@@ -120,10 +123,10 @@ async function retestFiles(survivorIdsByFile, options) {
  */
 async function retestOneFile(file, survivorIds, options) {
   const { out } = options
-  const { entry, matched, skipped, absPath } =
+  const { entry, matched, brokenMutants, skipped, absPath } =
     loadRetestMutations(file, survivorIds, options)
   const skips = skipped ? { skipped } : {}
-  if (entry) return { ...entry, ...skips }
+  if (entry) return { ...entry, brokenMutants, ...skips }
 
   out.log(`  ${file}: retesting ${matched.length} mutation(s)`)
 
@@ -137,7 +140,8 @@ async function retestOneFile(file, survivorIds, options) {
     noteLeftOut: options.noteLeftOut,
     survivorsOnly: false,
     out,
-    retestMutations: matched
+    retestMutations: matched,
+    brokenMutants
   }
 
   const { path, ...retested } = await runResult(options, opts)
@@ -153,13 +157,14 @@ function loadRetestMutations(file, survivorIds, { mutationConfig, out }) {
   const source = readSource(absPath)
   if (source === undefined) {
     out.error(`  Skipping ${file} — file not found\n`)
-    return { entry: FILE_GONE, skipped: survivorIds.size }
+    return { entry: FILE_GONE, brokenMutants: [], skipped: survivorIds.size }
   }
 
-  const { mutations: allMutations, parseError } = generateMutationsOrWarn(
-    out, source, mutationConfig, { sourceFile: absPath }
-  )
-  if (parseError) return { entry: { mutants: [], parseError } }
+  const { mutations: allMutations, brokenMutants, parseError } =
+    generateMutationsOrWarn(
+      out, source, mutationConfig, { sourceFile: absPath }
+    )
+  if (parseError) return { entry: { mutants: [], parseError }, brokenMutants }
 
   assignMutationIds(allMutations, displayPath(file))
   const { matched, skipped } = filterMutationsToSurvivors(
@@ -172,9 +177,13 @@ function loadRetestMutations(file, survivorIds, { mutationConfig, out }) {
       + ` (line shifted or code changed)`
     )
 
-  if (!matched.length) return { entry: NONE_FOUND, skipped }
+  if (!matched.length) {
+    const isAllBroken = !allMutations.length && brokenMutants.length
+    const entry = isAllBroken ? { mutants: [] } : NONE_FOUND
+    return { entry, brokenMutants, skipped }
+  }
 
-  return { matched, skipped, absPath }
+  return { matched, brokenMutants, skipped, absPath }
 }
 
 const FILE_GONE =

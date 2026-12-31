@@ -84,6 +84,8 @@ const PROOFS = {
   [SOURCE_STATUS.JUDGED]: ({ mutants, parseError }) =>
     mutants.length && !parseError,
   [SOURCE_STATUS.NO_MUTANTS]: hasNoResult,
+  [SOURCE_STATUS.ALL_BROKEN]: ({ mutants, brokenMutants, parseError }) =>
+    brokenMutants?.length && !mutants.length && !parseError,
   [SOURCE_STATUS.NOT_PARSED]: ({ parseError }) => parseError,
   // By a retest that found none of its survivors, or by --changed, or by a
   // retest whose report can't tell whether it parsed
@@ -94,7 +96,7 @@ const PROOFS = {
 /** Whether nothing in the entry says that a run found something. */
 function hasNoResult(entry) {
   const { mutants, parseError, skipped, ...rest } = entry
-  const { killedBy, failures, unfinished, errors } = rest
-  return !mutants.length && !parseError && !skipped
+  const { brokenMutants, killedBy, failures, unfinished, errors } = rest
+  return !mutants.length && !brokenMutants?.length && !parseError && !skipped
     && !killedBy && !failures && !unfinished && !errors
 }

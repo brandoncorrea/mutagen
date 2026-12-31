@@ -235,7 +235,7 @@ function reportAfterAborting(abortedSource) {
   }
   return {
     'reports/mutation/manual-report.json': JSON.stringify({
-      files: { 'src/strong.js': { mutants: [killedMutant] } },
+      files: { 'src/strong.js': { brokenMutants: [], mutants: [killedMutant] } },
       sourceHashes: {
         [abortedSource]: hashOf(sourceCode),
         'src/strong.js': hashOf(sourceCode)

@@ -127,7 +127,7 @@ describe('the exit code of --incremental, when the last report says a source did
       'reports/mutation/manual-report.json': JSON.stringify({
         files: {
           'src/bad.js': badEntry,
-          'src/good.js': { mutants: [killedMutant] }
+          'src/good.js': { brokenMutants: [], mutants: [killedMutant] }
         },
         sourceHashes: {
           'src/bad.js': hashOf('const a = ;'),

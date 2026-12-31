@@ -7,6 +7,7 @@ import { mutantsWith } from '../cli/helpers.js'
 
 const judged = counts => ({ mutants: mutantsWith(counts) })
 const NOT_PARSED = { mutants: [], parseError: 'Unexpected token (1:10)' }
+const BROKEN = { mutator: 'x → (', line: 1, error: 'Unexpected token (1:3)' }
 const untested = status => ({ status, reason: 'why', mutants: [] })
 
 describe('the status of a source', () => {
@@ -14,6 +15,12 @@ describe('the status of a source', () => {
     ['judged, when it has mutants', judged({ killed: 1 }), 'judged'],
     ['no-mutants, when it has none', judged({}), 'no-mutants'],
     ['not-parsed, when it has a parse error', NOT_PARSED, 'not-parsed'],
+    ['all-broken, when none of those it got parsed',
+      { mutants: [], brokenMutants: [BROKEN] }, 'all-broken'],
+    ['judged, when only some of them did not parse',
+      { ...judged({ killed: 1 }), brokenMutants: [BROKEN] }, 'judged'],
+    ['no-mutants, when it got none, broken or not',
+      { mutants: [], brokenMutants: [] }, 'no-mutants'],
     ['the one its entry gives', untested('aborted'), 'aborted'],
     ['judged, for a last report\'s counts alone', { killed: 1, total: 2 }, 'judged'],
     ['no-mutants, for a last report\'s empty entry', {}, 'no-mutants']
@@ -103,6 +110,18 @@ describe('the account of a run', () => {
     })
   })
 
+  it('counts the mutants that did not parse apart from the total and the score', () => {
+    const account = accountFor({
+      'a.js': { ...judged({ killed: 1, survived: 1 }), brokenMutants: [BROKEN] },
+      'b.js': { mutants: [], brokenMutants: [BROKEN, BROKEN] },
+      'c.js': { mutants: [], brokenMutants: [] }
+    })
+
+    expect(account).toMatchObject({
+      broken: 3, allBroken: 1, notRun: 0, total: 2, killed: 1, score: 50
+    })
+  })
+
   it('totals the survivors a retest did not find', () => {
     const account = accountFor({
       'a.js': { ...judged({ killed: 1 }), skipped: 2 },
@@ -136,6 +155,22 @@ describe('whether a run may pass', () => {
   ])('is not so when %s, whatever the least score', (_name, files) => {
     expect(passes(files)).toBe(false)
     expect(passes(files, 0)).toBe(false)
+  })
+
+  it('is so with every mutant killed beside some that did not parse', () => {
+    const files = { 'a.js': { ...judged({ killed: 1 }), brokenMutants: [BROKEN] } }
+
+    expect(accountFor(files).passed).toBe(true)
+  })
+
+  it('is not so when no mutant of a source parsed, whatever the least score', () => {
+    const files = {
+      'a.js': judged({ killed: 1 }),
+      'b.js': { mutants: [], brokenMutants: [BROKEN] }
+    }
+
+    expect(accountFor(files).passed).toBe(false)
+    expect(accountFor(files, 0).passed).toBe(false)
   })
 
   it.each(['survived', 'inconclusive'])('is not so when a mutant is %s and no least score is given', verdict => {

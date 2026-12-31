@@ -5,6 +5,7 @@
 
 import { identityOf } from '../core/mutation-id.js'
 import { isKilled, isAlive } from '../core/mutation-status.js'
+import { isOfEarlierVersion } from './earlier-version.js'
 import { HEADER_SEPARATOR } from './shared.js'
 import { printScoreAndNotes } from './summary.js'
 
@@ -42,9 +43,10 @@ export function printIncrementalHeader(
 }
 
 /** Why sources that did not change are run again, if any are. */
-function rerunNotes({ testChanges, noVerdict }) {
+function rerunNotes({ testChanges, unsoundKills, noVerdict }) {
   const notes = [
     [testChanges, 'from test changes'],
+    [unsoundKills, 'with kills an earlier version counted'],
     [noVerdict, 'with no verdict last run']
   ].filter(([count]) => count).map(([count, why]) => `${count} ${why}`)
   return notes.length ? ` (${notes.join(', ')})` : ''
@@ -66,38 +68,43 @@ export function printAllCachedSummary(out, account) {
   out.log(`${HEADER_SEPARATOR}\n`)
 }
 
+/**
+ * How the results differ from the last report's. A survivor is a regression
+ * if it was killed, or not there. In a source whose results are an earlier
+ * version's it is notCompared: a kill there may be none, and mutants that
+ * this version makes may be new, though no test changed.
+ */
 export function computeDeltas(
   previousReport, newFileResults, classification
 ) {
   if (!previousReport) return
 
-  const { unchangedSources } = classification
-  const fixes = []
-  const regressions = []
-
   const previousIndex = buildMutantIndex(previousReport)
+  const deltas = { fixes: [], regressions: [], notCompared: [] }
 
-  for (const [filePath, fileData] of Object.entries(newFileResults)) {
-    if (!fileData.mutants) continue
-    for (const mutant of fileData.mutants) {
-      const prevStatus = previousIndex.get(identityOf(filePath, mutant))
-      const entry = {
-        file: filePath,
-        line: mutant.line || 0,
-        name: mutant.name
-      }
-
-      if (prevStatus && isAlive(prevStatus) && isKilled(mutant))
-        fixes.push(entry)
-      else if (isAlive(mutant) && (!prevStatus || isKilled(prevStatus)))
-        regressions.push(entry)
+  for (const [file, { mutants = [] }] of Object.entries(newFileResults)) {
+    const previousEntry = previousReport.files[file]
+    const isEarlier = previousEntry && isOfEarlierVersion(previousEntry)
+    const fallen = isEarlier ? 'notCompared' : 'regressions'
+    for (const mutant of mutants) {
+      const { line = 0, name } = mutant
+      const change =
+        changeOf(previousIndex.get(identityOf(file, mutant)), mutant, fallen)
+      if (change) deltas[change].push({ file, line, name })
     }
   }
 
-  const rerunFiles = Object.keys(newFileResults)
-  const cachedFiles = [...unchangedSources]
+  return {
+    ...deltas,
+    rerunFiles: Object.keys(newFileResults),
+    cachedFiles: [...classification.unchangedSources]
+  }
+}
 
-  return { fixes, regressions, rerunFiles, cachedFiles }
+/** The delta the mutant is, if any: a fix, or `fallen` if it survives anew. */
+function changeOf(previous, mutant, fallen) {
+  if (previous && isAlive(previous) && isKilled(mutant)) return 'fixes'
+  if (isAlive(mutant) && (!previous || isKilled(previous))) return fallen
 }
 
 function buildMutantIndex(report) {
