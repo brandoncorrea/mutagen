@@ -21,7 +21,7 @@ vi.setConfig({
   hookTimeout: REAL_VITEST_TIMEOUT
 })
 
-const LEFT_OUT = /Left out of mutagen's copy of the project.*\n {2}\.env\n.*copyAnyway/
+const LEFT_OUT = /Left out of mutagen's copy of the project.*\n {2}\.env \(may hold live keys\)\n.*copyAnyway/
 
 const MUTAGEN = 'node_modules/@bwawan/mutagen/src/bin/mutagen.js'
 

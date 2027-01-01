@@ -5,7 +5,7 @@
 
 import { resolve } from 'node:path'
 
-import { copyAnywayError } from '../core/env-files.js'
+import { copyAnywayError } from '../core/copy-anyway.js'
 import { configPreflightTimeoutError } from '../core/preflight-limit.js'
 import { accountFor } from '../core/run-account.js'
 import { diffReports } from './diff.js'

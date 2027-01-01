@@ -3,7 +3,8 @@
  * leaves out.
  */
 
-import { GitError, gitUnchanged } from '../core/git-changed.js'
+import { GitError } from '../core/git.js'
+import { gitUnchanged } from '../core/git-changed.js'
 import { unchangedEntry } from '../core/report-data.js'
 import { displayPath } from './shared.js'
 

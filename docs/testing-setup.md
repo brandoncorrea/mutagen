@@ -45,6 +45,16 @@ src/
     pool.js
     stop-timed-out-run.js       ← stops a run that timed out, and starts the runner again
     close-runner.js             ← close() within its limit
+    temp-copy.js                ← makes a copy of the project, from what the files below say
+    project-contents.js         ← what goes into the copy, and what stays out, with why
+    git-ignored.js              ← what git ignores, as git itself says
+    copy-anyway.js              ← the config's copyAnyway
+    installed-packages.js       ← what of a node_modules goes in, a link for each package
+    copied-links.js             ← where a link leads in the copy
+    command-files.js            ← the files of node_modules/.bin
+    source-in-copy.js           ← whether the copy holds a source to mutate
+    copy-folder.js              ← a copy's folder, named after its process, and those left behind
+    process-start.js            ← whether a process runs, and since when
   cli/
     main.js                     ← what the command runs: loads the config
     args.js
@@ -74,7 +84,8 @@ src/
   bin/
     mutagen.js                  ← the command: sees that it runs on Bun, then loads cli/main.js
 tests/
-  runtime.test.js               ← the unit tests run on Bun
+  runtime.test.js               ← the unit tests run on Bun, each file with a temp folder of its own
+  own-temp-folder.js            ← gives it that folder, so that no mutant can remove what is in the system's
   bin/
     mutagen.test.js             ← the command, on Bun and on a stand-in for Node
   core/
@@ -94,6 +105,15 @@ tests/
     pool.test.js
     stop-timed-out-run.test.js
     close-runner.test.js
+    git.test.js                 ← which repository git is asked about, in a real hook too
+    invented-project.js         ← a project on the real file system
+    temp-copy.test.js           ← the copy's folder, and its paths
+    temp-copy-contents.test.js  ← what goes in and what stays out
+    temp-copy-env-files.test.js
+    temp-copy-packages.test.js  ← its node_modules
+    temp-copy-junctions.test.js ← a copy made without the right to make symbolic links on Windows
+    temp-copy-sources.test.js   ← which sources can be mutated in it
+    copy-folder.test.js         ← which copies are removed, and which never
   cli/
     args.test.js
     shared.test.js
@@ -102,6 +122,7 @@ tests/
     manual/
       batch.test.js             ← integration tests using createManualRunner
       dispatch-core.test.js
+      left-out-of-the-copy.test.js ← what is said of what the copy is without, in every mode
       broken-mutants.test.js    ← mutants that don't parse, by a custom mutator: told of in every mode, in no score
       helpers.js                ← manual-test-specific helpers
     runner/
@@ -137,6 +158,9 @@ tests/
     time-limits.test.js         ← a mutant that is too slow for its tests, and a runner whose error says "timed out"; on Windows too
     after-a-time-limit.test.js  ← what still counts as a kill once time has run out, hook by hook; on Windows too
     mutagen-env-files.test.js   ← a project that reads its .env file: told that it was left out, and run when copyAnyway names it
+    workspace-packages.test.js  ← a test in one package kills the mutants of another, and the project stays as it was; on Windows too
+    installed-by-pnpm.test.js   ← a test that has pnpm install in the copy leaves the project's node_modules as it was
+    installed-by-bun.test.js    ← so it does in a workspace that Bun installed, in both its layouts
     real-vitest/                ← fixture projects and the runner process
 ```
 
@@ -231,6 +255,12 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 
 ## Shared Test Helpers
 
+### `tests/core/invented-project.js`
+
+| Export | Purpose |
+|--------|---------|
+| `createInventedProject()` | An empty project on the real file system, away from the machine's git settings: `root`, `folder` (which holds it, and what a test puts beside it), `write(files)`, `makeFolder(path)`, `linkFolder(path, target)`, `git(args, path)`, `remove()` |
+
 ### `tests/cli/helpers.js`
 
 | Export | Purpose |
@@ -240,7 +270,7 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | `noop` | Silent output object: `{ log: () => {}, error: () => {} }` |
 | `fakeRunner(results)` | Mock runner with queued `run()` results |
 | `runnerAfterPreflight(run)` | A runner whose preflight passes, and whose later runs are the `run` mock |
-| `fakeWorktree(root)` | Mock temp copy with `resolve`, `mapPaths`, `cleanup` |
+| `fakeWorktree(root)` | Mock temp copy with `resolve`, `whyWithout`, `mapPaths`, `cleanup` |
 | `outcomes(lists)` | A pool's outcomes: the lists given, the rest empty |
 | `createTestRunner(config)` | Wraps `createManualRunner` with silent output |
 | `mockFs(readFileSync, files)` | Sets up `readFileSync` mock to return file contents |
@@ -305,7 +335,7 @@ instead. They take a few seconds each, so they run apart from the unit tests
 |--------|---------|
 | `createFixtureProject(fixture)` | Builds the project (async); `writeSource`, `writeFile(path, text)`, `resolve`, `throughSymlink()` (a path to the project through a symlink), `testFilesRun`, `forgetRuns`, `vitestStarts()` (how many Vitests started on a config that `recordStartOfVitest()` begins), `stuckWorkersFound()` (what a test file that `checkForStuckWorkers()` begins found of each worker stuck in a loop before it: `ended` or `running`), `remove` (the teardown) |
 | `buildProject(root, files)` | Builds such a project alone, on any platform, with nothing to end a process left running in it: for a test whose runs end by themselves |
-| `createProjectAnywhere(files)` | Such a project in a temp directory, for a test that runs on Windows too: `root`, `resolve`, `write(path, text)`, `linkedRoot()` (its root through a symlink, or a junction on Windows), `git(...args)` (in the folder that holds the project's), `installMutagen()` (has Bun install it, and so its command), `installPackage(name, files)` (likewise, a package made of these files), `runBun(args)` (its exit code and output), `runMutagen(args)` (its exit code and output, its report, and the mutants of the first source in it), `copiesLeft()` (the copies of the project mutagen has left behind), `runMutagenForOutput(args)` (its exit code and output), `installVitestThatOnlySaysItIs(version)`, `remove` |
+| `createProjectAnywhere(files)` | Such a project in a temp directory, for a test that runs on Windows too: `root`, `resolve`, `write(path, text)`, `linkedRoot()` (its root through a symlink, or a junction on Windows), `state(folders)` (what git says of it, and every entry of those folders, to compare before and after a run), `git(...args)` (in the folder that holds the project's), `installMutagen()` (has Bun install it, and so its command), `installPackage(name, files)` (likewise, a package made of these files), `runBun(args)` (its exit code and output), `runMutagen(args)` (its exit code and output, its report, and the mutants of the first source in it), `copiesLeft()` (the copies of the project mutagen has left behind), `runMutagenForOutput(args)` (its exit code and output), `installVitestThatOnlySaysItIs(version)`, `remove` |
 | `mathProject()` and others in `fixtures.js` | Fixture projects; the source under mutation is `src/math.js` |
 | `MATH_MUTANTS` | Mutants of `src/math.js`, named for what the code does |
 | `ORIGINAL_MATH`, `ORIGINAL_TOTAL` | The originals of `src/math.js` and `src/total.js`, to write back after a mutant |

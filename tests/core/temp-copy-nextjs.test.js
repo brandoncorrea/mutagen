@@ -1,6 +1,6 @@
 /**
  * Tests for temp-copy.js — Next.js path aliases, next/jest SWC
- * transform, symlinked node_modules, and copied config resolution.
+ * transform, installed packages, and copied config resolution.
  */
 
 import { describe, it, expect, afterEach } from 'vitest'
@@ -8,9 +8,7 @@ import {
   existsSync,
   readFileSync,
   writeFileSync,
-  mkdirSync,
-  lstatSync,
-  realpathSync
+  mkdirSync
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -234,28 +232,9 @@ describe('temp-copy with Next.js project', () => {
     })
   })
 
-  describe('symlinked node_modules with next/jest', () => {
-    it('node_modules is a symlink, not a copy', () => {
-      const project = withProject()
-      const wt = tracked(createTempCopy(project))
-
-      const nmPath = join(wt.root, 'node_modules')
-      expect(existsSync(nmPath)).toBe(true)
-      expect(lstatSync(nmPath).isSymbolicLink()).toBe(true)
-    })
-
-    it('symlink points to original node_modules', () => {
-      const project = withProject()
-      const wt = tracked(createTempCopy(project))
-
-      const target = realpathSync(join(wt.root, 'node_modules'))
-      expect(target).toBe(
-        realpathSync(join(project, 'node_modules'))
-      )
-    })
-
+  describe('installed packages with next/jest', () => {
     it(
-      'next/jest is accessible through symlinked node_modules',
+      'next/jest is there',
       () => {
         const project = withProject()
         const wt = tracked(createTempCopy(project))
@@ -274,7 +253,7 @@ describe('temp-copy with Next.js project', () => {
     )
 
     it(
-      'next package.json is accessible through symlink',
+      'next\'s package.json is there',
       () => {
         const project = withProject()
         const wt = tracked(createTempCopy(project))

@@ -107,7 +107,7 @@ Mutagen tests commonly need:
 - **Test mutators** — a small set of AST mutators for generating mutations in test source code
 - **Source code strings** — simple JS snippets that produce known mutations (e.g., `'if (a === b) {}'`)
 - **Fake runners** — mock runner objects with queued results (`{ passed: true }`, `{ passed: false }`)
-- **Fake worktrees** — mock temp copies with `resolve`, `mapPaths`, `cleanup`
+- **Fake worktrees** — mock temp copies with `resolve`, `whyWithout`, `mapPaths`, `cleanup`
 - **Report fixtures** — structured report objects with known scores, survivors, and mutants
 
 These live in shared test helpers (`tests/cli/helpers.js`, `tests/runners/vitest-helpers.js`) so every test file can reference them.

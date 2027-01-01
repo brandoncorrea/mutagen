@@ -24,7 +24,8 @@ vi.mock('../../../src/core/git-changed.js', async importOriginal => ({
 
 import * as fs from 'node:fs'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
-import { GitError, gitUnchanged } from '../../../src/core/git-changed.js'
+import { GitError } from '../../../src/core/git.js'
+import { gitUnchanged } from '../../../src/core/git-changed.js'
 import { direntsOf } from '../helpers.js'
 import {
   createMemoryProject, reportOfSurvivors, sourceWith

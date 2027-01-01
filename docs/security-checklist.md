@@ -36,9 +36,11 @@ If any code path interpolates user-provided strings into a shell command or pass
 
 Each mutation worker creates a temp copy of the project via `createTempCopy`. This is the crash-safety boundary — original source files are never modified.
 
-- [ ] Temp directories are created in `os.tmpdir()` with `mkdtempSync` — unpredictable names
-- [ ] The project's `.env` files stay out of the copy, which a killed run can leave behind, unless the config's `copyAnyway` names them (`env-files.js`)
-- [ ] `node_modules` is symlinked, not copied — no risk of modifying dependencies
+- [ ] Temp directories are created in `os.tmpdir()` with `mkdtempSync`, readable by their owner only: the name carries the process that made them and ends unpredictably (`copy-folder.js`)
+- [ ] Only copies of processes that have ended are removed at the next run: a folder, never a link, of the same user, with a name in that exact form from the same machine
+- [ ] What git ignores stays out of the copy, as do the project's `.env` files, unless the config's `copyAnyway` names them (`project-contents.js`): a killed run can leave the copy behind
+- [ ] `node_modules` is a folder of the copy's own with a link to each package, so what a run writes beside the packages stays in the copy. What it writes inside an installed package reaches the project's
+- [ ] No mutant is written to a source behind a link that leads out of the copy (`source-in-copy.js`)
 - [ ] `.git` is excluded from the copy — no risk of corrupting git state
 - [ ] Temp directories are cleaned up in `finally` blocks and signal handlers
 - [ ] `rmSync` uses `{ recursive: true, force: true }` — cleanup doesn't throw on missing files

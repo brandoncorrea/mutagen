@@ -6,6 +6,7 @@ import { configDefaults, defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     exclude: [...configDefaults.exclude, 'tests/integration/**'],
+    setupFiles: ['tests/own-temp-folder.js'],
     testTimeout: 1000,
     fileParallelism: true,
     coverage: {

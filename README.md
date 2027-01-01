@@ -169,9 +169,12 @@ Breaking changes:
   command would say when it would not run: for a config with no mutators,
   say. Their result has `passed`.
 - `--parallel` takes whole numbers from 1 to 32 only.
-- The project's `.env` files are left out of the copy the tests run in. A
-  suite that needs one there names it in `copyAnyway` in the config (see
-  [.env files](#env-files)).
+- The copy the tests run in no longer holds what git ignores, nor the
+  project's `.env` files. A suite that needs one of them there, such as
+  generated code or a build, names it in `copyAnyway` in the config (see
+  [What the copy holds](#what-the-copy-holds)). An `include` that takes in
+  generated code makes mutagen exit 1 for each such file: leave it out with
+  `exclude`, or name it in `copyAnyway` to have it mutated, as 0.1 did.
 
 ## Quick start
 
@@ -398,7 +401,7 @@ When `--json [path]` is used, a structured report is written:
 | `no-mutants` | It parsed, and there is nothing in it to mutate: a declaration file, say |
 | `all-broken` | It got mutants, and none of them parses (see its `brokenMutants`), so it is not tested |
 | `not-parsed` | Mutagen could not parse it (see its `parseError`), so it is not tested |
-| `aborted` | Its tests didn't pass on the original source before any of its mutants ran, or its test runner broke down there, so it is not tested. Its `reason` says which, or that they ran out of time, `failures` lists the tests that failed, `killedBy` their files, `unfinished` the test files that did not finish, and `errors` the errors from outside any test, the runner's own when it broke down: that one has its stack, and so paths of the machine it ran on |
+| `aborted` | Its tests didn't pass on the original source before any of its mutants ran, or its test runner broke down there, or mutagen's copy of the project has no such source to mutate, so it is not tested. Its `reason` says which, or that they ran out of time, `failures` lists the tests that failed, `killedBy` their files, `unfinished` the test files that did not finish, and `errors` the errors from outside any test, the runner's own when it broke down: that one has its stack, and so paths of the machine it ran on |
 | `not-run` | The run ended before it reached the file: only in the report an `--incremental` run writes as it goes |
 | `left-out` | There was no call to run it, and its `reason` says why: it is unchanged (`--changed`) since the base given as `unchangedSince`, or a retest found none of its survivors, `skipped` in number, or a retest's report can't tell whether it parsed (`maybeUnparsed`: see [Retest mode](#retest-mode)) |
 
@@ -426,7 +429,7 @@ export default {
   reportDir: 'reports/mutation',               // Directory for JSON reports
   reportFile: 'manual-report.json',            // Report filename
   skipNodes: [],                 // AST node patterns to exclude from mutation (optional)
-  copyAnyway: [],                // Files copied though mutagen would leave them out: .env files (paths or globs)
+  copyAnyway: [],                // Copied though mutagen would leave it out: what git ignores, .env files (paths or globs)
   timeout: null,                 // Default per-mutation timeout in ms
   preflightTimeout: null         // How long the tests have to finish on the original source, in ms (default: 5 minutes)
 }
@@ -440,28 +443,83 @@ Use `mutators` for AST-based mutations. The built-in `mutators.javascript` set c
 skipNodes: [{ type: 'CallExpression', callee: { object: { name: 'console' } } }]
 ```
 
+### What the copy holds
+
+Mutagen runs the tests in a copy of the project, in the system's temp folder. The copy
+holds what git would take of the project: the files it tracks, as they are on the disk,
+and new ones it doesn't ignore. What git ignores stays out, and so do `.env` files,
+which may hold live keys, ignored or not. Mutagen asks git itself, so every `.gitignore`
+and your own global excludes count. It asks about the repository of the folder you start
+it in, for `--changed` too: where a git hook sets `GIT_DIR` and its like, or you do,
+mutagen doesn't go by them.
+
+If the tests need something that stays out, such as generated code or a build, name it
+in `copyAnyway`, a path or glob pattern from the project's root, or a list of them:
+
+```js
+copyAnyway: ['src/generated', 'packages/api/.env.test']
+```
+
+A folder it names goes in with all it holds, but for the `.env` files in it: name each
+of those itself. Name what to copy, not what to leave out: a pattern that begins with
+`!` is refused. To keep a file out, have git ignore it.
+
+These stay out too:
+
+- git's own `.git`, named or not
+- a folder that is a git checkout of its own, as a worktree or a submodule is, unless
+  `copyAnyway` names it
+- what is no file, folder or link, such as a socket
+
+When the tests fail on the original source, or the test runner breaks down there,
+mutagen lists what it left out, and why: of what git ignores, the first 20. A source
+that is itself left out can't be mutated: it is `aborted`, and its `reason` says why.
+Name it in `copyAnyway` to mutate it, or else leave it out of the sources with `exclude`.
+
+Without git on the machine, or outside a repository, nothing is ignored: only `.env`
+files and what is in the list above stay out. When git is missing or fails, mutagen says
+so.
+
+#### Installed packages
+
+The copy has a `node_modules` folder of its own wherever the project has one, with a
+link in it to each installed package. A link to a package of the project itself, as in a
+workspace, leads to the copy of that package, so a test in one package runs the mutants
+of another. What tools write in `node_modules`, such as a cache in `.vite`, stays in the
+copy. What they keep there, as Bun and pnpm keep their store, is left out, unless
+`copyAnyway` names it: generated code in `node_modules/.prisma`, for one.
+
+The packages themselves are the project's own. A test that writes in the folder of an
+installed package writes in the project's, and so may one that installs packages.
+
+#### Copies left behind
+
+A run that is killed leaves its copy behind. The next run removes it: the name of a copy
+tells the process that made it, and only the copies of processes that have ended, made
+by you on the same machine, are removed. Until then it stays, with the keys in any
+`.env` file that `copyAnyway` names. On Windows, where mutagen doesn't ask when a process
+began, it also stays for as long as another process has the id of the one that ended.
+
+One that can't be removed is left for the run after, and so is every one in a temp folder
+that mutagen may write to but not list. No run stops for that, or speaks of it, so remove
+those yourself. A copy is a folder in the system's temp folder named
+`mutagen-<6 letters or digits>-<process id>-<letters or digits>-<6 letters or digits>`,
+such as `mutagen-a1b2c3-1234-5d6e7f-AbCd12`. A run in progress works in one, or in one for
+each worker: remove a copy only when no mutagen runs, or no process has the id in its name.
+Leave folders with other names alone, as another program may have made them.
+
 ### .env files
 
-Mutagen runs the tests in a copy of the project, in the system's temp folder, and a run
-that is killed can leave its copy behind. A `.env` file may hold live keys, so mutagen
-leaves out of the copy, in any folder of the project, every file named `.env` or
+Mutagen leaves out of the copy, in any folder of the project, every file named `.env` or
 `.env.<something>`, in capitals or not, and any folder so named. It copies those that
 stand for the real one and hold no key: names ending in `.example`, `.sample`,
 `.template` or `.dist`, such as `.env.example`. Files of any other name are copied,
-whatever they hold: `.envrc`, for one.
+whatever they hold, unless git ignores them: `.envrc`, for one.
 
 Tests look for the file in the copy when they find it from their own path
-(`import.meta.url`, `__dirname`), when Vite loads it into `import.meta.env`, and, with the
-Jest runner, when they find it from the working directory. If yours do, name it in
-`copyAnyway`, a path or glob pattern from the project's root, or a list of them. It names
-files that go into the copy though mutagen would leave them out. Those are `.env` files:
-the project's own `node_modules` and `.git` stay out, named or not.
-
-```js
-copyAnyway: ['.env.test', 'packages/api/.env.test']
-```
-
-Name what to copy, not what to leave out: a pattern that begins with `!` is refused.
+(`import.meta.url`, `__dirname`), when Vite loads it into `import.meta.env`, and, with
+the Jest runner, when they find it from the working directory. If yours do, name it in
+`copyAnyway`.
 
 With the Vitest runner the working directory is still the project itself, so a file read
 from there, as dotenv does by default, is found without being copied.
@@ -491,8 +549,7 @@ Name only files whose keys you could lose, since they are in the copy a killed r
 leaves. Tests that need only the variables, not the file, can do without: set them for
 mutagen itself, and the built-in runners pass them on.
 
-When the tests fail on the original source, or the test runner breaks down there, mutagen
-lists the files it left out. It lists them once when the tests pass too (not with
+Mutagen lists the `.env` files it left out once when the tests pass too (not with
 `--quiet` or `--progress`), as a test that skips itself without its key kills no mutant.
 
 ## CLI flags
@@ -553,7 +610,9 @@ or `--retest`, say, are still not refused.
 staged or not. `--all --changed origin/main` runs those that differ from the last commit
 `HEAD` and `origin/main` have in common: what the branch has committed since it left
 `origin/main`, and what isn't committed yet, but nothing that only `origin/main` has
-changed. The base is a branch, a tag or a commit.
+changed. The base is a branch, a tag or a commit. Git is asked about the repository of the
+folder you start mutagen in, whatever `GIT_DIR` and `GIT_WORK_TREE` say, set by you or by
+a git hook.
 
 Mutagen leaves out only a source git can tell is unchanged. One that git doesn't track,
 as it is new, ignored or in a submodule, runs every time, and so does one it was told not

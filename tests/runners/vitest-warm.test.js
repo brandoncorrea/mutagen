@@ -810,15 +810,16 @@ describe('createVitestRunner', () => {
   describe('the environment Vitest starts in, as its own command has it', () => {
     afterEach(() => vi.unstubAllEnvs())
 
-    async function environmentAsVitestStarts() {
+    /** These variables of it, and no others: a failed test shows what it has. */
+    async function asVitestStarts(names) {
       const mock = createMockVitest()
-      let environment
+      let values
       createVitest.mockImplementation(async () => {
-        environment = { ...process.env }
+        values = names.map(name => process.env[name])
         return mock
       })
       await createVitestRunner('src/a.js')
-      return environment
+      return values
     }
 
     it.each([
@@ -828,15 +829,14 @@ describe('createVitestRunner', () => {
     ])('has a NODE_ENV that is %s', async (_, given, expected) => {
       vi.stubEnv('NODE_ENV', given)
 
-      expect(await environmentAsVitestStarts()).toHaveProperty('NODE_ENV', expected)
+      expect(await asVitestStarts(['NODE_ENV'])).toEqual([expected])
     })
 
     it.each([undefined, 'false'])('says that it is Vitest\'s and a test\'s, where that was %s', async given => {
       vi.stubEnv('TEST', given)
       vi.stubEnv('VITEST', given)
 
-      expect(await environmentAsVitestStarts())
-        .toMatchObject({ TEST: 'true', VITEST: 'true' })
+      expect(await asVitestStarts(['TEST', 'VITEST'])).toEqual(['true', 'true'])
     })
   })
 

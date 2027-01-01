@@ -71,6 +71,7 @@ function fakeWorktree() {
   return {
     root: tempRoot,
     resolve: vi.fn((path) => path.replace(resolve('.'), tempRoot)),
+    whyWithout: () => undefined,
     mapPaths: vi.fn(paths => paths),
     cleanup: vi.fn()
   }

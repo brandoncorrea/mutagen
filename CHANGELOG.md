@@ -243,11 +243,26 @@ Breaking changes:
   `.example`, `.sample`, `.template` or `.dist`. A suite that needs one in
   the copy, because it finds the file from a test's own path or has Vite
   load it, now runs without it: name the file in the config's new
-  `copyAnyway`, a path or glob pattern, or a list of them, of `.env` files
-  that go into the copy though mutagen would leave them out. When the tests
-  fail there, or the test runner breaks down, mutagen lists the files it
-  left out, and it lists them once when the tests pass too, in the log that
-  `--quiet` and `--progress` turn off
+  `copyAnyway`, a path or glob pattern, or a list of them, of what goes
+  into the copy though mutagen would leave it out. When the tests fail
+  there, or the test runner breaks down, mutagen lists what it left out,
+  and it lists the `.env` files once when the tests pass too, in the log
+  that `--quiet` and `--progress` turn off
+- The copy the tests run in no longer holds what git ignores, such as build
+  output, nor a git checkout inside the project, such as a worktree or a
+  submodule: 0.1 copied all of it, for each worker. A suite that needs
+  generated code or a build there names it in `copyAnyway`, and a run whose
+  tests fail lists what was left out. Without git, or outside a repository,
+  all is copied as before. A source that git ignores is aborted, unless
+  `copyAnyway` names it. One that is not to be mutated belongs in `exclude`
+  (see README, What the copy holds)
+- The copy has a `node_modules` folder of its own, at the root and in each
+  package of a workspace, with a link to each installed package: at the
+  root it was one link to the project's own folder. What a tool writes
+  there, such as a cache, now stays in the copy, and the project's caches
+  are not in it. A suite that reads generated code from a folder in
+  `node_modules` whose name begins with a dot, such as `.prisma`, names it
+  in `copyAnyway`
 - `--min-score` and the `--quiet` and `--progress` summaries counted each
   timed-out mutant twice, as killed, so a run could exit 0 with a score
   under the one asked for: 1 mutant killed, 4 timed out and 3 survivors is
@@ -297,6 +312,11 @@ Breaking changes:
   was run and exits 0, with no score. A file git was told not to look at
   (`--assume-unchanged`, `--skip-worktree`) counts as changed. Given files
   on the command line, where it had no effect, it is an error
+- `--changed` asks about the repository of the folder mutagen runs in,
+  whatever `GIT_DIR` and `GIT_WORK_TREE` say, also when you set them
+  yourself: with a repository kept elsewhere it now fails, with what git
+  says. It went by the `GIT_DIR` that git sets for a hook in a linked
+  worktree, and so mistook a package folder for the repository's root
 - `--incremental --changed` keeps, and counts, the results the last report
   has of the sources git says are unchanged, as `--incremental` does, and
   runs again those whose result can't be used. It dropped them all from the
@@ -357,6 +377,18 @@ Breaking changes:
   run the mutator's sources again before relying on either
 
 Other changes:
+- In a workspace, a test that imports another package of it by its name runs
+  the copy of that package. It ran the project's own, through the link in
+  `node_modules`, so each mutant of that package survived
+- A file whose name only begins with `node_modules` or `.git`, such as
+  `.gitignore`, is in the copy. It was left out
+- pnpm, started by a test in the copy, no longer installs again in the
+  project's own `node_modules`, whose links then led into a copy that was
+  gone
+- A run that is killed leaves its copy of the project behind, and the next
+  run now removes it
+- A mutant is no longer written to a source that a link in the copy leads
+  back to, such as one in an installed package: the source is aborted
 - `generateMutations` takes an `onBrokenMutant` option, called with each
   mutant that doesn't parse, which it does not return
 - `--changed` takes a base: `--changed origin/main` runs what the branch has

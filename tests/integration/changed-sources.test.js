@@ -17,6 +17,7 @@ const CHANGED = `${SOURCE}// changed\n`
 const CONFIG = `import { mutators } from '@bwawan/mutagen'
 
 export default {
+  copyAnyway: ['src/ignored.js'],
   mutators: mutators.javascript.filter(({ name }) => name === '=== → !=='),
   include: ['src/*.js'],
   async createRunner() {

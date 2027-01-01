@@ -2,25 +2,23 @@
  * Tests for core/temp-copy.js — temp project copy for mutation isolation.
  */
 
-import { describe, it, expect, afterEach, beforeEach } from 'vitest'
-import { existsSync, readFileSync, writeFileSync, mkdirSync, lstatSync, realpathSync, symlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 
 import { createTempCopy } from '../../src/core/temp-copy.js'
+import { createInventedProject } from './invented-project.js'
 
 function makeTempProject() {
   const root = mkdtempSync(join(tmpdir(), 'mutagen-test-project-'))
   mkdirSync(join(root, 'src'))
   mkdirSync(join(root, 'tests'))
-  mkdirSync(join(root, 'node_modules'))
-  mkdirSync(join(root, '.git'))
   writeFileSync(join(root, 'src', 'a.js'), 'const x = 1')
   writeFileSync(join(root, 'tests', 'a.test.js'), 'test("a", () => {})')
   writeFileSync(join(root, 'vitest.config.js'), 'export default {}')
-  writeFileSync(join(root, 'node_modules', 'marker.txt'), 'npm-dep')
-  writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/main')
   return root
 }
 
@@ -120,36 +118,6 @@ describe('createTempCopy', () => {
     expect(existsSync(join(wt.root, 'vitest.config.js'))).toBe(true)
   })
 
-  it('excludes node_modules from copy', () => {
-    const project = makeTempProject()
-    cleanups.push(() => rmSync(project, { recursive: true, force: true }))
-
-    const wt = tracked(createTempCopy(project))
-
-    // node_modules should be a symlink, not a copy of the contents
-    expect(existsSync(join(wt.root, 'node_modules', 'marker.txt'))).toBe(true)
-    expect(lstatSync(join(wt.root, 'node_modules')).isSymbolicLink()).toBe(true)
-  })
-
-  it('symlinks node_modules to original project', () => {
-    const project = makeTempProject()
-    cleanups.push(() => rmSync(project, { recursive: true, force: true }))
-
-    const wt = tracked(createTempCopy(project))
-
-    const target = realpathSync(join(wt.root, 'node_modules'))
-    expect(target).toBe(realpathSync(join(project, 'node_modules')))
-  })
-
-  it('excludes .git from copy', () => {
-    const project = makeTempProject()
-    cleanups.push(() => rmSync(project, { recursive: true, force: true }))
-
-    const wt = tracked(createTempCopy(project))
-
-    expect(existsSync(join(wt.root, '.git'))).toBe(false)
-  })
-
   it('resolve() maps original absolute paths to temp paths', () => {
     const project = makeTempProject()
     cleanups.push(() => rmSync(project, { recursive: true, force: true }))
@@ -207,15 +175,60 @@ describe('createTempCopy', () => {
     wt.cleanup()
     expect(existsSync(root)).toBe(false)
   })
+})
 
-  it('handles projects without node_modules', () => {
-    const project = mkdtempSync(join(tmpdir(), 'mutagen-test-nomod-'))
-    cleanups.push(() => rmSync(project, { recursive: true, force: true }))
-    writeFileSync(join(project, 'index.js'), 'hello')
+describe('the temp folder, when a copy is made', () => {
+  let project
+  let temp
 
-    const wt = tracked(createTempCopy(project))
+  beforeEach(() => {
+    project = createInventedProject()
+    temp = join(project.folder, 'temp')
+    mkdirSync(temp)
+    useTemp(temp)
+  })
 
-    expect(existsSync(join(wt.root, 'index.js'))).toBe(true)
-    expect(existsSync(join(wt.root, 'node_modules'))).toBe(false)
+  afterEach(() => project.remove())
+
+  function useTemp(folder) {
+    for (const name of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(name, folder)
+  }
+
+  it('loses the copies of a mutagen that was killed', () => {
+    const module = new URL('../../src/core/temp-copy.js', import.meta.url).href
+    spawnSync(process.execPath, ['-e', `
+      const { createTempCopy } = await import(${JSON.stringify(module)})
+      createTempCopy(${JSON.stringify(project.root)})
+      process.kill(process.pid, 'SIGKILL')
+    `])
+    const left = readdirSync(temp)
+
+    const copy = createTempCopy(project.root)
+
+    expect(left).toHaveLength(1)
+    expect(readdirSync(temp)).toEqual([basename(copy.root)])
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('has no part of a copy that could not be made', () => {
+    project.write(['a.js', 'unreadable.js'])
+    chmodSync(join(project.root, 'unreadable.js'), 0)
+
+    expect(() => createTempCopy(project.root)).toThrow('EACCES')
+    expect(readdirSync(temp)).toEqual([])
+  })
+
+  it('may be in the project: no copy holds another', () => {
+    project.write(['a.js', 'tmp/b.js'])
+    useTemp(join(project.root, 'tmp'))
+
+    createTempCopy(project.root)
+    const { root, leftOut } = createTempCopy(project.root, {
+      copyAnyway: ['tmp/**']
+    })
+
+    expect(readdirSync(join(root, 'tmp'))).toEqual(['b.js'])
+    expect(leftOut).toEqual([
+      { path: expect.stringMatching(/^tmp\/mutagen-/), reason: 'a copy that mutagen made' }
+    ])
   })
 })

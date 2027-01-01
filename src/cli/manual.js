@@ -24,8 +24,9 @@ import { checkedContext, incrementalConfig, run } from './dispatch.js'
  * @param {string} [config.cwd=process.cwd()] - base directory for globs
  * @param {Function} config.createRunner - async (sourceFile) => { run, close }
  * @param {string|Array<string>} [config.copyAnyway] - paths or glob
- *   patterns of files that go into the copy the tests run in, though
- *   mutagen would leave them out: .env files, which may hold live keys
+ *   patterns of what goes into the copy the tests run in, though mutagen
+ *   would leave it out: what git ignores, a checkout of its own, or a .env
+ *   file, which may hold live keys
  * @param {string} [config.reportDir='reports/mutation'] - directory for reports
  * @param {string} [config.reportFile] - JSON report filename
  * @param {number} [config.timeout=null] - default per-mutation timeout in ms

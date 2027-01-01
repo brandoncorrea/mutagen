@@ -10,6 +10,11 @@ export function preflightBrokenBy(error) {
   return { passed: false, brokeDown: textOf(error) }
 }
 
+/** What stands for a runner of a source that can't be mutated, and why. */
+export function runnerOfNoSource(cannotMutate) {
+  return { preflight: { passed: false, cannotMutate }, async close() {} }
+}
+
 /** What stands for a runner that threw the error as it started. */
 export function runnerThatDidNotStart(error) {
   return { preflight: preflightBrokenBy(error), async close() {} }

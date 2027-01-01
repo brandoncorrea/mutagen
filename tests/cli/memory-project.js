@@ -87,6 +87,7 @@ function memoryCopy(disk, name) {
   return {
     root,
     resolve: inCopy,
+    whyWithout: () => undefined,
     mapPaths: (paths = []) => paths,
     cleanup() {}
   }

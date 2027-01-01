@@ -3,12 +3,10 @@
  * same as in a commit.
  */
 
-import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
 
-/** git could not say what has changed. The message says why. */
-export class GitError extends Error {}
+import { git, listed } from './git.js'
 
 /**
  * Asks git what has changed since HEAD or, given a base, since the last
@@ -24,7 +22,8 @@ export function gitUnchanged(base, cwd = process.cwd()) {
   const root = resolve(cwd, git(cwd, ['rev-parse', '--show-cdup']).trimEnd())
   const from = base === undefined ? 'HEAD' : lastCommonCommit(root, base)
   const tracked = lookedAt(git(root, ['ls-files', '-v', '-z']))
-  const changed = pathsIn(git(root, ['diff', '--name-only', '-z', from, '--']))
+  const changed =
+    new Set(listed(git(root, ['diff', '--name-only', '-z', from, '--'])))
   const realRoot = realpathSync.native(root)
 
   return file => {
@@ -43,29 +42,11 @@ function lastCommonCommit(cwd, base) {
   return git(cwd, ['merge-base', base, 'HEAD'], { 1: noneInCommon }).trimEnd()
 }
 
-/** What git prints. messages says what an exit code of its own means. */
-function git(cwd, args, messages = {}) {
-  try {
-    return execFileSync('git', args, {
-      cwd,
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      maxBuffer: Infinity
-    })
-  } catch ({ status, stderr, message }) {
-    throw new GitError(messages[status] ?? (stderr?.trim() || message))
-  }
-}
-
-function pathsIn(output) {
-  return new Set(output.split('\0').filter(Boolean))
-}
-
 const LOOKED_AT = 'H '
 
 /** The files git lists with the tag of those it looks at for changes. */
 function lookedAt(output) {
-  const tagged = output.split('\0').filter(line => line.startsWith(LOOKED_AT))
+  const tagged = listed(output).filter(line => line.startsWith(LOOKED_AT))
   return new Set(tagged.map(line => line.slice(LOOKED_AT.length)))
 }
 

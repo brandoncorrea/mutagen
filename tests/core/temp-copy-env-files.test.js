@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { copyAnywayError, envFileFilter } from '../../src/core/env-files.js'
+import { isEnvFile } from '../../src/core/env-files.js'
 import { createTempCopy } from '../../src/core/temp-copy.js'
 
 const INVENTED = 'KEY=invented'
@@ -39,6 +39,7 @@ function copyWith(paths, options) {
 }
 
 const isCopied = path => existsSync(join(copy.root, path))
+const leftOutPaths = () => copy.leftOut.map(({ path }) => path)
 
 describe('createTempCopy, of a project with .env files', () => {
   it.each([
@@ -53,7 +54,7 @@ describe('createTempCopy, of a project with .env files', () => {
 
     expect(isCopied(path)).toBe(false)
     expect(isCopied('src/a.js')).toBe(true)
-    expect(copy.leftOutEnvFiles).toEqual([path])
+    expect(copy.leftOut).toEqual([{ path, reason: 'may hold live keys' }])
   })
 
   it.each([
@@ -63,7 +64,7 @@ describe('createTempCopy, of a project with .env files', () => {
     copyWith([path])
 
     expect(readFileSync(join(copy.root, path), 'utf-8')).toBe(INVENTED)
-    expect(copy.leftOutEnvFiles).toEqual([])
+    expect(leftOutPaths()).toEqual([])
   })
 
   it.each([
@@ -73,14 +74,14 @@ describe('createTempCopy, of a project with .env files', () => {
     copyWith([path])
 
     expect(isCopied(path)).toBe(true)
-    expect(copy.leftOutEnvFiles).toEqual([])
+    expect(leftOutPaths()).toEqual([])
   })
 
   it('leaves out a folder of that name with all it holds, as one', () => {
     copyWith(['.env/production', '.env/deep/staging'])
 
     expect(isCopied('.env')).toBe(false)
-    expect(copy.leftOutEnvFiles).toEqual(['.env'])
+    expect(leftOutPaths()).toEqual(['.env'])
   })
 
   it('leaves out a link of that name', () => {
@@ -90,13 +91,13 @@ describe('createTempCopy, of a project with .env files', () => {
     copyWith([])
 
     expect(isCopied('.env')).toBe(false)
-    expect(copy.leftOutEnvFiles).toEqual(['.env'])
+    expect(leftOutPaths()).toEqual(['.env'])
   })
 
   it('names every one it left out, in order', () => {
     copyWith(['packages/b/.env', 'packages/a/.env', '.env.local', '.env'])
 
-    expect(copy.leftOutEnvFiles).toEqual([
+    expect(leftOutPaths()).toEqual([
       '.env', '.env.local', 'packages/a/.env', 'packages/b/.env'
     ])
   })
@@ -120,7 +121,7 @@ describe('createTempCopy, given copyAnyway', () => {
     copyWith([...ALL, 'src/a.js'], { copyAnyway })
 
     expect(ALL.filter(isCopied)).toEqual(copied)
-    expect(copy.leftOutEnvFiles)
+    expect(leftOutPaths())
       .toEqual(ALL.filter(path => !copied.includes(path)))
     expect(isCopied('src/a.js')).toBe(true)
   })
@@ -132,47 +133,9 @@ describe('createTempCopy, given copyAnyway', () => {
   })
 })
 
-describe('envFileFilter', () => {
+describe('isEnvFile', () => {
   // A name Windows gives no file, so none is made of it
-  it('leaves out a name that ends in a dot', () => {
-    expect(envFileFilter()('.env.')).toBe(true)
-  })
-
-  it.each(['', ['!.env']])('refuses what copyAnywayError finds wrong: %j', value => {
-    expect(() => envFileFilter(value)).toThrow(copyAnywayError(value))
-  })
-})
-
-describe('copyAnywayError', () => {
-  it.each([
-    [undefined], [null], [[]], ['.env.test'], [['.env.test', '**/.env']]
-  ])('finds nothing wrong with %j', value => {
-    expect(copyAnywayError(value)).toBeUndefined()
-  })
-
-  // It may be given the keys themselves, as dotenv's parsed object is
-  it.each([
-    [true], [''], [['.env', '']], [['.env', 1]], [{ KEY: 'invented' }]
-  ])('says what it must be, not what it is: %j', value => {
-    expect(copyAnywayError(value)).toBe(
-      'copyAnyway in the config must be a path or glob pattern, or a list of them.')
-  })
-
-  // To picomatch each names every other file, whatever else the list names
-  it.each([
-    [['.env.test', '!.env'], 2],
-    [['**/.env*', '!**/.env.production'], 2],
-    [['!.env.local'], 1],
-    ['!.env.local', 1],
-    [['.env', './!.env.local'], 2],
-    [['!(.env.local)'], 1]
-  ])('refuses a pattern for what not to copy, saying which it is: %j', (value, number) => {
-    expect(copyAnywayError(value)).toBe(
-      `copyAnyway in the config names what to copy, but its pattern ${number} `
-      + 'begins with !, for what not to. Name only the files to copy.')
-  })
-
-  it('finds nothing wrong with a ! further on, in a pattern that says what to copy', () => {
-    expect(copyAnywayError('packages/!(web)/.env.test')).toBeUndefined()
+  it('is true of a name that ends in a dot', () => {
+    expect(isEnvFile('.env.')).toBe(true)
   })
 })

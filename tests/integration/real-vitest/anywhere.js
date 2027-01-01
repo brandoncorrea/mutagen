@@ -7,8 +7,8 @@
 
 import { execFile, execFileSync } from 'node:child_process'
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
-  symlinkSync, unlinkSync, writeFileSync
+  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync,
+  realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
@@ -100,11 +100,29 @@ export const createVitest = () => { throw new Error('started') }
       const [{ mutants } = {}] = Object.values(report.files)
       return { ...run, report, mutants }
     },
+    /**
+     * What git says of the project, and every entry of these folders in it:
+     * since when it is as it is, and where a link leads.
+     */
+    state(folders) {
+      const status = this.git('-C', 'project', 'status', '--porcelain').toString()
+      return { status, entries: folders.flatMap(path => entriesOf(root, path)) }
+    },
     /** The copies of the project that mutagen has left behind. */
     copiesLeft: () =>
       readdirSync(folder).filter(name => name.startsWith('mutagen-')),
     remove: () => rmSync(folder, REMOVAL)
   }
+}
+
+function entriesOf(root, folder) {
+  return readdirSync(join(root, folder), { recursive: true }).sort().map(name => {
+    const path = join(folder, name)
+    const stat = lstatSync(join(root, path))
+    return stat.isSymbolicLink()
+      ? `${path} -> ${readlinkSync(join(root, path))}`
+      : `${path} ${stat.size} ${stat.mtimeMs}`
+  })
 }
 
 const REPORT = 'report.json'

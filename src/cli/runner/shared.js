@@ -8,9 +8,8 @@ import {
 } from '../../core/preflight-limit.js'
 import { resolvesWithin } from '../../core/timeout.js'
 import { HEADER_SEPARATOR } from '../shared.js'
-import {
-  describeLeftOutEnvFiles, describePreflightFailure
-} from './preflight-report.js'
+import { leftOutNote } from './left-out-report.js'
+import { describePreflightFailure } from './preflight-report.js'
 
 export const PREFLIGHT_ABORT_MSG =
   '\nABORT: Tests already FAILING on original source. Fix the suite first.\n'
@@ -74,13 +73,14 @@ export async function runPoolPreflightTests(
 
 /**
  * The runner's own preflight, or else a run of the tests on the original,
- * after announce() has said so, with the .env files the runner's copy of
- * the project is without.
+ * after announce() has said so, with what the runner's copy of the project
+ * is without.
  */
 async function preflightOf(runner, limit, announce) {
   const preflight =
     runner.preflight ?? await runLivePreflight(runner, limit, announce)
-  return { ...preflight, leftOutEnvFiles: runner.leftOutEnvFiles }
+  const { leftOut, gitProblem } = runner
+  return { ...preflight, leftOut, gitProblem }
 }
 
 const LIVE_PREFLIGHT_NOTICE =
@@ -95,27 +95,11 @@ function announcer(out) {
   }
 }
 
-/**
- * Logs the .env files left out of the copy, the first time it is given any:
- * every source of a run is without the same ones. A suite that passes is
- * told of them too, as a test that skips itself without one can't kill a
- * mutant.
- */
-export function leftOutNote(out) {
-  let noted = false
-  return files => {
-    const leftOut = describeLeftOutEnvFiles(files)
-    if (!leftOut || noted) return
-    out.log(leftOut)
-    noted = true
-  }
-}
-
 function judgePreflight(
   out, preflight, { limit, noteLeftOut = leftOutNote(out) }
 ) {
   if (preflight.passed) {
-    noteLeftOut(preflight.leftOutEnvFiles)
+    noteLeftOut(preflight)
     return { baseline: preflight.duration }
   }
   out.error(abortMessage(preflight, limit))
@@ -125,7 +109,8 @@ function judgePreflight(
 }
 
 /** Why the source is aborted, as its entry in the report says. */
-function abortReason({ brokeDown, timedOut }, limit) {
+function abortReason({ cannotMutate, brokeDown, timedOut }, limit) {
+  if (cannotMutate) return cannotMutate
   if (brokeDown) return 'its test runner broke down on the original source'
   return timedOut
     ? 'its tests did not finish on the original source within '
@@ -133,7 +118,9 @@ function abortReason({ brokeDown, timedOut }, limit) {
     : 'its tests did not pass on the original source'
 }
 
-function abortMessage({ brokeDown, timedOut }, limit) {
+function abortMessage({ cannotMutate, brokeDown, timedOut }, limit) {
+  if (cannotMutate)
+    return `\nABORT: This source can't be MUTATED: ${cannotMutate}.\n`
   if (brokeDown) return PREFLIGHT_BREAKDOWN_MSG
   return timedOut ? preflightTimeoutMessage(limit) : PREFLIGHT_ABORT_MSG
 }

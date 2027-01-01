@@ -4,14 +4,17 @@
  * the test files a run names back from the copy. After a run that timed
  * out, it goes on in a new copy, on a new runner. When createRunner throws,
  * the worker has a failed preflight, as when the tests fail on the original
- * source, and is only to be closed. Original source files are never
- * modified. copyAnyway names the project's .env files that
- * are copied: the others are left out.
+ * source, and is only to be closed; so it has when its copy has no file of
+ * the source's own to write to. Original source files are never modified.
+ * copyAnyway names what of the project is copied though mutagen would leave
+ * it out.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
 
-import { runnerThatDidNotStart } from '../../core/broken-runner.js'
+import {
+  runnerOfNoSource, runnerThatDidNotStart
+} from '../../core/broken-runner.js'
 import { closeRunner } from '../../core/close-runner.js'
 import { inOriginalPaths } from '../../core/outcomes.js'
 import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
@@ -21,6 +24,8 @@ import { giveUpOnRestartedRunner } from './failed-restart.js'
 export async function createWorker({ sourceFile, createRunner, copyAnyway }) {
   const state = { sourceFile, hasGivenUp: false }
   const startRunner = async moreOptions => {
+    const cannotMutate = state.copy.whyWithout(state.sourceFile)
+    if (cannotMutate) return runnerOfNoSource(cannotMutate)
     try {
       return checkedRunner(await createRunner(
         state.tempSource, { root: state.copy.root, ...moreOptions }))
@@ -47,8 +52,9 @@ export async function createWorker({ sourceFile, createRunner, copyAnyway }) {
       const { preflight } = state.runner
       return preflight && inOriginalPaths(preflight, state.copy)
     },
-    /** The project's .env files that its copy is without. */
-    get leftOutEnvFiles() { return state.copy.leftOutEnvFiles },
+    /** What of the project its copy is without (temp-copy.js). */
+    get leftOut() { return state.copy.leftOut },
+    get gitProblem() { return state.copy.gitProblem },
     applyMutation(source) { writeFileSync(state.tempSource, source) },
     async run() {
       return inOriginalPaths(await state.runner.run(), state.copy)

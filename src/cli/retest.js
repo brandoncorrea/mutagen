@@ -17,7 +17,7 @@ import {
 } from './retest-targets.js'
 import { generateMutationsOrWarn } from './runner/generate-or-warn.js'
 import { runSingle, runParallel } from './runner/index.js'
-import { leftOutNote } from './runner/shared.js'
+import { leftOutNote } from './runner/left-out-report.js'
 import {
   displayPath, isString, parallelWorkerCount, HEADER_SEPARATOR
 } from './shared.js'

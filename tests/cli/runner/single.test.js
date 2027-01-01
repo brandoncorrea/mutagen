@@ -34,6 +34,7 @@ function fakeWorktree() {
     resolve: vi.fn((path) => path.replace(resolve('.'), tempRoot)),
     unresolve: vi.fn((path) => path.startsWith(tempRoot) ? path.replace(tempRoot, resolve('.')) : path),
     mapPaths: vi.fn(paths => paths?.map(path => path.startsWith(tempRoot) ? path.replace(tempRoot, resolve(".")) : path)),
+    whyWithout: () => undefined,
     cleanup: vi.fn()
   }
 }

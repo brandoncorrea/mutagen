@@ -6,7 +6,8 @@ vi.mock('node:fs', () => ({ realpathSync: { native: vi.fn() } }))
 
 import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
-import { GitError, gitUnchanged } from '../../src/core/git-changed.js'
+import { GitError } from '../../src/core/git.js'
+import { gitUnchanged } from '../../src/core/git-changed.js'
 
 const ROOT = resolve('repository')
 const PACKAGE = resolve('repository/packages/app')
@@ -143,9 +144,21 @@ describe('what git is asked', () => {
 
     gitUnchanged(undefined, PACKAGE)
 
-    expect(execFileSync).toHaveBeenLastCalledWith(
-      'git', expect.anything(),
-      expect.objectContaining({ encoding: 'utf-8', maxBuffer: Infinity }))
+    // Not the whole call, which has the environment: a failed test shows it
+    const [, , { encoding, maxBuffer }] = execFileSync.mock.lastCall
+    expect({ encoding, maxBuffer }).toEqual({ encoding: 'utf-8', maxBuffer: Infinity })
+  })
+
+  it('is asked in the environment mutagen has, but to say what is wrong in English', () => {
+    vi.stubEnv('INVENTED', 'kept')
+    vi.stubEnv('LC_ALL', 'de_DE.UTF-8')
+    fakeGit({})
+
+    gitUnchanged(undefined, PACKAGE)
+    vi.unstubAllEnvs()
+
+    const [, , { env }] = execFileSync.mock.lastCall
+    expect([env.INVENTED, env.LC_ALL]).toEqual(['kept', 'C'])
   })
 })
 
@@ -168,7 +181,7 @@ describe('when git gives no answer', () => {
 
   it.each([
     ['git says nothing', gitExit(1), 'Command failed: git'],
-    ['there is no git', new Error('spawnSync git ENOENT'), 'spawnSync git ENOENT']
+    ['there is no git', Object.assign(new Error('not found'), { code: 'ENOENT' }), 'git is not installed here, or not on the PATH']
   ])('throws how it failed when %s', (_name, failure, message) => {
     expect(errorOf({ diff: failure }).message).toBe(message)
   })
