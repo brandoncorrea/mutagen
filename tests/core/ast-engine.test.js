@@ -754,6 +754,12 @@ describe("matchesPattern", () => {
     )
   })
 
+  it("matches no property that the node has as null or not at all", () => {
+    const node = { type: "ReturnStatement", argument: null }
+    expect(matchesPattern(node, { argument: null })).toBe(false)
+    expect(matchesPattern(node, { label: undefined })).toBe(false)
+  })
+
   it("returns false when pattern string does not match non-string non-object node value", () => {
     expect(
       matchesPattern(

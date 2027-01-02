@@ -150,7 +150,7 @@ function mayPass(account, minScore) {
     fileCount && !unparsed && !allBroken && !aborted && !notRun && !errored
   if (!isAllTested) return false
   const { killed, total } = account
-  if (minScore === undefined || minScore === null) return killed === total
+  if (minScore === undefined) return killed === total
   return isEnough(killed, total, minScore)
 }
 

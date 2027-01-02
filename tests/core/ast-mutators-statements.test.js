@@ -169,6 +169,19 @@ describe("ast-mutators: statements", () => {
       }
       expect(m.test(node)).toBe(false)
     })
+
+    it("skips when there is no finally block", () => {
+      const m = find("finally → (removed)")
+      const node = {
+        type: "TryStatement",
+        block: { start: 4, end: 6 },
+        handler: { start: 7, end: 18 },
+        finalizer: null,
+        start: 0,
+        end: 18
+      }
+      expect(m.test(node)).toBe(false)
+    })
   })
 
   describe("empty return removal", () => {
