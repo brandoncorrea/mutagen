@@ -13,14 +13,16 @@ vi.mock("../../src/runners/vite-paths.js", () => ({
   loadNormalizePath: async () => path => path
 }))
 
-import { createVitest } from "vitest/node"
-
 import { createVitestRunner } from "../../src/runners/vitest.js"
 import {
   OLDEST_VITEST,
   refuseOlderVitest
 } from "../../src/runners/vitest-version.js"
-import { createMockVitest, useMockVitest } from "./vitest-helpers.js"
+import {
+  createMockVitest,
+  createVitest,
+  useMockVitest
+} from "./vitest-helpers.js"
 
 beforeEach(() => {
   vi.clearAllMocks()

@@ -6,11 +6,11 @@ vi.mock("../../src/runners/vite-paths.js", () => ({
 }))
 
 import { createVitestRunner } from "../../src/runners/vitest.js"
-import { createVitest } from "vitest/node"
 import { PREFLIGHT_LIMIT_MS } from "../../src/core/preflight-limit.js"
 import {
   createMockProject,
   createMockVitest,
+  createVitest,
   holdModulesOf,
   mockWithPreflightEndingAfter,
   moveOn,

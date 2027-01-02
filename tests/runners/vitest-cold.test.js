@@ -6,9 +6,9 @@ vi.mock("../../src/runners/vite-paths.js", () => ({
 }))
 
 import { createVitestRunner } from "../../src/runners/vitest.js"
-import { createVitest } from "vitest/node"
 import {
   createMockVitest,
+  createVitest,
   runStuckInALoop,
   useMockVitest
 } from "./vitest-helpers.js"

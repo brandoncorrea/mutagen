@@ -17,6 +17,14 @@ import { createVitest } from "vitest/node"
 import { createVitestRunner } from "../../src/runners/vitest.js"
 import { mockModule, mockTest } from "./reported-tasks.js"
 
+/**
+ * The createVitest that the test file mocks. Take it from here, not from
+ * vitest/node: Vitest mocks a module of its own only once the test file has
+ * imported one that isn't, so there the order of the imports would decide
+ * whether it is the mock.
+ */
+export { createVitest }
+
 function createMockModuleGraph() {
   return { invalidateAll: vi.fn(), fileToModulesMap: new Map() }
 }

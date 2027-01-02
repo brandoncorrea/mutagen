@@ -325,6 +325,7 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | Export | Purpose |
 |--------|---------|
 | `createMockVitest()` | Mock Vitest: its runs end each test module asked for, in `testFileStates[moduleId]` (`"passed"` by default; `"out of time"` for one that failed on a time limit only), with `unhandledErrors`; its related lookup finds `relatedTestFiles[source]` |
+| `createVitest` | The one a test file mocks with `vi.mock("vitest/node", …)`. Take it from here: an import of `vitest/node` in the test file gives the real one, if no import but that of `vitest` comes before it |
 | `useMockVitest(mock)` | Serves the mock from the mocked `createVitest` |
 | `mockWithPreflightEndingAfter(ms)` | A mock Vitest, served, whose preflight ends after `ms`, or for `Infinity` is stuck in a loop; run it under fake timers |
 | `moveOn(runner, sourceFile, options)` | Asks `createVitestRunner` for a runner for the source, given `runner` as `previousRunner`, as mutagen does to move a worker's runner on |
