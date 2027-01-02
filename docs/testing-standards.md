@@ -105,7 +105,7 @@ Rather than rebuilding test data from scratch in every test file, define shared 
 
 Mutagen tests commonly need:
 - **Test mutators** — a small set of AST mutators for generating mutations in test source code
-- **Source code strings** — simple JS snippets that produce known mutations (e.g., `'if (a === b) {}'`)
+- **Source code strings** — simple JS snippets that produce known mutations (e.g., `"if (a === b) {}"`)
 - **Fake runners** — mock runner objects with queued results (`{ passed: true }`, `{ passed: false }`)
 - **Fake worktrees** — mock temp copies with `resolve`, `whyWithout`, `mapPaths`, `cleanup`
 - **Report fixtures** — structured report objects with known scores, survivors, and mutants
@@ -159,7 +159,7 @@ Do not write tests solely to increase a coverage number. Every test must protect
 - Unit tests must be fast. If a test hits the network or spawns real processes, it's an integration test — isolate it.
 - Prefer in-memory fakes over mocks. Mocks verify interaction; fakes verify behavior.
 - If you must mock, mock at the boundary (file system, child processes, vitest API) — never mock the module under test.
-- Use `vi.mock('node:fs')` to avoid real file I/O in unit tests.
+- Use `vi.mock("node:fs")` to avoid real file I/O in unit tests.
 
 ## Red → Green → Refactor Checklist
 

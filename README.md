@@ -188,12 +188,12 @@ Breaking changes:
 1. Create `mutagen.config.js` in your project root:
 
 ```js
-import { mutators, createVitestRunner } from '@bwawan/mutagen'
+import { createVitestRunner, mutators } from "@bwawan/mutagen"
 
 export default {
   mutators: [...mutators.javascript],
-  include: ['src/**/*.js'],
-  exclude: ['**/*.test.js'],
+  include: ["src/**/*.js"],
+  exclude: ["**/*.test.js"],
   createRunner: createVitestRunner
 }
 ```
@@ -489,16 +489,16 @@ The `mutagen.config.js` default export is passed directly to `createManualRunner
 ```js
 export default {
   mutators: [...],            // AST mutators (primary — see Mutator format)
-  include: ['src/**/*.js'],   // Glob patterns for source files
-  exclude: ['**/*.test.js'],  // Glob patterns to exclude (optional)
-  sources: ['src/foo.js'],    // Explicit source files (takes precedence over include/exclude)
+  include: ["src/**/*.js"],   // Glob patterns for source files
+  exclude: ["**/*.test.js"],  // Glob patterns to exclude (optional)
+  sources: ["src/foo.js"],    // Explicit source files (takes precedence over include/exclude)
   cwd: process.cwd(),         // Base directory for glob resolution (default: cwd)
   testSources: [],             // Explicit test files for incremental invalidation
-  testInclude: ['tests/**/*.test.js'],  // Glob patterns to discover test files
+  testInclude: ["tests/**/*.test.js"],  // Glob patterns to discover test files
   testExclude: [],             // Glob patterns to exclude from test discovery
   createRunner: async (sourceFile, options) => runner,  // Test runner factory
-  reportDir: 'reports/mutation',               // Directory for JSON reports
-  reportFile: 'manual-report.json',            // Report filename
+  reportDir: "reports/mutation",               // Directory for JSON reports
+  reportFile: "manual-report.json",            // Report filename
   skipNodes: [],                 // AST node patterns to exclude from mutation (optional)
   copyAnyway: [],                // Copied though mutagen would leave it out: what git ignores, .env files (paths or globs)
   timeout: null,                 // Default per-mutation timeout in ms
@@ -511,7 +511,7 @@ Use `mutators` for AST-based mutations. The built-in `mutators.javascript` set c
 `skipNodes` accepts AST node pattern objects. Any node matching a pattern is excluded from mutation along with all its children. Example: skip all `console.log` calls:
 
 ```js
-skipNodes: [{ type: 'CallExpression', callee: { object: { name: 'console' } } }]
+skipNodes: [{ type: "CallExpression", callee: { object: { name: "console" } } }]
 ```
 
 ### What the copy holds
@@ -528,7 +528,7 @@ If the tests need something that stays out, such as generated code or a build, n
 in `copyAnyway`, a path or glob pattern from the project's root, or a list of them:
 
 ```js
-copyAnyway: ['src/generated', 'packages/api/.env.test']
+copyAnyway: ["src/generated", "packages/api/.env.test"]
 ```
 
 A folder it names goes in with all it holds, but for the `.env` files in it: name each
@@ -724,11 +724,15 @@ in the last report". To judge them, run `--incremental` without `--changed`.
 ## Programmatic API
 
 ```js
-import { createManualRunner, mutators, createVitestRunner } from '@bwawan/mutagen'
+import {
+  createManualRunner,
+  createVitestRunner,
+  mutators
+} from "@bwawan/mutagen"
 
 const runner = createManualRunner({
   mutators: [...mutators.javascript],
-  include: ['src/**/*.js'],
+  include: ["src/**/*.js"],
   createRunner: createVitestRunner
 })
 
@@ -745,14 +749,16 @@ say, where it would not run anything.
 For Jest projects:
 
 ```js
-import { createManualRunner, mutators, createJestRunner } from '@bwawan/mutagen'
+import { createJestRunner, createManualRunner, mutators } from "@bwawan/mutagen"
 
 const runner = createManualRunner({
   mutators: [...mutators.javascript],
-  include: ['src/**/*.js'],
-  createRunner: (sourceFile, options) => createJestRunner(sourceFile, {
-    ...options, config: 'jest.config.js'
-  })
+  include: ["src/**/*.js"],
+  createRunner: (sourceFile, options) =>
+    createJestRunner(sourceFile, {
+      ...options,
+      config: "jest.config.js"
+    })
 })
 
 runner.main()
@@ -765,7 +771,9 @@ The `createRunner` callback receives the source file path (inside the temporary 
 ```js
 async function createRunner(sourceFile, { root }) {
   return {
-    async run() { return { passed: true, killedBy: [] } },
+    async run() {
+      return { passed: true, killedBy: [] }
+    },
     async close() {}
   }
 }
@@ -781,11 +789,11 @@ Mutagen creates a temporary worktree (project copy) and writes mutations there. 
 | `killedBy` | The test files that failed |
 | `coveredBy` | The test files that ran (optional) |
 | `inconclusive` | The run showed neither a kill nor a survival (optional): mutagen runs it once more |
-| `failures` | The tests that failed, as `{ file, test, errors, cause }` (optional). `cause` is `'time-limit'` when a time limit of the test's own, or of its hook's, was the first thing to fail it, and otherwise `'error'` |
+| `failures` | The tests that failed, as `{ file, test, errors, cause }` (optional). `cause` is `"time-limit"` when a time limit of the test's own, or of its hook's, was the first thing to fail it, and otherwise `"error"` |
 | `unfinished` | The test files that did not finish (optional) |
 | `errors` | Errors from outside any test (optional) |
 
-A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them), with how long they took in ms as its `duration` if the runner knows it. Each source's report entry has that `duration` as its `baseline`, or, when mutagen ran the tests on the original itself, how long they took. With `--parallel`, the tests run on the original on every worker, in its copy, before any mutant of the source: mutagen reads each worker's runner's `preflight`, or runs them itself on a runner with none, and creates no runner only to run them. The first worker's time is the `baseline`. A failed run of `run()` that is not `inconclusive` counts as a kill, unless it has `failures` and the `cause` of each is `'time-limit'`: the mutant is then a `timeout`. A runner that gives no `cause` has every failed run counted as a kill. A `run()` that throws is an `error`, whatever its message says: only a run that outlasts mutagen's own `--timeout` is stopped as a `timeout`. One that throws on the original source, or a `createRunner` that throws or gives back no runner (one has a `run()` and a `close()`), breaks the preflight: the source is aborted, as one whose tests fail there is, with the error.
+A runner may also have a `preflight` (a result of the tests run on the original source, so mutagen needn't run them), with how long they took in ms as its `duration` if the runner knows it. Each source's report entry has that `duration` as its `baseline`, or, when mutagen ran the tests on the original itself, how long they took. With `--parallel`, the tests run on the original on every worker, in its copy, before any mutant of the source: mutagen reads each worker's runner's `preflight`, or runs them itself on a runner with none, and creates no runner only to run them. The first worker's time is the `baseline`. A failed run of `run()` that is not `inconclusive` counts as a kill, unless it has `failures` and the `cause` of each is `"time-limit"`: the mutant is then a `timeout`. A runner that gives no `cause` has every failed run counted as a kill. A `run()` that throws is an `error`, whatever its message says: only a run that outlasts mutagen's own `--timeout` is stopped as a `timeout`. One that throws on the original source, or a `createRunner` that throws or gives back no runner (one has a `run()` and a `close()`), breaks the preflight: the source is aborted, as one whose tests fail there is, with the error.
 
 With `--all`, one runner goes on from source to source, in one copy of the project; with `--all --parallel`, each worker's does, in the worker's copy. For each source after its first, mutagen calls `createRunner` again, for that source, with the runner it has as `previousRunner` in the options, so that whatever `createRunner` builds from the source holds for every source. `createRunner` may move that runner on to the new source and give it back, rather than create another: it then runs as a runner created for the new source would, and has no `preflight` unless it ran one for that source. Any other runner it gives back takes its place, and mutagen then closes the one it had, so the two are open at once while `createRunner` makes the new one. A runner that holds something only one may hold at a time, such as a port or a lock, should move the runner it is given on. Mutagen puts the original of the source a runner leaves back before it calls `createRunner`, so a runner that caches modules should read that source again.
 
@@ -806,18 +814,18 @@ Mutagen passes the limit, when one is set, to `createRunner` in its options as `
 Built-in adapter for Vitest 5, from 5.1.1:
 
 ```js
-import { createVitestRunner } from '@bwawan/mutagen/runners/vitest'
+import { createVitestRunner } from "@bwawan/mutagen/runners/vitest"
 
 createVitestRunner(sourceFile)
 
 // With options
 createVitestRunner(sourceFile, {
-  config: 'frontend/vitest.config.js',
-  root: 'frontend',
-  testFile: 'specific.test',          // Vitest filter: paths containing it
-  testFiles: ['tests/a.test.js'],     // or exactly these test files
-  relatedTests: source => testsOf[source] ?? [],  // test files reaching a source
-  warm: true   // default: one Vitest for every run; false: a fresh one per run
+  config: "frontend/vitest.config.js",
+  root: "frontend",
+  testFile: "specific.test", // Vitest filter: paths containing it
+  testFiles: ["tests/a.test.js"], // or exactly these test files
+  relatedTests: source => testsOf[source] ?? [], // test files reaching a source
+  warm: true // default: one Vitest for every run; false: a fresh one per run
 })
 ```
 
@@ -905,16 +913,18 @@ there are none (no test ran, so the mutant is inconclusive):
 
 ```js
 const testsOf = {
-  'src/math.js': ['tests/math.test.js'],
-  'src/total.js': ['tests/total.test.js', 'tests/report.test.js']
+  "src/math.js": ["tests/math.test.js"],
+  "src/total.js": ["tests/total.test.js", "tests/report.test.js"]
 }
 
 createManualRunner({
   mutators: [...mutators.javascript],
-  include: ['src/**/*.js'],
-  createRunner: (sourceFile, options) => createVitestRunner(sourceFile, {
-    ...options, relatedTests: source => testsOf[source] ?? []
-  })
+  include: ["src/**/*.js"],
+  createRunner: (sourceFile, options) =>
+    createVitestRunner(sourceFile, {
+      ...options,
+      relatedTests: source => testsOf[source] ?? []
+    })
 })
 ```
 
@@ -932,10 +942,11 @@ options built there from the source hold for that source only, such as
 test files of its own:
 
 ```js
-createRunner: (sourceFile, options) => createVitestRunner(sourceFile, {
-  ...options,
-  testFiles: [`tests/${basename(sourceFile, '.js')}.test.js`]
-})
+createRunner: (sourceFile, options) =>
+  createVitestRunner(sourceFile, {
+    ...options,
+    testFiles: [`tests/${basename(sourceFile, ".js")}.test.js`]
+  })
 ```
 
 Pass `createRunner`'s options on, as above. With `--all` they hold the
@@ -955,14 +966,14 @@ for each package, if its sources come package by package.
 Built-in adapter for Jest (cold mode). Works with any Jest-compatible setup including `next/jest`:
 
 ```js
-import { createJestRunner } from '@bwawan/mutagen'
+import { createJestRunner } from "@bwawan/mutagen"
 
 createJestRunner(sourceFile)
 
 // With options
 createJestRunner(sourceFile, {
-  config: 'jest.config.js',
-  root: 'frontend'
+  config: "jest.config.js",
+  root: "frontend"
 })
 ```
 
@@ -988,15 +999,17 @@ runner a mutant that only slows its tests past their limit still counts as
 
 ```js
 // mutagen.config.js
-import { mutators, createJestRunner } from '@bwawan/mutagen'
+import { createJestRunner, mutators } from "@bwawan/mutagen"
 
 export default {
   mutators: [...mutators.javascript],
-  include: ['src/**/*.js', 'src/**/*.tsx'],
-  exclude: ['**/*.test.*'],
-  createRunner: (sourceFile, options) => createJestRunner(sourceFile, {
-    ...options, config: 'jest.config.js'
-  })
+  include: ["src/**/*.js", "src/**/*.tsx"],
+  exclude: ["**/*.test.*"],
+  createRunner: (sourceFile, options) =>
+    createJestRunner(sourceFile, {
+      ...options,
+      config: "jest.config.js"
+    })
 }
 ```
 
@@ -1006,8 +1019,8 @@ AST mutators target specific node types in the parsed syntax tree:
 
 ```js
 {
-  name: '=== → !==',               // Human-readable name
-  types: ['BinaryExpression'],      // Babel 8 AST node types to visit
+  name: "=== → !==",               // Human-readable name
+  types: ["BinaryExpression"],      // Babel 8 AST node types to visit
   // Return true if this node should be mutated
   test(node, source, parent, ancestors) {},
   // Return { start, end, replacement } or null

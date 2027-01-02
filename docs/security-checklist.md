@@ -23,7 +23,7 @@ The config file runs arbitrary code by design. This is the same trust model as `
 The Jest runner spawns `bun x jest` as a child process. This is the primary process-execution boundary.
 
 - [ ] Arguments to `spawn` are passed as an array, not a shell string — no shell injection risk
-- [ ] `stdio` is set to `['ignore', 'pipe', 'pipe']` — stdin is not passed through
+- [ ] `stdio` is set to `["ignore", "pipe", "pipe"]` — stdin is not passed through
 - [ ] Output buffers are capped (`MAX_BUFFER`) to prevent memory exhaustion from malicious test output
 - [ ] The `cwd` option, when set, comes from the config's `root` field — not from external input
 - [ ] Active processes are tracked and killed on runner close

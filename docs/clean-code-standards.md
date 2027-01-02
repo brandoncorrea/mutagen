@@ -111,7 +111,10 @@ mechanics.
 
 ```javascript
 // Bad — the reader has to parse the logic to understand the intent
-if (user.role === "admin" || (user.role === "editor" && post.authorId === user.id)) {
+if (
+  user.role === "admin" ||
+  (user.role === "editor" && post.authorId === user.id)
+) {
   // ...
 }
 
@@ -533,9 +536,9 @@ Within each group, sort alphabetically by module path. This makes imports scanna
 keeps diffs clean, and makes duplicates obvious. `bun fmt` does it.
 
 ```javascript
-import { extname } from 'node:path'
+import { extname } from "node:path"
 
-import { parse } from '@babel/parser'
+import { parse } from "@babel/parser"
 
-import { isDeclarationFile, isTypeOnly } from './type-only.js'
+import { isDeclarationFile, isTypeOnly } from "./type-only.js"
 ```

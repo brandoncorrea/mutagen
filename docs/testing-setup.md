@@ -190,14 +190,14 @@ If a single test file grows too large, split it into smaller files. The `tests/c
 ## Test Naming
 
 ```javascript
-describe('generateMutations', () => {
-  it('returns empty array when source has no mutable nodes', () => {
+describe("generateMutations", () => {
+  it("returns empty array when source has no mutable nodes", () => {
     // Arrange
     // Act
     // Assert
   })
 
-  it('generates one mutation per mutable operator', () => {
+  it("generates one mutation per mutable operator", () => {
     // ...
   })
 })
@@ -221,7 +221,7 @@ Mutagen tests mock at three boundaries:
 Most CLI and runner tests mock `node:fs` to avoid real file I/O:
 
 ```javascript
-vi.mock('node:fs', async (importOriginal) => {
+vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
   return {
     ...actual,
@@ -240,10 +240,10 @@ Use the shared `mockFs(readFileSync, files)` helper from `tests/cli/helpers.js` 
 Mock `createTempCopy` to avoid creating real temp directories:
 
 ```javascript
-vi.mock('../../src/core/temp-copy.js')
+vi.mock("../../src/core/temp-copy.js")
 
-import { createTempCopy } from '../../src/core/temp-copy.js'
-import { fakeWorktree } from './helpers.js'
+import { createTempCopy } from "../../src/core/temp-copy.js"
+import { fakeWorktree } from "./helpers.js"
 
 beforeEach(() => {
   createTempCopy.mockReturnValue(fakeWorktree())
@@ -258,10 +258,10 @@ the tests on the original, its preflight, on a runner it makes with the
 for a test that hands `runParallel` its pool:
 
 ```javascript
-vi.mock('../../src/core/pool.js')
+vi.mock("../../src/core/pool.js")
 
-import { createPool } from '../../src/core/pool.js'
-import { outcomes, setupPool } from './helpers.js'
+import { createPool } from "../../src/core/pool.js"
+import { outcomes, setupPool } from "./helpers.js"
 
 const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 ```
@@ -285,7 +285,7 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | Export | Purpose |
 |--------|---------|
 | `testMutators` | Minimal AST mutator set (equality operator swap) |
-| `sourceCode` | Simple source string: `'if (a === b) {}'` |
+| `sourceCode` | Simple source string: `"if (a === b) {}"` |
 | `noop` | Silent output object: `{ log: () => {}, error: () => {} }` |
 | `fakeRunner(results)` | Mock runner with queued `run()` results |
 | `runnerAfterPreflight(run)` | A runner whose preflight passes, and whose later runs are the `run` mock |
@@ -298,8 +298,8 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | `hashOf(content)` | SHA-256 hash prefix for incremental mode tests |
 | `reportOfSurvivorsAt(survivors)` | The report of a run in which these mutants survived, for `--retest` |
 | `direntsOf(root, files, folders)` | What `readdirSync` gives for a folder with these files, asked for their types |
-| `twoMutantSource` | A source with two mutants: `'if (a === b && c === d) {}'` |
-| `threeMutantSource` | A source with three mutants: `'if (a === b && c === d && e === f) {}'` |
+| `twoMutantSource` | A source with two mutants: `"if (a === b && c === d) {}"` |
+| `threeMutantSource` | A source with three mutants: `"if (a === b && c === d && e === f) {}"` |
 | `runnerWithLoopingRuns(results)` | A runner whose runs come to `results` in turn, `LOOPS` for one that never ends until the runner's `abort()`; each run waits for the one before it, as one Vitest's do. Only for tests that `stopTheClock()`, or use fake timers of their own |
 | `stopTheClock()` | Has the tests of a file or describe go by a clock that only a `LOOPS` run moves on, by a second, so that no run is stopped, or timed, by how fast the machine is. For one worker at a time: a `LOOPS` run moves the clock for the runs beside it too |
 
@@ -324,7 +324,7 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 
 | Export | Purpose |
 |--------|---------|
-| `createMockVitest()` | Mock Vitest: its runs end each test module asked for, in `testFileStates[moduleId]` (`'passed'` by default; `'out of time'` for one that failed on a time limit only), with `unhandledErrors`; its related lookup finds `relatedTestFiles[source]` |
+| `createMockVitest()` | Mock Vitest: its runs end each test module asked for, in `testFileStates[moduleId]` (`"passed"` by default; `"out of time"` for one that failed on a time limit only), with `unhandledErrors`; its related lookup finds `relatedTestFiles[source]` |
 | `useMockVitest(mock)` | Serves the mock from the mocked `createVitest` |
 | `mockWithPreflightEndingAfter(ms)` | A mock Vitest, served, whose preflight ends after `ms`, or for `Infinity` is stuck in a loop; run it under fake timers |
 | `moveOn(runner, sourceFile, options)` | Asks `createVitestRunner` for a runner for the source, given `runner` as `previousRunner`, as mutagen does to move a worker's runner on |
@@ -374,7 +374,7 @@ instead. They take a few seconds each, so they run apart from the unit tests
 | `projectWhoseRunnerThrows(message)` | The same source with one mutant, on a runner that passes on the original and throws an error with that message on every later run |
 | `projectThatReadsItsEnvFile({ readByConfig, warm, copyAnyway })` | A project with an invented `.env`, which its test reads as it loads, or its Vitest config when `readByConfig`; its runner is cold when `warm` is false; its mutagen config makes only `src/math.js`'s one mutant (`+ → -`), which the test kills, and sets the `copyAnyway` given |
 | `projectWithEnvFiles({ runner, vitestConfig })` | A project with every `.env` file that Bun knows, each setting an invented variable of its own, on the runner named (`createVitestRunner` or `createJestRunner`), whose tests log which files they find set, as JSON, in `ENVIRONMENTS_LOG` |
-| `JEST_STAND_IN` | The files of a package that stands in for Jest in that project, for `installPackage('jest', …)`: it logs the same, and reports a test that only the original source passes |
+| `JEST_STAND_IN` | The files of a package that stands in for Jest in that project, for `installPackage("jest", …)`: it logs the same, and reports a test that only the original source passes |
 | `projectWithAScriptCheckingForStuckWorkers()` | A project with nothing to mutate, whose script `tests/check.js` begins with `checkForStuckWorkers()` and calls through `callThatMayLoop`, looping forever in the call when run with the argument `loop`: for `checkForStuckWorkers`' own test |
 | `projectWhoseConfigStarts(script, scriptPath)` | A project with nothing to mutate, whose mutagen config starts a process running `script`, as the file at `scriptPath` if given, in mutagen's process group, its input a pipe from mutagen that ends once mutagen has: for `runMutagen`'s own test |
 | `runMutagen(project, args)` | Runs mutagen's command line in the project, in a process group the project owns; resolves to `{ exitCode, stdout, stderr, leftRunning }`. `leftRunning` is whether a process of mutagen's own was still running 10 seconds after mutagen exited. Vitest's watchdog, which outlives mutagen by design, is not one of its own. A Vitest worker left running most often reads as not left running, as the watchdog kills it once mutagen has gone: `mutagen-timeout.test.js`'s "stops the looping mutant's run before it runs the next mutant" checks for one while mutagen runs |
