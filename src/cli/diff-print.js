@@ -37,10 +37,11 @@ function printDiffSummary(out, before, after) {
   const bStats = accountFor(before.files)
   const aStats = accountFor(after.files)
   const delta = scoreDelta(bStats.score, aStats.score)
+  const change = delta === null ? "" : ` (${formatSigned(delta)}%)`
 
   out.log(
-    `Overall: ${formatScore(bStats.score)} → ${formatScore(aStats.score)}` +
-      (delta === null ? "" : ` (${formatSigned(delta)}%)`)
+    `Overall: ${formatScore(bStats.score)} → ` +
+      `${formatScore(aStats.score)}${change}`
   )
   out.log(`Mutations: ${bStats.total} → ${aStats.total}`)
   out.log(
@@ -74,9 +75,10 @@ function printNewMutants(out, newMutants) {
     "new mutants": { mutants: newMutants }
   })
   const undecided = total - killed - survived
+  const others = undecided ? `, ${undecided} without a verdict` : ""
   out.log(
-    `\n+ NEW MUTANTS: ${total} (${killed} killed, ${survived} survived` +
-      (undecided ? `, ${undecided} without a verdict)` : ")")
+    `\n+ NEW MUTANTS: ${total} ` +
+      `(${killed} killed, ${survived} survived${others})`
   )
   for (const mutant of newMutants)
     if (!isKilled(mutant)) printNewMutant(out, mutant)
@@ -109,14 +111,16 @@ function printFileDeltas(out, fileDeltas) {
 }
 
 function printFileDelta(out, { label, file, after, before, delta }) {
-  if (label === "NEW") out.log(`  ${file}: NEW (${formatScore(after)})`)
-  else if (label === "REMOVED")
+  if (label === "NEW") {
+    out.log(`  ${file}: NEW (${formatScore(after)})`)
+  } else if (label === "REMOVED") {
     out.log(`  ${file}: REMOVED (was ${formatScore(before)})`)
-  else
+  } else {
+    const change = delta === null ? "" : ` (${delta.toFixed(1)}%)`
     out.log(
-      `  ${file}: ${formatScore(before)} → ${formatScore(after)}` +
-        (delta === null ? "" : ` (${delta.toFixed(1)}%)`)
+      `  ${file}: ${formatScore(before)} → ${formatScore(after)}${change}`
     )
+  }
 }
 
 function formatScore(score) {

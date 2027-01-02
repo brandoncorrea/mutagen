@@ -170,7 +170,7 @@ export function matchesPattern(node, pattern) {
 }
 
 function matchesValue(nodeVal, patternVal) {
-  if (nodeVal == null) return
+  if (nodeVal === undefined || nodeVal === null) return
   if (typeof patternVal === "string")
     return matchesStringPattern(nodeVal, patternVal)
   if (isObject(patternVal)) return matchesPattern(nodeVal, patternVal)

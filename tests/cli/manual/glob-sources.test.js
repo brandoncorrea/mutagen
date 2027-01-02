@@ -16,7 +16,7 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs"
+import { readFileSync, existsSync, readdirSync } from "node:fs"
 import {
   testMutators,
   sourceCode,
@@ -227,7 +227,7 @@ describe("createManualRunner with include/exclude globs", () => {
   it("applies testExclude when resolving testInclude globs", () => {
     mockDir(["tests/a.test.js", "tests/fixtures/helper.test.js"])
 
-    const manual = createTestRunner({
+    createTestRunner({
       mutators: testMutators,
       sources: ["src/a.js"],
       testInclude: ["tests/**/*.test.js"],

@@ -35,16 +35,23 @@ function writeNotParsed(out, parseError) {
 
 function writeCounts(out, account) {
   const { total, killed, survived, inconclusive, errored, broken } = account
+  const others = [
+    countIfAny("Inconclusive", inconclusive),
+    countIfAny("Errored", errored),
+    countIfAny("Broken", broken)
+  ].join("")
+
   out.log(`\n${SECTION_SEPARATOR}`)
   out.log(`MUTATION REPORT`)
   out.log(SECTION_SEPARATOR)
   out.log(
-    `Total: ${total}  |  Killed: ${killed}  |  Survived: ${survived}` +
-      (inconclusive ? `  |  Inconclusive: ${inconclusive}` : "") +
-      (errored ? `  |  Errored: ${errored}` : "") +
-      (broken ? `  |  Broken: ${broken}` : "")
+    `Total: ${total}  |  Killed: ${killed}  |  Survived: ${survived}${others}`
   )
   out.log(`Mutation score: ${describeScore(account)}`)
+}
+
+function countIfAny(label, count) {
+  return count ? `  |  ${label}: ${count}` : ""
 }
 
 function writeSurvivors(out, survivors) {

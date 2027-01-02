@@ -150,7 +150,8 @@ function mayPass(account, minScore) {
     fileCount && !unparsed && !allBroken && !aborted && !notRun && !errored
   if (!isAllTested) return false
   const { killed, total } = account
-  return minScore == null ? killed === total : isEnough(killed, total, minScore)
+  if (minScore === undefined || minScore === null) return killed === total
+  return isEnough(killed, total, minScore)
 }
 
 const PARTS_OF_A_PERCENT = 1_000_000

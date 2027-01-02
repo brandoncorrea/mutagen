@@ -38,12 +38,6 @@ const KILLED = sourceWith({ killed: 1 })
 const FILES = { "src/a.js": KILLED, "src/b.js": KILLED, "src/c.js": KILLED }
 const SOURCES = Object.keys(FILES)
 const JSON_REPORT = ["--json", "report.json"]
-const LEFT_OUT = {
-  status: "left-out",
-  reason: "unchanged since HEAD",
-  unchangedSince: "HEAD"
-}
-
 const UNJUDGED = {
   status: "left-out",
   reason: "unchanged since HEAD, with no result in the last report",

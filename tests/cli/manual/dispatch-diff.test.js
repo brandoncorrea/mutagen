@@ -19,7 +19,6 @@ import { readFileSync, existsSync } from "node:fs"
 import {
   testMutators,
   mockFs as _mockFs,
-  noop,
   fakeWorktree,
   createTestRunner
 } from "../helpers.js"

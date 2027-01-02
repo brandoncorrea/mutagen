@@ -1,4 +1,5 @@
 /** --json - writes the report to stdout, whatever file is named - on disk. */
+
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
 

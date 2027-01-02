@@ -3,6 +3,7 @@
  * made for, and where they write their mutants. Separate from
  * parallel-dispatch.test.js, which mocks the pool.
  */
+
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
 import { setImmediate } from "node:timers/promises"

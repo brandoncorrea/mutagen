@@ -1,2 +1,3 @@
-// A process stuck in a loop: it never ends unless it is killed
-for (;;) {}
+for (;;) {
+  // A process stuck in a loop: it never ends unless it is killed
+}

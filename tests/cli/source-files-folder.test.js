@@ -1,4 +1,5 @@
 /** The paths that are not a file with JSON in it: a folder, a pipe, a file that cannot be read. */
+
 import { describe, it, expect, vi } from "vitest"
 import { resolve } from "node:path"
 

@@ -20,36 +20,41 @@ const LONGER =
 export function warningsOfDoubt(sourceFile) {
   const source = relative(process.cwd(), sourceFile)
   return {
-    onDoubt: (original, count) =>
+    onDoubt: (original, count) => {
+      const doubted =
+        count === 1
+          ? `a mutant of ${source}, so it is judged again, if there is time.`
+          : `${count} mutants of ${source}, so each is judged again, as time allows.`
       warn(
         original,
-        `${whatFailed(original)}. That may be what killed ` +
-          (count === 1
-            ? `a mutant of ${source}, so it is judged again, if there is time.`
-            : `${count} mutants of ${source}, so each is judged again, as time allows.`)
-      ),
-    onTimeUp: (failure, { inconclusive, failures }) =>
+        `${whatFailed(original)}. That may be what killed ${doubted}`
+      )
+    },
+    onTimeUp: (failure, { inconclusive, failures }) => {
+      const left =
+        inconclusive === 1
+          ? "1 mutant in doubt is"
+          : `${inconclusive} mutants in doubt are`
       warn(
         failure,
         `${whatFailedBefore(failure)}${lastOf(failures) || ", once"}, and the ` +
           `tests have passed there since. The time to judge mutants of ${source} ` +
-          "again is up, so " +
-          (inconclusive === 1
-            ? "1 mutant in doubt is"
-            : `${inconclusive} mutants in doubt are`) +
-          ` left inconclusive. Any not yet run are judged as usual. ${LONGER}`
-      ),
-    onGivenUp: (failure, { inconclusive, notRun, failures, isOutOfTime }) =>
+          `again is up, so ${left} left inconclusive. Any not yet run are ` +
+          `judged as usual. ${LONGER}`
+      )
+    },
+    onGivenUp: (failure, { inconclusive, notRun, failures, isOutOfTime }) => {
+      const circumstance = isOutOfTime
+        ? `${lastOf(failures)}, and the time to judge mutants again is up`
+        : ", in a new copy of the project too"
       warn(
         failure,
-        whatFailed(failure) +
-          (isOutOfTime
-            ? `${lastOf(failures)}, and the time to judge mutants again is up`
-            : ", in a new copy of the project too") +
-          `, so no more mutants of ${source} are run: ` +
+        `${whatFailed(failure)}${circumstance}, so no more mutants of ` +
+          `${source} are run: ` +
           `${inconclusive} inconclusive, ${notRun} not run. ` +
           `${isOutOfTime ? `${LONGER} ` : ""}${LEFT_BEHIND}`
       )
+    }
   }
 }
 

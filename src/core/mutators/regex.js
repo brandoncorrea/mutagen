@@ -148,7 +148,7 @@ export const regexMutations = [
     types: ["RegExpLiteral"],
     test: node => {
       const q = findQuantifierRange(node.pattern)
-      return q != null && q.min > 0
+      return q !== null && q.min > 0
     },
     mutate: ({ pattern, start }) => {
       const q = findQuantifierRange(pattern)

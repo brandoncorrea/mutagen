@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs"
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { writeFileSync, mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 vi.mock("node:fs", async importOriginal => {

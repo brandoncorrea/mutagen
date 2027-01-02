@@ -276,7 +276,7 @@ describe("createPool", () => {
     it("registers SIGTERM and SIGINT handlers when pool is created", () => {
       const termBefore = process.listenerCount("SIGTERM")
       const intBefore = process.listenerCount("SIGINT")
-      const pool = createPool({ workerCount: 1, createRunner: vi.fn() })
+      createPool({ workerCount: 1, createRunner: vi.fn() })
 
       expect(process.listenerCount("SIGTERM")).toBe(termBefore + 1)
       expect(process.listenerCount("SIGINT")).toBe(intBefore + 1)

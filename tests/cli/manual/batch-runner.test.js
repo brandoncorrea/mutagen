@@ -22,7 +22,6 @@ import {
   sourceCode,
   fakeRunner,
   mockFs as _mockFs,
-  noop,
   fakeWorktree,
   createTestRunner,
   LOOPS,
@@ -102,7 +101,7 @@ describe("createManualRunner", () => {
         sources: ["src/a.js"],
         createRunner: vi.fn().mockResolvedValue(runner)
       })
-      const result = await manual.runBatch(true, null)
+      await manual.runBatch(true, null)
 
       const reportCalls = writeFileSync.mock.calls.filter(([path]) =>
         path.includes("manual-report.json")

@@ -99,9 +99,9 @@ export async function createWorker({ sourceFile, createRunner, copyAnyway }) {
     const { timedOut, brokeDown } = original
     if (!state.isSpent || !(timedOut || brokeDown)) return original
     state.canRunAfterAbort = false
+    const failure = timedOut ? "did not finish the tests" : "broke down"
     console.warn(
-      "Warning: after its abort() stopped a run, the test runner " +
-        (timedOut ? "did not finish the tests" : "broke down") +
+      `Warning: after its abort() stopped a run, the test runner ${failure}` +
         " on the original source, so mutagen goes on with a new one. What " +
         "mutants left in the old one, if anything, is not known."
     )

@@ -24,7 +24,6 @@ import {
   hashOf,
   fakeRunner,
   mockFs as _mockFs,
-  noop,
   fakeWorktree,
   createTestRunner
 } from "../helpers.js"

@@ -2,6 +2,7 @@
  * A mutant is judged by its whole source: one that doesn't parse there is
  * told of, whatever a part of it would say alone.
  */
+
 import { beforeEach, describe, it, expect, vi } from "vitest"
 
 import * as parser from "@babel/parser"

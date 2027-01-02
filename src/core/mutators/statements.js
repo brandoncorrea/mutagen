@@ -105,7 +105,7 @@ export const blockStatements = [
     name: "return → void",
     types: ["ReturnStatement"],
     test: ({ argument }) =>
-      argument != null &&
+      Boolean(argument) &&
       argument.type !== "ObjectExpression" &&
       argument.type !== "ArrayExpression",
     mutate: ({ start, argument }, source) => {
@@ -128,7 +128,7 @@ function keywordRemoval(name, type) {
   return {
     name,
     types: [type],
-    test: ({ argument }) => argument != null,
+    test: ({ argument }) => Boolean(argument),
     mutate: (node, ...rest) =>
       replaceWithPart(placeOf(node, ...rest), node.argument)
   }
@@ -249,7 +249,7 @@ export const finallyRemoval = [
   {
     name: "finally → (removed)",
     types: ["TryStatement"],
-    test: ({ handler, finalizer }) => handler != null && finalizer != null,
+    test: ({ handler, finalizer }) => Boolean(handler && finalizer),
     mutate: ({ handler, finalizer }, source) => ({
       start: nextToken(source, handler.end),
       end: finalizer.end,
@@ -262,7 +262,7 @@ export const emptyReturnRemoval = [
   statementRemoval(
     "return; → (removed)",
     "ReturnStatement",
-    ({ argument }) => argument == null
+    ({ argument }) => !argument
   )
 ]
 
@@ -382,9 +382,7 @@ export const elseBlockRemoval = [
     name: "else → (removed)",
     types: ["IfStatement"],
     test: ({ alternate }) =>
-      alternate != null &&
-      alternate.type === "BlockStatement" &&
-      alternate.body.length > 0,
+      alternate?.type === "BlockStatement" && alternate.body.length > 0,
     mutate: ({ alternate: { start, end } }) => ({
       start,
       end,

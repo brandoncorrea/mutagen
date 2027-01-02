@@ -25,7 +25,6 @@ import {
   killedMutation,
   setupPool as _setupPool,
   mockFs as _mockFs,
-  noop,
   fakeWorktree,
   createTestRunner,
   outcomes

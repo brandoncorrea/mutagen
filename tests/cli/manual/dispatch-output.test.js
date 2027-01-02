@@ -291,7 +291,7 @@ describe("createManualRunner", () => {
         createRunner: vi.fn().mockResolvedValue(runner),
         out: { log: msg => lines.push(msg), error: msg => errors.push(msg) }
       })
-      const code = await manual.run(["src/a.js", "--quiet"])
+      await manual.run(["src/a.js", "--quiet"])
 
       expect(lines).toEqual([])
       expect(errors.length).toBeGreaterThan(0)
@@ -349,7 +349,7 @@ describe("createManualRunner", () => {
         createRunner: vi.fn().mockResolvedValue(runner),
         out: { log: msg => lines.push(msg), error: msg => errors.push(msg) }
       })
-      const code = await manual.run(["--all", "--quiet"])
+      await manual.run(["--all", "--quiet"])
 
       expect(lines).toEqual([])
       expect(errors.length).toBeGreaterThan(0)
@@ -371,7 +371,7 @@ describe("createManualRunner", () => {
         createRunner: vi.fn().mockResolvedValue(runner),
         out: { log: () => {}, error: msg => errors.push(msg) }
       })
-      const code = await manual.run(["src/a.js"])
+      await manual.run(["src/a.js"])
 
       const errorOutput = errors.join("")
       expect(errorOutput).not.toMatch(/Score:.*\|.*survivors/)

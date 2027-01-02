@@ -15,14 +15,13 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, writeFileSync, existsSync } from "node:fs"
+import { readFileSync, existsSync } from "node:fs"
 import {
   testMutators,
   sourceCode,
   hashOf,
   fakeRunner,
   mockFs as _mockFs,
-  noop,
   fakeWorktree,
   createTestRunner
 } from "../helpers.js"

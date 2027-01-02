@@ -22,7 +22,6 @@ import {
   sourceCode,
   fakeRunner,
   mockFs as _mockFs,
-  noop,
   fakeWorktree,
   createTestRunner,
   LOOPS,

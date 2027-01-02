@@ -121,8 +121,8 @@ function abortReason({ cannotMutate, brokeDown, timedOut }, limit) {
   if (cannotMutate) return cannotMutate
   if (brokeDown) return "its test runner broke down on the original source"
   return timedOut
-    ? "its tests did not finish on the original source within " +
-        describeDuration(limit)
+    ? "its tests did not finish on the original source " +
+        `within ${describeDuration(limit)}`
     : "its tests did not pass on the original source"
 }
 

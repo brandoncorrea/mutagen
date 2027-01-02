@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { find, binExpr } from "./ast-mutators-helpers.js"
+import { find } from "./ast-mutators-helpers.js"
 
 describe("ast-mutators: statements", () => {
   describe("conditional expression", () => {

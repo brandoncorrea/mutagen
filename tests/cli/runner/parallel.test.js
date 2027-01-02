@@ -671,8 +671,8 @@ describe("runParallel, before it runs any mutant", () => {
     })
     expect(pool.run).not.toHaveBeenCalled()
     expect(errors).toBe(
-      PREFLIGHT_ABORT_MSG +
-        "\nFailing tests:\n  tests/a.test.js › adds\n    AssertionError: no\n"
+      `${PREFLIGHT_ABORT_MSG}\nFailing tests:\n` +
+        "  tests/a.test.js › adds\n    AssertionError: no\n"
     )
   })
 

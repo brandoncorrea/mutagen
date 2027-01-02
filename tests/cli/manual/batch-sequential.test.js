@@ -2,6 +2,7 @@
  * --all without --parallel: one temp copy, and one runner in it, moved on
  * from source to source.
  */
+
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest"
 import { basename, join, resolve } from "node:path"
 
@@ -20,7 +21,7 @@ vi.mock("../../../src/core/temp-copy.js")
 
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import { PREFLIGHT_TIMED_OUT } from "../../../src/core/preflight-limit.js"
-import { readFileSync, writeFileSync, existsSync } from "node:fs"
+import { readFileSync, existsSync } from "node:fs"
 import {
   testMutators,
   sourceCode,

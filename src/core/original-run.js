@@ -40,10 +40,8 @@ export function whyInDoubt(original) {
   const { cannotMutate } = original
   if (cannotMutate)
     return `the source couldn't be mutated after its run: ${cannotMutate}`
-  return (
-    `${whatFailedBefore(original, "also ")} after its run` +
-    namesAfterColon(original)
-  )
+  const names = namesAfterColon(original)
+  return `${whatFailedBefore(original, "also ")} after its run${names}`
 }
 
 /**

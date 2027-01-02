@@ -44,8 +44,8 @@ describe("the warnings when the tests fail on the original after a source's muta
 
       expect(warn.mock.calls).toEqual([
         [
-          `Warning: the tests also fail ${NOW}. That may be what killed ${doubted}.` +
-            DETAILS
+          `Warning: the tests also fail ${NOW}. That may be what ` +
+            `killed ${doubted}.${DETAILS}`
         ]
       ])
     }
@@ -57,9 +57,8 @@ describe("the warnings when the tests fail on the original after a source's muta
     expect(warn.mock.calls).toEqual([
       [
         `Warning: the tests also fail ${NOW}, in a new copy of the project too, ` +
-          `so no more mutants of ${SOURCE} are run: 1 inconclusive, 3 not run. ` +
-          STILL_THERE +
-          DETAILS
+          `so no more mutants of ${SOURCE} are run: ` +
+          `1 inconclusive, 3 not run. ${STILL_THERE}${DETAILS}`
       ]
     ])
   })

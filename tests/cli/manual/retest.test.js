@@ -25,7 +25,6 @@ import {
   genericArrowSource,
   fakeRunner,
   mockFs as _mockFs,
-  noop,
   fakeWorktree,
   createTestRunner,
   outcomes,

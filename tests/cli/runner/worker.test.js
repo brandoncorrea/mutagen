@@ -590,14 +590,13 @@ describe("a worker running the tests on the original after a run that had to be 
   })
 
   it("leaves the copy alone once it has been closed meanwhile", async () => {
-    let worker
     const runner = stoppable([FAILED])
     const { abort } = runner
     runner.abort = vi.fn(async () => {
       await worker.close()
       await abort()
     })
-    worker = await workerStuck(creating(runner))
+    const worker = await workerStuck(creating(runner))
 
     const original = await worker.runOriginal({})
 

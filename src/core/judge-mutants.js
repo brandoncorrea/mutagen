@@ -245,11 +245,10 @@ function giveUp(judge) {
     isOutOfTime
   })
   leaveInDoubt(judge, isOutOfTime ? TIME_UP : "")
-  const error =
-    `not run: ${whyNoneIsJudged(failure)}` +
-    (isOutOfTime
-      ? `, and the time to judge mutants again was up ${LONGER}`
-      : "")
+  const timeUp = isOutOfTime
+    ? `, and the time to judge mutants again was up ${LONGER}`
+    : ""
+  const error = `not run: ${whyNoneIsJudged(failure)}${timeUp}`
   for (const mutation of notRun)
     settle(judge, { mutation }, { status: STATUS.ERROR, error })
 }
