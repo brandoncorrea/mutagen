@@ -2,17 +2,17 @@
  * Parses a source the way TypeScript reads its file, by its extension.
  */
 
-import { extname } from 'node:path'
+import { extname } from "node:path"
 
-import { parse } from '@babel/parser'
+import { parse } from "@babel/parser"
 
-const TYPESCRIPT_EXTENSIONS = new Set(['.ts', '.mts', '.cts'])
-const JAVASCRIPT_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.jsx'])
+const TYPESCRIPT_EXTENSIONS = new Set([".ts", ".mts", ".cts"])
+const JAVASCRIPT_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx"])
 
 /** The source's syntax tree. Throws the parser's error if it has none. */
 export function parseSource(source, sourceFile) {
   return parse(source, {
-    sourceType: 'module',
+    sourceType: "module",
     plugins: parserPlugins(sourceFile),
     ranges: true
   })
@@ -28,7 +28,7 @@ export function parseSource(source, sourceFile) {
  */
 function parserPlugins(sourceFile) {
   const extension = sourceFile && extname(sourceFile).toLowerCase()
-  if (TYPESCRIPT_EXTENSIONS.has(extension)) return ['typescript']
-  if (JAVASCRIPT_EXTENSIONS.has(extension)) return ['jsx']
-  return ['typescript', 'jsx']
+  if (TYPESCRIPT_EXTENSIONS.has(extension)) return ["typescript"]
+  if (JAVASCRIPT_EXTENSIONS.has(extension)) return ["jsx"]
+  return ["typescript", "jsx"]
 }

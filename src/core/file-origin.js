@@ -3,13 +3,13 @@
  * project's own file, as long as that is as it was, or from one saved apart.
  */
 
-import { constants, copyFileSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { constants, copyFileSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 
-import { makeCopyFolder } from './copy-folder.js'
-import { hasSameMarks, stateOf } from './file-state.js'
-import { knowFolder } from './own-folder.js'
-import { removeOrLeave } from './remove-all.js'
+import { makeCopyFolder } from "./copy-folder.js"
+import { hasSameMarks, stateOf } from "./file-state.js"
+import { knowFolder } from "./own-folder.js"
+import { removeOrLeave } from "./remove-all.js"
 
 /** state is the file's, from before anything was copied from it. */
 export function originIn(path, state) {

@@ -6,12 +6,14 @@
  * too, not that a test caught it.
  */
 export const CAUSE = {
-  ERROR: 'error',
-  TIME_LIMIT: 'time-limit'
+  ERROR: "error",
+  TIME_LIMIT: "time-limit"
 }
 
 /** Whether there are failures, and each is a time limit. */
 export function areAllTimeLimits(failures) {
-  return failures?.length > 0
-    && failures.every(({ cause }) => cause === CAUSE.TIME_LIMIT)
+  return (
+    failures?.length > 0 &&
+    failures.every(({ cause }) => cause === CAUSE.TIME_LIMIT)
+  )
 }

@@ -8,29 +8,36 @@
  * one, and shown from the working directory.
  */
 
-import { relative } from 'node:path'
+import { relative } from "node:path"
 
-import { describeLeftOut } from './left-out-report.js'
-import { section } from './section.js'
+import { describeLeftOut } from "./left-out-report.js"
+import { section } from "./section.js"
 
 export function describePreflightFailure(result, copy) {
   const {
-    cannotMutate, brokeDown,
-    failures = [], killedBy = [], unfinished = [], errors = []
+    cannotMutate,
+    brokeDown,
+    failures = [],
+    killedBy = [],
+    unfinished = [],
+    errors = []
   } = result
   const shown = paths =>
-    (copy ? copy.mapPaths(paths) : paths)
-      .map(path => relative(process.cwd(), path))
+    (copy ? copy.mapPaths(paths) : paths).map(path =>
+      relative(process.cwd(), path)
+    )
   return [
-    section('Its error', brokeDown?.split('\n') ?? []),
+    section("Its error", brokeDown?.split("\n") ?? []),
     failures.length
-      ? section('Failing tests', failures.flatMap(failure =>
-        describeFailure(failure, shown)))
-      : section('Failing test files', shown(killedBy)),
-    section('Test files that did not finish', shown(unfinished)),
-    section('Errors outside any test', errors),
-    cannotMutate ? '' : describeLeftOut(result)
-  ].join('')
+      ? section(
+          "Failing tests",
+          failures.flatMap(failure => describeFailure(failure, shown))
+        )
+      : section("Failing test files", shown(killedBy)),
+    section("Test files that did not finish", shown(unfinished)),
+    section("Errors outside any test", errors),
+    cannotMutate ? "" : describeLeftOut(result)
+  ].join("")
 }
 
 function describeFailure({ file, test, errors }, shown) {

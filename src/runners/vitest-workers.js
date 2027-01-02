@@ -14,16 +14,16 @@
  * one that a project's global setup starts during a run, for instance.
  */
 
-import { AsyncLocalStorage } from 'node:async_hooks'
-import { subscribe } from 'node:diagnostics_channel'
+import { AsyncLocalStorage } from "node:async_hooks"
+import { subscribe } from "node:diagnostics_channel"
 
 const startingWorkers = new AsyncLocalStorage()
 
-subscribe('child_process', ({ process: child }) => {
+subscribe("child_process", ({ process: child }) => {
   const workers = startingWorkers.getStore()
   if (!workers) return
   workers.add(child)
-  child.once('exit', () => workers.delete(child))
+  child.once("exit", () => workers.delete(child))
 })
 
 export function trackWorkers() {
@@ -32,7 +32,7 @@ export function trackWorkers() {
     startedBy: start => startingWorkers.run(workers, start),
     kill() {
       for (const worker of workers)
-        if (!isVitestWatchdog(worker)) worker.kill('SIGKILL')
+        if (!isVitestWatchdog(worker)) worker.kill("SIGKILL")
     }
   }
 }

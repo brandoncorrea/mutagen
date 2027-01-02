@@ -10,33 +10,36 @@
  * status when its mutants alone don't show it.
  */
 
-import { STATUS } from './mutation-status.js'
+import { STATUS } from "./mutation-status.js"
 
 /** What became of a source. */
 export const SOURCE_STATUS = {
   /** Its mutants were run. */
-  JUDGED: 'judged',
+  JUDGED: "judged",
   /** It parsed, and there is nothing in it to mutate. */
-  NO_MUTANTS: 'no-mutants',
+  NO_MUTANTS: "no-mutants",
   /** It got mutants, and none of them parses, so it is not tested. */
-  ALL_BROKEN: 'all-broken',
+  ALL_BROKEN: "all-broken",
   /** It could not be parsed, so it has no mutants and is not tested. */
-  NOT_PARSED: 'not-parsed',
+  NOT_PARSED: "not-parsed",
   /**
    * Its tests failed, or didn't finish, on the original source, or its
    * test runner broke down there.
    */
-  ABORTED: 'aborted',
+  ABORTED: "aborted",
   /** The run ended before it reached it. */
-  NOT_RUN: 'not-run',
+  NOT_RUN: "not-run",
   /** There was no call to run it: its entry's reason says why. */
-  LEFT_OUT: 'left-out'
+  LEFT_OUT: "left-out"
 }
 
 // What an entry's mutants and parse error show by themselves
 const SHOWN_STATUSES = new Set([
-  undefined, SOURCE_STATUS.JUDGED, SOURCE_STATUS.NO_MUTANTS,
-  SOURCE_STATUS.ALL_BROKEN, SOURCE_STATUS.NOT_PARSED
+  undefined,
+  SOURCE_STATUS.JUDGED,
+  SOURCE_STATUS.NO_MUTANTS,
+  SOURCE_STATUS.ALL_BROKEN,
+  SOURCE_STATUS.NOT_PARSED
 ])
 
 /**
@@ -83,8 +86,12 @@ function countsOf(files) {
 }
 
 const ACCOUNTED_STATUSES = new Set([
-  SOURCE_STATUS.JUDGED, SOURCE_STATUS.NO_MUTANTS, SOURCE_STATUS.ALL_BROKEN,
-  SOURCE_STATUS.NOT_PARSED, SOURCE_STATUS.ABORTED, SOURCE_STATUS.LEFT_OUT
+  SOURCE_STATUS.JUDGED,
+  SOURCE_STATUS.NO_MUTANTS,
+  SOURCE_STATUS.ALL_BROKEN,
+  SOURCE_STATUS.NOT_PARSED,
+  SOURCE_STATUS.ABORTED,
+  SOURCE_STATUS.LEFT_OUT
 ])
 
 /** Not run, or with a status from a report that this version doesn't know. */
@@ -113,7 +120,7 @@ function countMutants(statuses) {
  * more than was earned: it is 100 only when every mutant was killed.
  */
 function percentageOf(killed, total) {
-  return Math.floor(killed * 1000 / total) / 10
+  return Math.floor((killed * 1000) / total) / 10
 }
 
 function countOf(statuses, status) {
@@ -123,8 +130,9 @@ function countOf(statuses, status) {
 /** An old report's entry may give only how many mutants it had killed. */
 function mutantStatuses({ mutants, killed = 0, total = 0 }) {
   if (mutants) return mutants.map(({ status }) => status)
-  return Array.from(
-    { length: total }, (_, i) => i < killed ? STATUS.KILLED : STATUS.SURVIVED)
+  return Array.from({ length: total }, (_, i) =>
+    i < killed ? STATUS.KILLED : STATUS.SURVIVED
+  )
 }
 
 /**
@@ -138,8 +146,8 @@ function mutantStatuses({ mutants, killed = 0, total = 0 }) {
  */
 function mayPass(account, minScore) {
   const { fileCount, unparsed, allBroken, aborted, notRun, errored } = account
-  const isAllTested = fileCount
-    && !unparsed && !allBroken && !aborted && !notRun && !errored
+  const isAllTested =
+    fileCount && !unparsed && !allBroken && !aborted && !notRun && !errored
   if (!isAllTested) return false
   const { killed, total } = account
   return minScore == null ? killed === total : isEnough(killed, total, minScore)

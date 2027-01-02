@@ -1,8 +1,8 @@
-import { describe, it, expect } from 'vitest'
-import { fakeRunner, fakePoolRunner } from './helpers.js'
+import { describe, it, expect } from "vitest"
+import { fakeRunner, fakePoolRunner } from "./helpers.js"
 
-describe('fakeRunner', () => {
-  it('returns results in order by call count, not by mutating an array', async () => {
+describe("fakeRunner", () => {
+  it("returns results in order by call count, not by mutating an array", async () => {
     const results = [{ passed: false }, { passed: true }]
     const runner = fakeRunner(results)
 
@@ -12,7 +12,7 @@ describe('fakeRunner', () => {
     expect(await runner.run()).toEqual({ passed: true })
   })
 
-  it('does not mutate the input results array', async () => {
+  it("does not mutate the input results array", async () => {
     const results = [{ passed: false }, { passed: true }]
     const runner = fakeRunner(results)
 
@@ -23,8 +23,8 @@ describe('fakeRunner', () => {
   })
 })
 
-describe('fakePoolRunner', () => {
-  it('returns results in order by call count, not by mutating an array', async () => {
+describe("fakePoolRunner", () => {
+  it("returns results in order by call count, not by mutating an array", async () => {
     const results = [{ passed: false }, { passed: true }]
     const runner = fakePoolRunner(results)
 
@@ -34,7 +34,7 @@ describe('fakePoolRunner', () => {
     expect(await runner.run()).toEqual({ passed: true })
   })
 
-  it('does not mutate the input results array', async () => {
+  it("does not mutate the input results array", async () => {
     const results = [{ passed: false }, { passed: true }]
     const runner = fakePoolRunner(results)
 

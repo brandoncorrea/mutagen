@@ -1,7 +1,7 @@
 /** What the parser reads in a source, as a text to compare. */
 
-import { parseSource } from '../../src/core/parse-source.js'
-import { childrenOf } from '../../src/core/syntax-tree.js'
+import { parseSource } from "../../src/core/parse-source.js"
+import { childrenOf } from "../../src/core/syntax-tree.js"
 
 const READ = new Map()
 
@@ -23,12 +23,12 @@ function readAnew(source, file) {
 
 function shapeOf(node) {
   const own = Object.entries(node)
-    .filter(([key, value]) => !PLACED.has(key) && typeof value !== 'object')
+    .filter(([key, value]) => !PLACED.has(key) && typeof value !== "object")
     .map(([key, value]) => `${key}: ${value}`)
   return [own, childrenOf(node).map(shapeOf)]
 }
 
-const PLACED = new Set(['start', 'end'])
+const PLACED = new Set(["start", "end"])
 
 /** Whether the two are the same but for empty statements. */
 export function same(one, other) {
@@ -37,4 +37,7 @@ export function same(one, other) {
 }
 
 const withoutEmpty = shape =>
-  shape?.replaceAll(/(?<=\[)\[\["type: EmptyStatement"\],\[\]\],?|,\[\["type: EmptyStatement"\],\[\]\]/g, '')
+  shape?.replaceAll(
+    /(?<=\[)\[\["type: EmptyStatement"\],\[\]\],?|,\[\["type: EmptyStatement"\],\[\]\]/g,
+    ""
+  )

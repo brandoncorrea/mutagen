@@ -5,7 +5,7 @@
  * Legend: . killed  ! survived  T timeout  ? inconclusive  E error
  */
 
-import { STATUS } from '../core/mutation-status.js'
+import { STATUS } from "../core/mutation-status.js"
 
 export function createProgressReporter(files, { write } = {}) {
   const maxWidth = files.reduce((max, file) => Math.max(max, file.length), 0)
@@ -18,7 +18,7 @@ export function createProgressReporter(files, { write } = {}) {
       write(dotChar(status))
     },
     endFile() {
-      write('\n')
+      write("\n")
     }
   }
 }
@@ -39,12 +39,12 @@ export function createOrderedBuffer(onDot) {
 }
 
 const MARKS = {
-  [STATUS.SURVIVED]: '!',
-  [STATUS.TIMEOUT]: 'T',
-  [STATUS.INCONCLUSIVE]: '?',
-  [STATUS.ERROR]: 'E'
+  [STATUS.SURVIVED]: "!",
+  [STATUS.TIMEOUT]: "T",
+  [STATUS.INCONCLUSIVE]: "?",
+  [STATUS.ERROR]: "E"
 }
 
 function dotChar(status) {
-  return MARKS[status] ?? '.'
+  return MARKS[status] ?? "."
 }

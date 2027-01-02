@@ -4,11 +4,11 @@
  * bracket what needs it in its new place, and keep words apart.
  */
 
-import { isBracketed, needsBrackets } from './brackets.js'
+import { isBracketed, needsBrackets } from "./brackets.js"
 
 const COMMENT = /\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/.*/
-const BLANKS = new RegExp(`(?:[\\s)]|${COMMENT.source})*`, 'y')
-const COMMENTS = new RegExp(COMMENT.source, 'g')
+const BLANKS = new RegExp(`(?:[\\s)]|${COMMENT.source})*`, "y")
+const COMMENTS = new RegExp(COMMENT.source, "g")
 
 /**
  * Where the next token starts, from an index between two tokens, past
@@ -24,14 +24,14 @@ export function nextToken(source, index) {
 export function outerRange(expression, source) {
   const { start, end, extra } = expression
   if (!isBracketed(expression)) return { start, end }
-  const opening = source.slice(extra.parenStart, start).replace(COMMENTS, '')
+  const opening = source.slice(extra.parenStart, start).replace(COMMENTS, "")
   return {
     start: extra.parenStart,
-    end: endOfBrackets(source, end, opening.split('(').length - 1)
+    end: endOfBrackets(source, end, opening.split("(").length - 1)
   }
 }
 
-const CLOSING_BRACKET = new RegExp(`(?:\\s|${COMMENT.source})*\\)`, 'y')
+const CLOSING_BRACKET = new RegExp(`(?:\\s|${COMMENT.source})*\\)`, "y")
 
 function endOfBrackets(source, index, count) {
   CLOSING_BRACKET.lastIndex = index
@@ -47,8 +47,10 @@ export function outerText(expression, source) {
 /** What would read as a statement or a block where a statement may start. */
 const READS_AS_A_BLOCK = /^(?:\{|(?:async\s+)?function\b|class\b)/
 
-const STARTS_OF_BLOCKS =
-  new Set(['ArrowFunctionExpression', 'ExportDefaultDeclaration'])
+const STARTS_OF_BLOCKS = new Set([
+  "ArrowFunctionExpression",
+  "ExportDefaultDeclaration"
+])
 
 function mayStartABlock(node, parent) {
   return node.start === parent.start || STARTS_OF_BLOCKS.has(parent.type)
@@ -68,9 +70,11 @@ function runsIntoDot(text, node, { object, computed, optional }) {
  * the node does in its parent.
  */
 export function textInPlace(text, expression, node, parent) {
-  const isMisread = parent && !isBracketed(node)
-    && ((READS_AS_A_BLOCK.test(text) && mayStartABlock(node, parent))
-      || runsIntoDot(text, node, parent))
+  const isMisread =
+    parent &&
+    !isBracketed(node) &&
+    ((READS_AS_A_BLOCK.test(text) && mayStartABlock(node, parent)) ||
+      runsIntoDot(text, node, parent))
   return isMisread || needsBrackets(expression, node, parent)
     ? `(${text})`
     : text
@@ -82,7 +86,10 @@ export function textInPlace(text, expression, node, parent) {
  * wraps one of these and hands on the first three.
  */
 export function placeOf(
-  node, source, parent, ancestors = parent ? [parent] : []
+  node,
+  source,
+  parent,
+  ancestors = parent ? [parent] : []
 ) {
   return { node, source, ancestors }
 }
@@ -90,9 +97,14 @@ export function placeOf(
 /** `for (a in b; ;)`, or `for (let c = a in b; ;)`, is taken for a for...in. */
 function readsAsALoop(text, { node, ancestors }) {
   const path = [...ancestors, node]
-  return /\bin\b/.test(text) && !isBracketed(node)
-    && ancestors.some(({ type, init }, index) =>
-      type === 'ForStatement' && init === path[index + 1])
+  return (
+    /\bin\b/.test(text) &&
+    !isBracketed(node) &&
+    ancestors.some(
+      ({ type, init }, index) =>
+        type === "ForStatement" && init === path[index + 1]
+    )
+  )
 }
 
 export function replaceNode(place, text, expression) {
@@ -112,12 +124,20 @@ const ENDS_A_WORD = /[\p{ID_Continue}$]$/u
 const GOES_ON_A_WORD = /^[\p{ID_Continue}$\\]/u
 
 /** What ends, and what begins, a text that is read as one beside the other. */
-const RUN_TOGETHER = [['+', '+'], ['-', '-'], ['/', '/'], ['<', '!--']]
+const RUN_TOGETHER = [
+  ["+", "+"],
+  ["-", "-"],
+  ["/", "/"],
+  ["<", "!--"]
+]
 
 function runsTogether(left, right) {
-  return (ENDS_A_WORD.test(left) && GOES_ON_A_WORD.test(right))
-    || RUN_TOGETHER.some(([end, beginning]) =>
-      left.endsWith(end) && right.startsWith(beginning))
+  return (
+    (ENDS_A_WORD.test(left) && GOES_ON_A_WORD.test(right)) ||
+    RUN_TOGETHER.some(
+      ([end, beginning]) => left.endsWith(end) && right.startsWith(beginning)
+    )
+  )
 }
 
 /**
@@ -125,15 +145,14 @@ function runsTogether(left, right) {
  * would run together: `return!x` without the `!` is not `returnx`.
  */
 export function patch(source, { start, end, replacement }) {
-  const between = (left, right) => runsTogether(left, right) ? ' ' : ''
+  const between = (left, right) => (runsTogether(left, right) ? " " : "")
   const before = source.slice(0, start)
   const after = source.slice(end)
   return {
     start,
     end,
     replacement: replacement
-      ? between(before, replacement) + replacement
-        + between(replacement, after)
+      ? between(before, replacement) + replacement + between(replacement, after)
       : between(before, after)
   }
 }

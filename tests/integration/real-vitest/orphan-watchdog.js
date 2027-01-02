@@ -12,8 +12,8 @@
  * which a mutant may leave in an endless loop), then removes the project.
  */
 
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { spawn } from "node:child_process"
+import { once } from "node:events"
 
 const POLL_SECONDS = 1
 
@@ -29,11 +29,15 @@ rm -rf "$2"
  */
 export async function startOrphanWatchdog({ caseDir, processGroupsFile }) {
   const args = [
-    '-c', WATCH, 'orphan-watchdog',
-    String(process.pid), caseDir, processGroupsFile
+    "-c",
+    WATCH,
+    "orphan-watchdog",
+    String(process.pid),
+    caseDir,
+    processGroupsFile
   ]
-  const watchdog = spawn('sh', args, { detached: true, stdio: 'ignore' })
+  const watchdog = spawn("sh", args, { detached: true, stdio: "ignore" })
   watchdog.unref()
-  await once(watchdog, 'spawn')
+  await once(watchdog, "spawn")
   return watchdog.pid
 }

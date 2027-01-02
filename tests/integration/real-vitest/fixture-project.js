@@ -25,31 +25,31 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync
-} from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 
-import { startOrphanWatchdog } from './orphan-watchdog.js'
+import { startOrphanWatchdog } from "./orphan-watchdog.js"
 
 /**
  * The harness needs `sh` and POSIX process groups, which Windows doesn't
  * have, so the real-Vitest tests are skipped there.
  */
-export const ON_WINDOWS = process.platform === 'win32'
+export const ON_WINDOWS = process.platform === "win32"
 
-const MUTAGEN_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
-const RUNS_LOG = 'runs.log'
-const VITEST_STARTS_LOG = 'vitest-starts.log'
-const LOOP_ENTRIES_LOG = 'loop-entries.log'
-const LOOP_EXITS_LOG = 'loop-exits.log'
-const STUCK_WORKERS_LOG = 'stuck-workers.log'
-const PROCESS_GROUPS = 'process-groups'
+const MUTAGEN_ROOT = fileURLToPath(new URL("../../../", import.meta.url))
+const RUNS_LOG = "runs.log"
+const VITEST_STARTS_LOG = "vitest-starts.log"
+const LOOP_ENTRIES_LOG = "loop-entries.log"
+const LOOP_EXITS_LOG = "loop-exits.log"
+const STUCK_WORKERS_LOG = "stuck-workers.log"
+const PROCESS_GROUPS = "process-groups"
 
 export async function createFixtureProject({ sourceFile, files }) {
   const caseDir = makeCaseDir()
   const processGroups = await watchProcessGroups(caseDir)
-  const root = join(caseDir, 'project')
+  const root = join(caseDir, "project")
   buildProject(root, files)
   return {
     root,
@@ -74,7 +74,7 @@ export async function createFixtureProject({ sourceFile, files }) {
 export function buildProject(root, files) {
   installMutagen(root)
   linkDependencies(root)
-  writeFiles(root, { 'package.json': '{ "type": "module" }\n', ...files })
+  writeFiles(root, { "package.json": '{ "type": "module" }\n', ...files })
 }
 
 /**
@@ -144,7 +144,7 @@ function isRunning(pid) {
 // symlink (it does on macOS), so the case directory is named by its real
 // path for the paths a test expects to match.
 function makeCaseDir() {
-  const prefix = join(tmpdir(), 'mutagen-real-vitest-')
+  const prefix = join(tmpdir(), "mutagen-real-vitest-")
   return realpathSync(mkdtempSync(prefix))
 }
 
@@ -155,11 +155,13 @@ function makeCaseDir() {
  */
 async function watchProcessGroups(caseDir) {
   const processGroupsFile = join(caseDir, PROCESS_GROUPS)
-  const watchdog = await startOrphanWatchdog({ caseDir, processGroupsFile })
-    .catch(error => {
-      rmSync(caseDir, { recursive: true, force: true })
-      throw error
-    })
+  const watchdog = await startOrphanWatchdog({
+    caseDir,
+    processGroupsFile
+  }).catch(error => {
+    rmSync(caseDir, { recursive: true, force: true })
+    throw error
+  })
   const groups = [watchdog]
   return {
     own(group) {
@@ -175,7 +177,7 @@ async function watchProcessGroups(caseDir) {
 
 function killProcessGroup(group) {
   try {
-    process.kill(-group, 'SIGKILL')
+    process.kill(-group, "SIGKILL")
   } catch (error) {
     if (!isNothingRunningIn(error)) throw error
   }
@@ -187,24 +189,25 @@ function killProcessGroup(group) {
  * exited and are not reaped yet (EPERM).
  */
 function isNothingRunningIn(error) {
-  return error.code === 'ESRCH' || error.code === 'EPERM'
+  return error.code === "ESRCH" || error.code === "EPERM"
 }
 
 function installMutagen(root) {
-  const installed = join(root, 'node_modules/@bwawan/mutagen')
-  cpSync(join(MUTAGEN_ROOT, 'src'), join(installed, 'src'), { recursive: true })
-  cpSync(join(MUTAGEN_ROOT, 'package.json'), join(installed, 'package.json'))
+  const installed = join(root, "node_modules/@bwawan/mutagen")
+  cpSync(join(MUTAGEN_ROOT, "src"), join(installed, "src"), { recursive: true })
+  cpSync(join(MUTAGEN_ROOT, "package.json"), join(installed, "package.json"))
 }
 
 function linkDependencies(root) {
   const { dependencies } = JSON.parse(
-    readFileSync(join(MUTAGEN_ROOT, 'package.json'), 'utf-8'))
-  for (const name of ['vitest', ...Object.keys(dependencies)]) {
-    const installed = realpathSync(join(MUTAGEN_ROOT, 'node_modules', name))
-    const link = join(root, 'node_modules', name)
+    readFileSync(join(MUTAGEN_ROOT, "package.json"), "utf-8")
+  )
+  for (const name of ["vitest", ...Object.keys(dependencies)]) {
+    const installed = realpathSync(join(MUTAGEN_ROOT, "node_modules", name))
+    const link = join(root, "node_modules", name)
     mkdirSync(dirname(link), { recursive: true })
     // Windows lets anyone make a junction, but not a symlink
-    symlinkSync(installed, link, 'junction')
+    symlinkSync(installed, link, "junction")
   }
 }
 
@@ -214,7 +217,7 @@ function linkDependencies(root) {
  * reports and keys files by their real paths.
  */
 function linkToProject(caseDir, root) {
-  const link = join(caseDir, 'link')
+  const link = join(caseDir, "link")
   symlinkSync(root, link)
   return link
 }
@@ -238,5 +241,5 @@ function removeCase(caseDir, processGroups) {
 function readLog(caseDir, name) {
   const log = join(caseDir, name)
   if (!existsSync(log)) return []
-  return readFileSync(log, 'utf-8').split('\n').filter(Boolean)
+  return readFileSync(log, "utf-8").split("\n").filter(Boolean)
 }

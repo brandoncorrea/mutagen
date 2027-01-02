@@ -4,7 +4,7 @@
  * later run wait behind it.
  */
 
-import { resolvesWithin, withTimeout } from './timeout.js'
+import { resolvesWithin, withTimeout } from "./timeout.js"
 
 /** How long a runner's abort() has to stop a run. */
 const ABORT_LIMIT_MS = 15_000
@@ -20,7 +20,10 @@ export async function abortRun(runner, run) {
   if (!runner.abort) return
   try {
     await withTimeout(async () => runner.abort(), ABORT_LIMIT_MS)
-    await resolvesWithin(run.catch(() => {}), END_LIMIT_MS)
+    await resolvesWithin(
+      run.catch(() => {}),
+      END_LIMIT_MS
+    )
   } catch (error) {
     console.warn(`Warning: could not stop a timed-out run: ${error.message}`)
   }

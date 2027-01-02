@@ -20,7 +20,7 @@ export function mayShareAKey(first, second) {
  * it may set any. `__proto__: value` sets the prototype, and no key.
  */
 function keysOf(member) {
-  if (member.type === 'SpreadElement') return spreadKeys(member.argument)
+  if (member.type === "SpreadElement") return spreadKeys(member.argument)
   if (isPrototypeSetter(member)) return []
   const key = staticKey(member)
   if (key !== undefined) return [key]
@@ -35,19 +35,19 @@ function keysOf(member) {
  */
 function spreadKeys(value) {
   if (TYPE_ASSERTIONS.has(value.type)) return spreadKeys(value.expression)
-  if (value.type === 'NullLiteral') return []
-  if (value.type === 'ObjectExpression')
+  if (value.type === "NullLiteral") return []
+  if (value.type === "ObjectExpression")
     return allKnown(value.properties.map(keysOf))
-  if (value.operator === '&&') return spreadKeys(value.right)
-  if (value.type === 'ConditionalExpression')
+  if (value.operator === "&&") return spreadKeys(value.right)
+  if (value.type === "ConditionalExpression")
     return allKnown([value.consequent, value.alternate].map(spreadKeys))
 }
 
 const TYPE_ASSERTIONS = new Set([
-  'TSAsExpression',
-  'TSSatisfiesExpression',
-  'TSNonNullExpression',
-  'TSTypeAssertion'
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSNonNullExpression",
+  "TSTypeAssertion"
 ])
 
 function allKnown(keyLists) {
@@ -55,14 +55,19 @@ function allKnown(keyLists) {
 }
 
 function isPrototypeSetter(member) {
-  return member.type === 'ObjectProperty'
-    && !member.computed
-    && !member.shorthand
-    && staticKey(member) === '__proto__'
+  return (
+    member.type === "ObjectProperty" &&
+    !member.computed &&
+    !member.shorthand &&
+    staticKey(member) === "__proto__"
+  )
 }
 
-const LITERAL_KEYS =
-  new Set(['StringLiteral', 'NumericLiteral', 'BigIntLiteral'])
+const LITERAL_KEYS = new Set([
+  "StringLiteral",
+  "NumericLiteral",
+  "BigIntLiteral"
+])
 
 /**
  * The key a property sets, as JavaScript reads it ('1' for 1, 1.0, '1'

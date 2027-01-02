@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { resolve } from 'node:path'
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { resolve } from "node:path"
 
-vi.mock('node:fs', async (importOriginal) => {
+vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
   return {
     ...actual,
@@ -12,21 +12,30 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-vi.mock('../../../src/core/temp-copy.js')
-vi.mock('../../../src/core/pool.js')
+vi.mock("../../../src/core/temp-copy.js")
+vi.mock("../../../src/core/pool.js")
 
-import { createTempCopy } from '../../../src/core/temp-copy.js'
-import { createPool } from '../../../src/core/pool.js'
-import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { mutationId } from '../../../src/core/mutation-id.js'
+import { createTempCopy } from "../../../src/core/temp-copy.js"
+import { createPool } from "../../../src/core/pool.js"
+import { readFileSync, writeFileSync, existsSync } from "node:fs"
+import { mutationId } from "../../../src/core/mutation-id.js"
 import {
-  testMutators, sourceCode, genericArrowSource, fakeRunner, mockFs as _mockFs,
-  noop, fakeWorktree, createTestRunner, outcomes, setupPool,
+  testMutators,
+  sourceCode,
+  genericArrowSource,
+  fakeRunner,
+  mockFs as _mockFs,
+  noop,
+  fakeWorktree,
+  createTestRunner,
+  outcomes,
+  setupPool,
   reportOfSurvivorsAt
-} from '../helpers.js'
+} from "../helpers.js"
 
-function mockFs(files) { _mockFs(readFileSync, files) }
-
+function mockFs(files) {
+  _mockFs(readFileSync, files)
+}
 
 const survivorReport = JSON.stringify({
   score: 0,
@@ -35,14 +44,14 @@ const survivorReport = JSON.stringify({
   survived: 1,
   timedOut: 0,
   files: {
-    'src/a.js': { score: 0, killed: 0, total: 1 }
+    "src/a.js": { score: 0, killed: 0, total: 1 }
   },
   survivors: [
     {
-      id: mutationId('src/a.js', 1, '=== → !=='),
-      file: 'src/a.js',
+      id: mutationId("src/a.js", 1, "=== → !=="),
+      file: "src/a.js",
       line: 1,
-      name: '=== → !=='
+      name: "=== → !=="
     }
   ]
 })
@@ -53,280 +62,344 @@ const noSurvivorReport = JSON.stringify({
   killed: 1,
   survived: 0,
   timedOut: 0,
-  files: { 'src/a.js': { score: 100, killed: 1, total: 1 } },
+  files: { "src/a.js": { score: 100, killed: 1, total: 1 } },
   survivors: []
 })
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.spyOn(console, 'error').mockImplementation(() => {})
-  vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  vi.spyOn(process.stderr, "write").mockImplementation(() => true)
   existsSync.mockReturnValue(false)
   createTempCopy.mockReturnValue(fakeWorktree())
 })
 
-describe('createManualRunner --retest', () => {
-  it('exits 0 when all survivors are now killed', async () => {
-    const reportPath = resolve('reports/latest.json')
+describe("createManualRunner --retest", () => {
+  it("exits 0 when all survivors are now killed", async () => {
+    const reportPath = resolve("reports/latest.json")
     mockFs({
       [reportPath]: survivorReport,
-      [resolve('src/a.js')]: sourceCode
+      [resolve("src/a.js")]: sourceCode
     })
 
     const runner = fakeRunner([
-      { passed: true },                           // preflight
-      { passed: false, killedBy: ['t.test.js'] }  // killed
+      { passed: true }, // preflight
+      { passed: false, killedBy: ["t.test.js"] } // killed
     ])
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn().mockResolvedValue(runner)
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json'])
+    const exitCode = await manual.run(["--retest", "reports/latest.json"])
 
     expect(exitCode).toBe(0)
   })
 
-  it('retests a survivor in a TypeScript file with a generic arrow function', async () => {
-    const reportPath = resolve('reports/latest.json')
-    const survivor = { id: mutationId('src/a.ts', 1, '=== → !=='), file: 'src/a.ts', line: 1, name: '=== → !==' }
+  it("retests a survivor in a TypeScript file with a generic arrow function", async () => {
+    const reportPath = resolve("reports/latest.json")
+    const survivor = {
+      id: mutationId("src/a.ts", 1, "=== → !=="),
+      file: "src/a.ts",
+      line: 1,
+      name: "=== → !=="
+    }
     mockFs({
       [reportPath]: JSON.stringify(reportOfSurvivorsAt([survivor])),
-      [resolve('src/a.ts')]: genericArrowSource
+      [resolve("src/a.ts")]: genericArrowSource
     })
     const runner = fakeRunner([
-      { passed: true },                           // preflight
-      { passed: false, killedBy: ['t.test.js'] }  // killed
+      { passed: true }, // preflight
+      { passed: false, killedBy: ["t.test.js"] } // killed
     ])
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.ts'],
+      mutators: testMutators,
+      sources: ["src/a.ts"],
       createRunner: vi.fn().mockResolvedValue(runner)
     })
-    await manual.run(['--retest', 'reports/latest.json'])
+    await manual.run(["--retest", "reports/latest.json"])
 
     // On the original before the mutant and after it
     expect(runner.run).toHaveBeenCalledTimes(3)
   })
 
-  it('exits 1 when survivors still survive', async () => {
-    const reportPath = resolve('reports/latest.json')
+  it("exits 1 when survivors still survive", async () => {
+    const reportPath = resolve("reports/latest.json")
     mockFs({
       [reportPath]: survivorReport,
-      [resolve('src/a.js')]: sourceCode
+      [resolve("src/a.js")]: sourceCode
     })
 
     const runner = fakeRunner([
-      { passed: true },  // preflight
-      { passed: true }   // still surviving
+      { passed: true }, // preflight
+      { passed: true } // still surviving
     ])
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn().mockResolvedValue(runner)
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json'])
+    const exitCode = await manual.run(["--retest", "reports/latest.json"])
 
     expect(exitCode).toBe(1)
   })
 
-  it('exits 1 when a survivor is now inconclusive', async () => {
-    const reportPath = resolve('reports/latest.json')
+  it("exits 1 when a survivor is now inconclusive", async () => {
+    const reportPath = resolve("reports/latest.json")
     mockFs({
       [reportPath]: survivorReport,
-      [resolve('src/a.js')]: sourceCode
+      [resolve("src/a.js")]: sourceCode
     })
     const inconclusive = { passed: false, inconclusive: true, killedBy: [] }
     const runner = fakeRunner([{ passed: true }, inconclusive, inconclusive])
     const lines = []
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn().mockResolvedValue(runner),
       out: { log: msg => lines.push(msg), error: () => {} }
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json'])
+    const exitCode = await manual.run(["--retest", "reports/latest.json"])
 
     expect(exitCode).toBe(1)
-    expect(lines.join('\n')).not.toContain('now killed')
-    expect(lines.join('\n')).toContain('Inconclusive: 1')
+    expect(lines.join("\n")).not.toContain("now killed")
+    expect(lines.join("\n")).toContain("Inconclusive: 1")
   })
 
-  it('exits 0 when report has no survivors', async () => {
-    const reportPath = resolve('reports/latest.json')
+  it("exits 0 when report has no survivors", async () => {
+    const reportPath = resolve("reports/latest.json")
     mockFs({ [reportPath]: noSurvivorReport })
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn()
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json'])
+    const exitCode = await manual.run(["--retest", "reports/latest.json"])
 
     expect(exitCode).toBe(0)
   })
 
-  it('exits 1 when report file cannot be loaded', async () => {
-    readFileSync.mockImplementation(() => { throw new Error('ENOENT') })
+  it("exits 1 when report file cannot be loaded", async () => {
+    readFileSync.mockImplementation(() => {
+      throw new Error("ENOENT")
+    })
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn()
     })
-    const exitCode = await manual.run(['--retest', 'reports/missing.json'])
+    const exitCode = await manual.run(["--retest", "reports/missing.json"])
 
     expect(exitCode).toBe(1)
   })
 
-  it('exits 0 when survivor no longer exists in source (skipped)', async () => {
-    const reportPath = resolve('reports/latest.json')
+  it("exits 0 when survivor no longer exists in source (skipped)", async () => {
+    const reportPath = resolve("reports/latest.json")
     // Source code changed so mutation no longer matches
     mockFs({
       [reportPath]: survivorReport,
-      [resolve('src/a.js')]: 'const x = 42'  // no === to match
+      [resolve("src/a.js")]: "const x = 42" // no === to match
     })
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn()
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json'])
+    const exitCode = await manual.run(["--retest", "reports/latest.json"])
 
     expect(exitCode).toBe(0)
   })
 
-  it('writes structured report when --json path is provided', async () => {
-    const reportPath = resolve('reports/latest.json')
+  it("writes structured report when --json path is provided", async () => {
+    const reportPath = resolve("reports/latest.json")
     mockFs({
       [reportPath]: survivorReport,
-      [resolve('src/a.js')]: sourceCode
+      [resolve("src/a.js")]: sourceCode
     })
 
     const runner = fakeRunner([
       { passed: true },
-      { passed: false, killedBy: ['t.test.js'] }
+      { passed: false, killedBy: ["t.test.js"] }
     ])
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn().mockResolvedValue(runner)
     })
-    await manual.run(['--retest', 'reports/latest.json', '--json', 'reports/retest-out.json'])
+    await manual.run([
+      "--retest",
+      "reports/latest.json",
+      "--json",
+      "reports/retest-out.json"
+    ])
 
     const reportCalls = writeFileSync.mock.calls.filter(
-      ([path]) => path === resolve('reports/retest-out.json')
+      ([path]) => path === resolve("reports/retest-out.json")
     )
     expect(reportCalls).toHaveLength(1)
     const report = JSON.parse(reportCalls[0][1])
-    expect(report).toHaveProperty('score')
-    expect(report).toHaveProperty('killed')
+    expect(report).toHaveProperty("score")
+    expect(report).toHaveProperty("killed")
   })
 
-  it('skips file when source is not found', async () => {
-    const reportPath = resolve('reports/latest.json')
-    readFileSync.mockImplementation((path) => {
+  it("skips file when source is not found", async () => {
+    const reportPath = resolve("reports/latest.json")
+    readFileSync.mockImplementation(path => {
       if (path === reportPath) return survivorReport
-      throw new Error('ENOENT')
+      throw new Error("ENOENT")
     })
 
     const errors = []
     const manual = createTestRunner({
       out: { log: () => {}, error: msg => errors.push(msg) },
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn()
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json'])
+    const exitCode = await manual.run(["--retest", "reports/latest.json"])
 
-    expect(errors.some(msg => msg.includes('Skipping') && msg.includes('not found'))).toBe(true)
+    expect(
+      errors.some(msg => msg.includes("Skipping") && msg.includes("not found"))
+    ).toBe(true)
     expect(exitCode).toBe(0)
   })
 
-  it('reports preflight failure during retest', async () => {
-    const reportPath = resolve('reports/latest.json')
+  it("reports preflight failure during retest", async () => {
+    const reportPath = resolve("reports/latest.json")
     mockFs({
       [reportPath]: survivorReport,
-      [resolve('src/a.js')]: sourceCode
+      [resolve("src/a.js")]: sourceCode
     })
 
     const runner = fakeRunner([
-      { passed: false }  // preflight fails
+      { passed: false } // preflight fails
     ])
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn().mockResolvedValue(runner)
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json'])
+    const exitCode = await manual.run(["--retest", "reports/latest.json"])
 
     expect(exitCode).toBe(1)
   })
 
-  it('writes to default report path when --json flag has no path', async () => {
-    const reportPath = resolve('reports/latest.json')
+  it("writes to default report path when --json flag has no path", async () => {
+    const reportPath = resolve("reports/latest.json")
     mockFs({
       [reportPath]: survivorReport,
-      [resolve('src/a.js')]: sourceCode
+      [resolve("src/a.js")]: sourceCode
     })
 
     const runner = fakeRunner([
       { passed: true },
-      { passed: false, killedBy: ['t.test.js'] }
+      { passed: false, killedBy: ["t.test.js"] }
     ])
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn().mockResolvedValue(runner)
     })
-    await manual.run(['--retest', 'reports/latest.json', '--json'])
+    await manual.run(["--retest", "reports/latest.json", "--json"])
 
     const defaultCalls = writeFileSync.mock.calls.filter(
-      ([path]) => path === resolve('reports/mutation/retest-report.json')
+      ([path]) => path === resolve("reports/mutation/retest-report.json")
     )
     expect(defaultCalls).toHaveLength(1)
   })
 
-  it('runs as many workers as --parallel gives', async () => {
-    const reportPath = resolve('reports/latest.json')
+  it("runs as many workers as --parallel gives", async () => {
+    const reportPath = resolve("reports/latest.json")
     mockFs({
       [reportPath]: survivorReport,
-      [resolve('src/a.js')]: sourceCode
+      [resolve("src/a.js")]: sourceCode
     })
 
-    setupPool(createPool, outcomes({
-      killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
-      survived: [],
-      timedOut: []
-    }))
+    setupPool(
+      createPool,
+      outcomes({
+        killed: [
+          {
+            line: 1,
+            name: "=== → !==",
+            original: "a === b",
+            mutated: "a !== b",
+            source: "if (a !== b) {}",
+            killedBy: ["t.js"]
+          }
+        ],
+        survived: [],
+        timedOut: []
+      })
+    )
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn().mockResolvedValue(fakeRunner([{ passed: true }]))
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json', '--parallel', '3'])
+    const exitCode = await manual.run([
+      "--retest",
+      "reports/latest.json",
+      "--parallel",
+      "3"
+    ])
 
     expect(exitCode).toBe(0)
-    expect(createPool).toHaveBeenCalledWith(expect.objectContaining({ workerCount: 3 }))
+    expect(createPool).toHaveBeenCalledWith(
+      expect.objectContaining({ workerCount: 3 })
+    )
   })
 
-  it('runs the default 2 workers when --parallel has no number', async () => {
-    const reportPath = resolve('reports/latest.json')
+  it("runs the default 2 workers when --parallel has no number", async () => {
+    const reportPath = resolve("reports/latest.json")
     mockFs({
       [reportPath]: survivorReport,
-      [resolve('src/a.js')]: sourceCode
+      [resolve("src/a.js")]: sourceCode
     })
 
-    setupPool(createPool, outcomes({
-      killed: [{ line: 1, name: '=== → !==', original: 'a === b', mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js'] }],
-      survived: [],
-      timedOut: []
-    }))
+    setupPool(
+      createPool,
+      outcomes({
+        killed: [
+          {
+            line: 1,
+            name: "=== → !==",
+            original: "a === b",
+            mutated: "a !== b",
+            source: "if (a !== b) {}",
+            killedBy: ["t.js"]
+          }
+        ],
+        survived: [],
+        timedOut: []
+      })
+    )
 
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'],
+      mutators: testMutators,
+      sources: ["src/a.js"],
       createRunner: vi.fn().mockResolvedValue(fakeRunner([{ passed: true }]))
     })
-    const exitCode = await manual.run(['--retest', 'reports/latest.json', '--parallel'])
+    const exitCode = await manual.run([
+      "--retest",
+      "reports/latest.json",
+      "--parallel"
+    ])
 
     expect(exitCode).toBe(0)
-    expect(createPool).toHaveBeenCalledWith(expect.objectContaining({ workerCount: 2 }))
+    expect(createPool).toHaveBeenCalledWith(
+      expect.objectContaining({ workerCount: 2 })
+    )
   })
 })

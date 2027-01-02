@@ -10,17 +10,18 @@
  *   bun mutagen --version               # Print version
  */
 
-import { resolve } from 'node:path'
-import { createRequire } from 'node:module'
-import { pathToFileURL } from 'node:url'
-import { createManualRunner } from './manual.js'
-import { defaultOut } from './shared.js'
+import { resolve } from "node:path"
+import { createRequire } from "node:module"
+import { pathToFileURL } from "node:url"
+import { createManualRunner } from "./manual.js"
+import { defaultOut } from "./shared.js"
 
 const require = createRequire(import.meta.url)
-const { version } = require('../../package.json')
+const { version } = require("../../package.json")
 
 export async function run(
-  args, { config, configPath, out, err = console.error } = {}
+  args,
+  { config, configPath, out, err = console.error } = {}
 ) {
   if (!out) out = defaultOut()
 
@@ -30,13 +31,13 @@ export async function run(
   }
 
   if (!config) {
-    const path = configPath || resolve('mutagen.config.js')
+    const path = configPath || resolve("mutagen.config.js")
     try {
       const mod = await import(pathToFileURL(path).href)
       config = mod.default || mod
     } catch {
       err(`Error: could not load ${path}`)
-      err('Create a mutagen.config.js in your project root.')
+      err("Create a mutagen.config.js in your project root.")
       return 1
     }
   }
@@ -45,5 +46,5 @@ export async function run(
 }
 
 function versionRequested(args) {
-  return args.includes('--version') || args.includes('-v')
+  return args.includes("--version") || args.includes("-v")
 }

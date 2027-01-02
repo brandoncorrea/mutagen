@@ -15,6 +15,8 @@ const PREFLIGHTS_ALLOWED = 5
  * preflight), whichever is longer. With no such time known, never.
  */
 export function endOfAllowance(preflightMs = Infinity) {
-  return performance.now()
-    + Math.max(LEAST_ALLOWANCE_MS, PREFLIGHTS_ALLOWED * preflightMs)
+  return (
+    performance.now() +
+    Math.max(LEAST_ALLOWANCE_MS, PREFLIGHTS_ALLOWED * preflightMs)
+  )
 }

@@ -3,8 +3,8 @@
  * another, and the two are told apart by when they began.
  */
 
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { execFileSync } from "node:child_process"
+import { readFileSync } from "node:fs"
 
 export function isRunning(pid) {
   try {
@@ -12,7 +12,7 @@ export function isRunning(pid) {
     return true
   } catch (error) {
     // Another user's process is running too, though it takes no signal
-    return error.code !== 'ESRCH'
+    return error.code !== "ESRCH"
   }
 }
 
@@ -34,16 +34,16 @@ const START_FIELD = 19
 
 /** In ticks of the kernel's clock since the machine started. */
 export function startToldByProc(pid) {
-  const stat = readFileSync(`/proc/${pid}/stat`, 'utf-8')
-  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+  const stat = readFileSync(`/proc/${pid}/stat`, "utf-8")
+  const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ")
   return Number(fields[START_FIELD])
 }
 
 /** In ms since 1970, to the second. */
 export function startToldByPs(pid) {
-  const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
-    encoding: 'utf-8',
-    env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }
+  const start = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+    encoding: "utf-8",
+    env: { ...process.env, LC_ALL: "C", TZ: "UTC" }
   })
   return Date.parse(`${start.trim()} UTC`)
 }

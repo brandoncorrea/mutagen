@@ -16,7 +16,9 @@ export function parseJestOutput(jsonString, stderr) {
   const ran = results.filter(ranTests)
   if (!ran.length)
     return noVerdict(
-      'Jest ran no test: its report lists no test file that ran one', stderr)
+      "Jest ran no test: its report lists no test file that ran one",
+      stderr
+    )
   const failed = ran.filter(isFailure)
   return {
     passed: !failed.length,
@@ -30,7 +32,7 @@ function readTestResults(jsonString) {
   if (problem) return { problem }
   const results = report?.testResults
   if (Array.isArray(results) && results.every(hasName)) return { results }
-  return { problem: 'it lists no test results, each named by its file' }
+  return { problem: "it lists no test results, each named by its file" }
 }
 
 function parseJson(text) {
@@ -42,7 +44,7 @@ function parseJson(text) {
 }
 
 function hasName(result) {
-  return typeof result?.name === 'string'
+  return typeof result?.name === "string"
 }
 
 /**
@@ -52,7 +54,7 @@ function hasName(result) {
  */
 const STDERR_KEPT = 4000
 
-function noVerdict(reason, stderr = '') {
+function noVerdict(reason, stderr = "") {
   const jestSaid = stderr.trim()
   return {
     passed: false,
@@ -85,11 +87,11 @@ function listsAPassedTest(result) {
 }
 
 function hasPassed(test) {
-  return test?.status === 'passed'
+  return test?.status === "passed"
 }
 
 function isFailure(result) {
-  return result.status === 'failed'
+  return result.status === "failed"
 }
 
 /**

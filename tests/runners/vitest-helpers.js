@@ -1,28 +1,37 @@
-import { channel } from 'node:diagnostics_channel'
-import { EventEmitter } from 'node:events'
+import { channel } from "node:diagnostics_channel"
+import { EventEmitter } from "node:events"
 import {
-  mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync
-} from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
 
-import { vi } from 'vitest'
-import { createVitest } from 'vitest/node'
+import { vi } from "vitest"
+import { createVitest } from "vitest/node"
 
-import { createVitestRunner } from '../../src/runners/vitest.js'
-import { mockModule, mockTest } from './reported-tasks.js'
+import { createVitestRunner } from "../../src/runners/vitest.js"
+import { mockModule, mockTest } from "./reported-tasks.js"
 
 function createMockModuleGraph() {
   return { invalidateAll: vi.fn(), fileToModulesMap: new Map() }
 }
 
 /** A project of the mock's, with a module graph for each environment named. */
-export function createMockProject(environments = ['ssr']) {
+export function createMockProject(environments = ["ssr"]) {
   return {
     vite: {
       moduleGraph: createMockModuleGraph(),
-      environments: Object.fromEntries(environments.map(name =>
-        [name, { moduleGraph: createMockModuleGraph() }]))
+      environments: Object.fromEntries(
+        environments.map(name => [
+          name,
+          { moduleGraph: createMockModuleGraph() }
+        ])
+      )
     }
   }
 }
@@ -47,7 +56,8 @@ export function createMockVitest() {
     invalidateFile: vi.fn(),
     globTestSpecifications: vi.fn().mockResolvedValue([]),
     getRelevantTestSpecifications: vi.fn(async filters =>
-      findRelated(vitest, await vitest.globTestSpecifications(filters))),
+      findRelated(vitest, await vitest.globTestSpecifications(filters))
+    ),
     runTestSpecifications: vi.fn(async specs => endTestModules(vitest, specs)),
     projects: [createMockProject()]
   }
@@ -63,7 +73,7 @@ function findRelated({ config, relatedTestFiles }, specs) {
 /** Ends the test modules asked for, as a mock Vitest's run does. */
 export function endTestModules(vitest, specs) {
   for (const { moduleId, project } of specs) {
-    const state = vitest.testFileStates[moduleId] ?? 'passed'
+    const state = vitest.testFileStates[moduleId] ?? "passed"
     const testModule = moduleInState({ moduleId, project, state })
     for (const reporter of vitest.reporters)
       reporter.onTestModuleEnd?.(testModule)
@@ -78,19 +88,24 @@ export function endTestModules(vitest, specs) {
  */
 function moduleInState({ moduleId, project, state }) {
   const tests = FAILED_TESTS[state]
-  const testModule =
-    tests ? mockModule(moduleId, 'failed', { tests }) : mockModule(moduleId, state)
+  const testModule = tests
+    ? mockModule(moduleId, "failed", { tests })
+    : mockModule(moduleId, state)
   // The run asked for a file of this project, which may be none in a mock
   return { ...testModule, project }
 }
 
 const FAILED_TESTS = {
   failed: [
-    mockTest('fails', 'failed', { errors: [{ name: 'Error', message: 'failed' }] })
+    mockTest("fails", "failed", {
+      errors: [{ name: "Error", message: "failed" }]
+    })
   ],
-  'out of time': [mockTest('waits', 'failed', {
-    errors: [{ name: 'TestTimeoutError', message: 'Test timed out' }]
-  })]
+  "out of time": [
+    mockTest("waits", "failed", {
+      errors: [{ name: "TestTimeoutError", message: "Test timed out" }]
+    })
+  ]
 }
 
 /**
@@ -103,7 +118,9 @@ const FAILED_TESTS = {
 export function runStuckInALoop(mock, { stopsAfterMs = 0 } = {}) {
   let cancels = 0
   let endRun
-  const ended = new Promise(resolve => { endRun = resolve })
+  const ended = new Promise(resolve => {
+    endRun = resolve
+  })
   const stopRun = () =>
     stopsAfterMs ? setTimeout(endRun, stopsAfterMs) : endRun()
   mock.runTestSpecifications.mockImplementationOnce(async () => {
@@ -126,10 +143,14 @@ export function runStuckInALoop(mock, { stopsAfterMs = 0 } = {}) {
  */
 export function runStuckUntilItsWorkerIsKilled(mock) {
   let endRun
-  const ended = new Promise(resolve => { endRun = resolve })
-  const worker = Object.assign(new EventEmitter(), { kill: vi.fn(() => endRun()) })
+  const ended = new Promise(resolve => {
+    endRun = resolve
+  })
+  const worker = Object.assign(new EventEmitter(), {
+    kill: vi.fn(() => endRun())
+  })
   mock.runTestSpecifications.mockImplementationOnce(async () => {
-    channel('child_process').publish({ process: worker })
+    channel("child_process").publish({ process: worker })
     await ended
     return runResult()
   })
@@ -152,7 +173,9 @@ export function runThatNeverEnds(mock) {
  * module of each file, by these paths.
  */
 export function holdModulesOf(
-  mock, files, { moduleGraph } = mock.projects[0].vite.environments.ssr
+  mock,
+  files,
+  { moduleGraph } = mock.projects[0].vite.environments.ssr
 ) {
   const { fileToModulesMap } = moduleGraph
   for (const file of files) fileToModulesMap.set(file, new Set([{ file }]))
@@ -189,12 +212,17 @@ export function moveOn(runner, sourceFile, options = {}) {
  */
 export function mockWithPreflightEndingAfter(ms) {
   const mock = createMockVitest()
-  mock.globTestSpecifications.mockResolvedValue([{ moduleId: 'test/a.test.js' }])
+  mock.globTestSpecifications.mockResolvedValue([
+    { moduleId: "test/a.test.js" }
+  ])
   useMockVitest(mock)
   if (ms === Infinity) runStuckInALoop(mock)
-  else mock.runTestSpecifications.mockImplementationOnce(specs =>
-    new Promise(resolve => setTimeout(resolve, ms))
-      .then(() => mock.runTestSpecifications(specs)))
+  else
+    mock.runTestSpecifications.mockImplementationOnce(specs =>
+      new Promise(resolve => setTimeout(resolve, ms)).then(() =>
+        mock.runTestSpecifications(specs)
+      )
+    )
   return mock
 }
 
@@ -209,16 +237,16 @@ export function vitestOptionsPassed() {
  * give a path in it each way, and remove() takes it all away.
  */
 export function symlinkedProject(files) {
-  const tempDir = realpathSync(mkdtempSync(join(tmpdir(), 'vitest-runner-')))
-  const real = (path = '') => join(tempDir, 'project', path)
+  const tempDir = realpathSync(mkdtempSync(join(tmpdir(), "vitest-runner-")))
+  const real = (path = "") => join(tempDir, "project", path)
   for (const file of files) {
     mkdirSync(dirname(real(file)), { recursive: true })
-    writeFileSync(real(file), '')
+    writeFileSync(real(file), "")
   }
-  symlinkSync(real(), join(tempDir, 'link'))
+  symlinkSync(real(), join(tempDir, "link"))
   return {
     real,
-    linked: (path = '') => join(tempDir, 'link', path),
+    linked: (path = "") => join(tempDir, "link", path),
     remove: () => rmSync(tempDir, { recursive: true, force: true })
   }
 }

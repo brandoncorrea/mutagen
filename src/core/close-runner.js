@@ -5,8 +5,8 @@
  * going on, or take the place of an error it already has to tell.
  */
 
-import { textOf } from './broken-runner.js'
-import { resolvesWithin } from './timeout.js'
+import { textOf } from "./broken-runner.js"
+import { resolvesWithin } from "./timeout.js"
 
 export const CLOSE_LIMIT_MS = 5000
 

@@ -3,15 +3,20 @@
  * parsed for that: a part of it can be right alone and wrong in its place.
  */
 
-import { changesNothing, textOf } from './mutant-text.js'
+import { changesNothing, textOf } from "./mutant-text.js"
 import {
-  lostFrom, statementsAmong, untouchedBy, withSemicolons
-} from './neighbours.js'
-import { parseSource } from './parse-source.js'
-import { nodesIn } from './syntax-tree.js'
+  lostFrom,
+  statementsAmong,
+  untouchedBy,
+  withSemicolons
+} from "./neighbours.js"
+import { parseSource } from "./parse-source.js"
+import { nodesIn } from "./syntax-tree.js"
 
-const NOT_PARTED = new Error('It makes something else of the code beside it, '
-  + 'and a semicolon does not part them')
+const NOT_PARTED = new Error(
+  "It makes something else of the code beside it, " +
+    "and a semicolon does not part them"
+)
 
 /**
  * Makes checked(patch), for the mutants of a source and its syntax tree: the
@@ -21,18 +26,20 @@ const NOT_PARTED = new Error('It makes something else of the code beside it, '
  */
 export function createMutantCheck(source, { program }, sourceFile) {
   const ownNodes = nodesIn(program)
-  const statements = statementsAmong(ownNodes)
-    .sort((a, b) => a.start - b.start)
+  const statements = statementsAmong(ownNodes).sort((a, b) => a.start - b.start)
   const ownPatterns = new Set(patternsAmong(ownNodes).map(patternText))
 
   return function checked(patch) {
     const untouched = untouchedBy(patch, statements)
     const asIs = read(patch, untouched)
     if (!asIs.error) return asIs
-    return withSemicolons(patch, { lost: asIs.lost, statements, source })
-      .values().filter(each => !changesNothing(source, each))
-      .map(each => read(each, untouched))
-      .find(({ error }) => !error) ?? asIs
+    return (
+      withSemicolons(patch, { lost: asIs.lost, statements, source })
+        .values()
+        .filter(each => !changesNothing(source, each))
+        .map(each => read(each, untouched))
+        .find(({ error }) => !error) ?? asIs
+    )
   }
 
   /** Of a text that doesn't parse, all that is untouched is lost. */
@@ -41,8 +48,9 @@ export function createMutantCheck(source, { program }, sourceFile) {
     const { ast, error } = parseWhole(text, sourceFile)
     if (!ast) return { patch, error, lost: untouched }
     const nodes = nodesIn(ast.program)
-    const bad = patternsAmong(nodes).find(literal =>
-      patternError(literal) && !ownPatterns.has(patternText(literal)))
+    const bad = patternsAmong(nodes).find(
+      literal => patternError(literal) && !ownPatterns.has(patternText(literal))
+    )
     const lost = lostFrom({ patch, text, nodes }, untouched)
     if (bad) return { error: patternError(bad), lost }
     return lost.length > 0 ? { error: NOT_PARTED, lost } : { patch }
@@ -73,7 +81,7 @@ function parseWhole(text, sourceFile) {
  * can make one a way off: without the `a`, `a / b ** c / d` is `/ b ** c /`.
  */
 function patternsAmong(nodes) {
-  return nodes.filter(({ type }) => type === 'RegExpLiteral')
+  return nodes.filter(({ type }) => type === "RegExpLiteral")
 }
 
 /** Names the regular expression: the change shown need not hold it. */

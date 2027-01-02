@@ -7,12 +7,12 @@
  * Reading a report back → core/read-report.js, by core/report-shape.js
  */
 
-import { writeFileSync, mkdirSync } from 'node:fs'
-import { resolve, relative, dirname } from 'node:path'
+import { writeFileSync, mkdirSync } from "node:fs"
+import { resolve, relative, dirname } from "node:path"
 
-import { mutationId } from './mutation-id.js'
-import { STATUS, isAlive } from './mutation-status.js'
-import { accountFor, SOURCE_STATUS, sourceStatus } from './run-account.js'
+import { mutationId } from "./mutation-id.js"
+import { STATUS, isAlive } from "./mutation-status.js"
+import { accountFor, SOURCE_STATUS, sourceStatus } from "./run-account.js"
 
 /** The status a mutant filed in each list of a run's outcomes has. */
 const STATUS_OF_OUTCOME = {
@@ -25,11 +25,15 @@ const STATUS_OF_OUTCOME = {
 
 /** A source's entry in the report, with its path, from its mutants' runs. */
 export function toSourceEntry(
-  sourceFile, outcomes, { parseError, brokenMutants = [], baseline } = {}
+  sourceFile,
+  outcomes,
+  { parseError, brokenMutants = [], baseline } = {}
 ) {
   const path = relative(process.cwd(), sourceFile)
-  const toMutants = outcome => (outcomes[outcome] ?? [])
-    .map(mutation => toMutant(path, mutation, STATUS_OF_OUTCOME[outcome]))
+  const toMutants = outcome =>
+    (outcomes[outcome] ?? []).map(mutation =>
+      toMutant(path, mutation, STATUS_OF_OUTCOME[outcome])
+    )
 
   return {
     path,
@@ -82,7 +86,8 @@ export function unchangedEntry(base) {
  * @returns {{ report, account }}
  */
 export function buildStructuredReport(
-  files, { deltas, hashes, minScore } = {}
+  files,
+  { deltas, hashes, minScore } = {}
 ) {
   const account = accountFor(files, minScore)
   return {
@@ -108,7 +113,7 @@ export function writeStructuredReportFile(outputPath, files, options) {
   const { report, account } = buildStructuredReport(files, options)
   const json = JSON.stringify(report, null, 2)
 
-  if (outputPath === '-') {
+  if (outputPath === "-") {
     process.stdout.write(`${json}\n`)
   } else {
     const absPath = resolve(outputPath)
@@ -124,8 +129,9 @@ function countsOf({ score, killed, total }) {
 }
 
 function mapEntries(files, toEntry) {
-  return Object.fromEntries(Object.entries(files)
-    .map(([path, entry]) => [path, toEntry(path, entry)]))
+  return Object.fromEntries(
+    Object.entries(files).map(([path, entry]) => [path, toEntry(path, entry)])
+  )
 }
 
 function toReportedEntry(path, entry) {

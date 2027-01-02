@@ -9,7 +9,7 @@
  * worker itself, which goes on only in a copy that they passed in.
  */
 
-import { createWorker } from './worker.js'
+import { createWorker } from "./worker.js"
 
 export function createBatchWorker({ createRunner, copyAnyway }) {
   let worker
@@ -20,8 +20,7 @@ export function createBatchWorker({ createRunner, copyAnyway }) {
      */
     async runSource(sourceFile, runOnWorker) {
       if (worker) await worker.switchFile(sourceFile)
-      else
-        worker = await createWorker({ sourceFile, createRunner, copyAnyway })
+      else worker = await createWorker({ sourceFile, createRunner, copyAnyway })
       const entry = await runOnWorker(worker)
       if (!worker.isTrusted()) await closeWorker()
       return entry

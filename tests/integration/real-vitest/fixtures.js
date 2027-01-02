@@ -8,18 +8,18 @@ import {
   checkForStuckWorkers,
   recordRunOf,
   recordStartOfVitest
-} from './fixture-project.js'
+} from "./fixture-project.js"
 
 export const MATH_MUTANTS = {
-  subtracting: 'export const add = (a, b) => a - b\n',
-  swappingOperands: 'export const add = (a, b) => b + a\n',
+  subtracting: "export const add = (a, b) => a - b\n",
+  swappingOperands: "export const add = (a, b) => b + a\n",
   rightOnlyForTwoAndThree:
-    'export const add = (a, b) => (a === 2 && b === 3 ? 5 : a - b)\n',
-  loopingForever: 'export const add = () => {\n  while (true) {}\n}\n',
+    "export const add = (a, b) => (a === 2 && b === 3 ? 5 : a - b)\n",
+  loopingForever: "export const add = () => {\n  while (true) {}\n}\n",
   throwing: "export const add = () => {\n  throw new Error('mutant threw')\n}\n"
 }
 
-export const ORIGINAL_MATH = 'export const add = (a, b) => a + b\n'
+export const ORIGINAL_MATH = "export const add = (a, b) => a + b\n"
 
 /** src/total.js in mathProjectWithIndirectTests, which imports src/math.js. */
 export const ORIGINAL_TOTAL = `import { add } from './math.js'
@@ -38,9 +38,9 @@ export const total = numbers => numbers.reduce(add, 1)
  * imports src/math.js, and still totals right.
  */
 export const TOTAL_ADDING_BY_ITSELF =
-  'export const total = numbers => numbers.reduce((a, b) => a + b, 0)\n'
+  "export const total = numbers => numbers.reduce((a, b) => a + b, 0)\n"
 
-const DEFAULT_CONFIG = 'export default { test: {} }\n'
+const DEFAULT_CONFIG = "export default { test: {} }\n"
 
 // Vite's file watcher ignores src/ here, so writing a mutant starts no test
 // run of Vitest's own: the only runs are the ones the runner asks for, and
@@ -51,19 +51,22 @@ const CONFIG_NOT_WATCHING_SOURCES = `export default {
 }
 `
 
-const MATH_TEST = testFile('math', `import { add } from '../src/math.js'
+const MATH_TEST = testFile(
+  "math",
+  `import { add } from '../src/math.js'
 
 it('adds', () => expect(add(2, 3)).toBe(5))
-`)
+`
+)
 
 /** One source, and one test file that imports it. */
 export function mathProject() {
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      'vitest.config.js': DEFAULT_CONFIG,
-      'src/math.js': ORIGINAL_MATH,
-      'tests/math.test.js': MATH_TEST
+      "vitest.config.js": DEFAULT_CONFIG,
+      "src/math.js": ORIGINAL_MATH,
+      "tests/math.test.js": MATH_TEST
     }
   }
 }
@@ -76,7 +79,7 @@ export function mathProjectNotWatchingSources() {
   const { sourceFile, files } = mathProject()
   return {
     sourceFile,
-    files: { ...files, 'vitest.config.js': CONFIG_NOT_WATCHING_SOURCES }
+    files: { ...files, "vitest.config.js": CONFIG_NOT_WATCHING_SOURCES }
   }
 }
 
@@ -90,10 +93,13 @@ export function mathProjectWithOnly(mark) {
     sourceFile,
     files: {
       ...files,
-      'tests/math.test.js': testFile('math', `import '../src/math.js'
+      "tests/math.test.js": testFile(
+        "math",
+        `import '../src/math.js'
 
 it.${mark}('adds')
-`)
+`
+      )
     }
   }
 }
@@ -103,7 +109,7 @@ export function mathProjectWithTwoMathTests() {
   const { sourceFile, files } = mathProject()
   return {
     sourceFile,
-    files: { ...files, 'tests/math-again.test.js': MATH_TEST }
+    files: { ...files, "tests/math-again.test.js": MATH_TEST }
   }
 }
 
@@ -117,9 +123,9 @@ export function mathProjectBailingOnFirstFailure() {
     sourceFile,
     files: {
       ...files,
-      'vitest.config.js': 'export default { test: { bail: 1 } }\n',
-      'tests/math-again.test.js': MATH_TEST,
-      'tests/math-once-more.test.js': MATH_TEST
+      "vitest.config.js": "export default { test: { bail: 1 } }\n",
+      "tests/math-again.test.js": MATH_TEST,
+      "tests/math-once-more.test.js": MATH_TEST
     }
   }
 }
@@ -130,19 +136,25 @@ export function mathProjectBailingOnFirstFailure() {
  */
 export function mathProjectWithIndirectTests() {
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      'vitest.config.js': CONFIG_NOT_WATCHING_SOURCES,
-      'src/math.js': ORIGINAL_MATH,
-      'src/total.js': ORIGINAL_TOTAL,
-      'tests/math.test.js': MATH_TEST,
-      'tests/total.test.js': testFile('total', `import { total } from '../src/total.js'
+      "vitest.config.js": CONFIG_NOT_WATCHING_SOURCES,
+      "src/math.js": ORIGINAL_MATH,
+      "src/total.js": ORIGINAL_TOTAL,
+      "tests/math.test.js": MATH_TEST,
+      "tests/total.test.js": testFile(
+        "total",
+        `import { total } from '../src/total.js'
 
 it('totals', () => expect(total([1, 2, 3])).toBe(6))
-`),
-      'tests/unrelated.test.js': testFile('unrelated', `
+`
+      ),
+      "tests/unrelated.test.js": testFile(
+        "unrelated",
+        `
 it('holds', () => expect(true).toBe(true))
-`)
+`
+      )
     }
   }
 }
@@ -158,16 +170,19 @@ ${body}`
  */
 export function mathProjectCallingAndNotWaiting() {
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      'vitest.config.js': CONFIG_NOT_WATCHING_SOURCES,
-      'src/math.js': ORIGINAL_MATH,
-      'tests/math.test.js': testFile('math', `import { add } from '../src/math.js'
+      "vitest.config.js": CONFIG_NOT_WATCHING_SOURCES,
+      "src/math.js": ORIGINAL_MATH,
+      "tests/math.test.js": testFile(
+        "math",
+        `import { add } from '../src/math.js'
 
 it('adds, later', () => {
   Promise.resolve().then(() => add(2, 3))
 })
-`)
+`
+      )
     }
   }
 }
@@ -180,11 +195,11 @@ it('adds, later', () => {
  * its channel to the process that started it. The project has nothing to
  * mutate.
  */
-export function projectWhoseConfigStarts(script, scriptPath = 'started.js') {
+export function projectWhoseConfigStarts(script, scriptPath = "started.js") {
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      'mutagen.config.js': `import { spawn } from 'node:child_process'
+      "mutagen.config.js": `import { spawn } from 'node:child_process'
 
 spawn(process.execPath, ['${scriptPath}'], {
   stdio: ['pipe', 'ignore', 'ignore']
@@ -193,7 +208,7 @@ spawn(process.execPath, ['${scriptPath}'], {
 export default { include: [] }
 `,
       [scriptPath]: script,
-      'src/math.js': ORIGINAL_MATH
+      "src/math.js": ORIGINAL_MATH
     }
   }
 }
@@ -206,16 +221,16 @@ export default { include: [] }
  */
 export function projectWithAScriptCheckingForStuckWorkers() {
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      'tests/check.js': `${checkForStuckWorkers()}
+      "tests/check.js": `${checkForStuckWorkers()}
 callThatMayLoop(() => {
   if (process.argv[2] !== 'loop') return
   console.log('in the loop')
   for (;;) {}
 })
 `,
-      'src/math.js': ORIGINAL_MATH
+      "src/math.js": ORIGINAL_MATH
     }
   }
 }
@@ -232,9 +247,9 @@ export const LOOPING_MUTANT_TIMEOUT_MS = 3000
  */
 export function projectWithALoopingMutant({ warm = true } = {}) {
   return {
-    sourceFile: 'src/count.js',
+    sourceFile: "src/count.js",
     files: {
-      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+      "mutagen.config.js": `import { createVitestRunner, mutators } from '@bwawan/mutagen'
 
 const NAMES = ['-- → ++', '* → /', '+ → -']
 
@@ -246,8 +261,8 @@ export default {
   timeout: ${LOOPING_MUTANT_TIMEOUT_MS}
 }
 `,
-      'vitest.config.js': DEFAULT_CONFIG,
-      'src/count.js': `export function countDown(from) {
+      "vitest.config.js": DEFAULT_CONFIG,
+      "src/count.js": `export function countDown(from) {
   let steps = 0
   for (let n = from; n > 0; n--) steps++
   return steps
@@ -257,7 +272,7 @@ export const double = value => value * 2
 
 export const increment = value => value + 1
 `,
-      'tests/count.test.js': `${checkForStuckWorkers()}import { expect, it } from 'vitest'
+      "tests/count.test.js": `${checkForStuckWorkers()}import { expect, it } from 'vitest'
 import { countDown, double } from '../src/count.js'
 
 it('counts down', () => expect(callThatMayLoop(() => countDown(3))).toBe(3))
@@ -275,9 +290,9 @@ it('doubles', () => expect(double(2)).toBe(4))
  */
 export function projectWhoseFirstSourceHasNoMutant() {
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+      "mutagen.config.js": `import { createVitestRunner, mutators } from '@bwawan/mutagen'
 
 const NAMES = ['+ → -', '> → >=']
 
@@ -287,19 +302,25 @@ export default {
   createRunner: createVitestRunner
 }
 `,
-      'vitest.config.js': DEFAULT_CONFIG,
-      'src/greeting.js': 'export const greet = name => `hello ${name}`\n',
-      'tests/greeting.test.js': testFile('greeting', `import { greet } from '../src/greeting.js'
+      "vitest.config.js": DEFAULT_CONFIG,
+      "src/greeting.js": "export const greet = name => `hello ${name}`\n",
+      "tests/greeting.test.js": testFile(
+        "greeting",
+        `import { greet } from '../src/greeting.js'
 
 it('greets', () => expect(greet('you')).toBe('hello you'))
-`),
-      'src/math.js': `${ORIGINAL_MATH}export const isPositive = n => n > 0
+`
+      ),
+      "src/math.js": `${ORIGINAL_MATH}export const isPositive = n => n > 0
 `,
-      'tests/math.test.js': testFile('math', `import { add, isPositive } from '../src/math.js'
+      "tests/math.test.js": testFile(
+        "math",
+        `import { add, isPositive } from '../src/math.js'
 
 it('adds', () => expect(add(2, 3)).toBe(5))
 it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
-`)
+`
+      )
     }
   }
 }
@@ -320,37 +341,43 @@ const RUNNER_PER_SOURCE = `(sourceFile, { previousRunner, ...options } = {}) =>
  * the runner it is given (previousRunner), so each source's mutants run in
  * a Vitest of their own, --parallel or not.
  */
-export function projectWhoseTestImportsAnEarlierSource(
-  { runnerPerSource = false } = {}
-) {
+export function projectWhoseTestImportsAnEarlierSource({
+  runnerPerSource = false
+} = {}) {
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+      "mutagen.config.js": `import { createVitestRunner, mutators } from '@bwawan/mutagen'
 
 const NAMES = ['* → /', '+ → -', '> → >=']
 
 export default {
   mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
   include: ['src/**/*.js'],
-  createRunner: ${runnerPerSource ? RUNNER_PER_SOURCE : 'createVitestRunner'}
+  createRunner: ${runnerPerSource ? RUNNER_PER_SOURCE : "createVitestRunner"}
 }
 `,
-      'vitest.config.js': `${recordStartOfVitest()}${DEFAULT_CONFIG}`,
-      'src/double.js': 'export const double = n => n * 2\n',
-      'tests/double.test.js': testFile('double', `import { double } from '../src/double.js'
+      "vitest.config.js": `${recordStartOfVitest()}${DEFAULT_CONFIG}`,
+      "src/double.js": "export const double = n => n * 2\n",
+      "tests/double.test.js": testFile(
+        "double",
+        `import { double } from '../src/double.js'
 
 it('doubles', () => expect(double(2)).toBe(4))
-`),
-      'src/math.js': `${ORIGINAL_MATH}export const isPositive = n => n > 0
+`
+      ),
+      "src/math.js": `${ORIGINAL_MATH}export const isPositive = n => n > 0
 `,
-      'tests/math.test.js': testFile('math', `import { double } from '../src/double.js'
+      "tests/math.test.js": testFile(
+        "math",
+        `import { double } from '../src/double.js'
 import { add, isPositive } from '../src/math.js'
 
 it('adds', () => expect(add(2, 3)).toBe(5))
 it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
 it('doubles too', () => expect(double(3)).toBe(6))
-`)
+`
+      )
     }
   }
 }
@@ -366,9 +393,9 @@ it('doubles too', () => expect(double(3)).toBe(6))
  */
 export function projectWhoseSourcesHaveTheirOwnTestFiles() {
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      'mutagen.config.js': `import { basename } from 'node:path'
+      "mutagen.config.js": `import { basename } from 'node:path'
 import { createVitestRunner, mutators } from '@bwawan/mutagen'
 
 const NAMES = ['* → /', '/ → *', '+ → -', '> → >=']
@@ -382,24 +409,33 @@ export default {
   })
 }
 `,
-      'vitest.config.js': DEFAULT_CONFIG,
-      'src/double.js': 'export const double = n => n * 2\n',
-      'tests/double.test.js': testFile('double', `import { double } from '../src/double.js'
+      "vitest.config.js": DEFAULT_CONFIG,
+      "src/double.js": "export const double = n => n * 2\n",
+      "tests/double.test.js": testFile(
+        "double",
+        `import { double } from '../src/double.js'
 
 it('doubles', () => expect(double(2)).toBe(4))
-`),
-      'src/half.js': 'export const half = n => n / 2\n',
-      'tests/half.test.js': testFile('half', `import { half } from '../src/half.js'
+`
+      ),
+      "src/half.js": "export const half = n => n / 2\n",
+      "tests/half.test.js": testFile(
+        "half",
+        `import { half } from '../src/half.js'
 
 it('halves', () => expect(half(4)).toBe(2))
-`),
-      'src/math.js': `${ORIGINAL_MATH}export const isPositive = n => n > 0
+`
+      ),
+      "src/math.js": `${ORIGINAL_MATH}export const isPositive = n => n > 0
 `,
-      'tests/math.test.js': testFile('math', `import { add, isPositive } from '../src/math.js'
+      "tests/math.test.js": testFile(
+        "math",
+        `import { add, isPositive } from '../src/math.js'
 
 it('adds', () => expect(add(2, 3)).toBe(5))
 it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
-`)
+`
+      )
     }
   }
 }
@@ -420,41 +456,54 @@ const HANGING_TEST = "it('adds', () => { while (add(2, 3) === 5) {} })"
  * and the config gives the tests HANGING_PREFLIGHT_TIMEOUT_MS on the
  * original.
  */
-export function projectWhoseMiddleSourceFailsOnTheOriginal(
-  { hangs = false } = {}
-) {
+export function projectWhoseMiddleSourceFailsOnTheOriginal({
+  hangs = false
+} = {}) {
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+      "mutagen.config.js": `import { createVitestRunner, mutators } from '@bwawan/mutagen'
 
 const NAMES = ['* → /', '+ → -', '> → >=']
 
 export default {
   mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
   include: ['src/**/*.js'],
-  createRunner: createVitestRunner${hangs ? `,
-  preflightTimeout: ${HANGING_PREFLIGHT_TIMEOUT_MS}` : ''}
+  createRunner: createVitestRunner${
+    hangs
+      ? `,
+  preflightTimeout: ${HANGING_PREFLIGHT_TIMEOUT_MS}`
+      : ""
+  }
 }
 `,
-      'vitest.config.js': DEFAULT_CONFIG,
-      'src/double.js': 'export const double = n => n * 2\n',
-      'tests/double.test.js': testFile('double', `import { double } from '../src/double.js'
+      "vitest.config.js": DEFAULT_CONFIG,
+      "src/double.js": "export const double = n => n * 2\n",
+      "tests/double.test.js": testFile(
+        "double",
+        `import { double } from '../src/double.js'
 
 it('doubles', () => expect(double(2)).toBe(4))
-`),
-      'src/failing.js': ORIGINAL_MATH,
-      'tests/failing.test.js': testFile('failing', `import { add } from '../src/failing.js'
+`
+      ),
+      "src/failing.js": ORIGINAL_MATH,
+      "tests/failing.test.js": testFile(
+        "failing",
+        `import { add } from '../src/failing.js'
 
 ${hangs ? HANGING_TEST : FAILING_TEST}
-`),
-      'src/math.js': `${ORIGINAL_MATH}export const isPositive = n => n > 0
+`
+      ),
+      "src/math.js": `${ORIGINAL_MATH}export const isPositive = n => n > 0
 `,
-      'tests/math.test.js': testFile('math', `import { add, isPositive } from '../src/math.js'
+      "tests/math.test.js": testFile(
+        "math",
+        `import { add, isPositive } from '../src/math.js'
 
 it('adds', () => expect(add(2, 3)).toBe(5))
 it('finds 5 positive', () => expect(isPositive(5)).toBe(true))
-`)
+`
+      )
     }
   }
 }
@@ -488,25 +537,27 @@ const RUNNER_WITHOUT_ABORT = `async (sourceFile, options) => {
  * TMPDIR to it): every copy shares that lock, so the runner started again
  * fails its preflight on it, and src/square.js's test never sees it.
  */
-export function projectWhoseLoopingMutantLeavesALockBehind(
-  { runnerAborts = false, lockBesideTheProject = false } = {}
-) {
+export function projectWhoseLoopingMutantLeavesALockBehind({
+  runnerAborts = false,
+  lockBesideTheProject = false
+} = {}) {
   return {
-    sourceFile: 'src/count.js',
+    sourceFile: "src/count.js",
     files: {
-      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+      "mutagen.config.js": `import { createVitestRunner, mutators } from '@bwawan/mutagen'
 
 const NAMES = ['-- → ++', '* → /', '+ → -']
 
 export default {
   mutators: mutators.javascript.filter(({ name }) => NAMES.includes(name)),
   include: ['src/**/*.js'],
-  createRunner: ${runnerAborts ? 'createVitestRunner' : RUNNER_WITHOUT_ABORT},
+  createRunner: ${runnerAborts ? "createVitestRunner" : RUNNER_WITHOUT_ABORT},
   timeout: ${LOOPING_MUTANT_TIMEOUT_MS}
 }
 `,
-      'vitest.config.js': 'export default { test: { fileParallelism: false } }\n',
-      'src/count.js': `export function countDown(from) {
+      "vitest.config.js":
+        "export default { test: { fileParallelism: false } }\n",
+      "src/count.js": `export function countDown(from) {
   let steps = 0
   for (let n = from; n > 0; n--) steps++
   return steps
@@ -516,11 +567,13 @@ export const double = value => value * 2
 
 export const increment = value => value + 1
 `,
-      'tests/count.test.js': testFile('count', `import { existsSync, rmSync, writeFileSync } from 'node:fs'
+      "tests/count.test.js": testFile(
+        "count",
+        `import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { afterAll, beforeAll } from 'vitest'
 import { countDown, double } from '../src/count.js'
 
-const LOCK = new URL('${lockBesideTheProject ? '../../' : '../'}count.lock', import.meta.url)
+const LOCK = new URL('${lockBesideTheProject ? "../../" : "../"}count.lock', import.meta.url)
 let holdsLock = false
 
 beforeAll(() => {
@@ -534,19 +587,23 @@ afterAll(() => {
 
 it('counts down', () => expect(countDown(3)).toBe(3))
 it('doubles', () => expect(double(2)).toBe(4))
-`),
-      'src/square.js': `export const square = n => n * n
+`
+      ),
+      "src/square.js": `export const square = n => n * n
 
 export const plusOne = n => n + 1
 `,
-      'tests/square.test.js': testFile('square', `import { existsSync } from 'node:fs'
+      "tests/square.test.js": testFile(
+        "square",
+        `import { existsSync } from 'node:fs'
 import { square } from '../src/square.js'
 
 it('squares, with count.lock not held', () => {
   expect(existsSync(new URL('../count.lock', import.meta.url))).toBe(false)
   expect(square(3)).toBe(9)
 })
-`)
+`
+      )
     }
   }
 }
@@ -560,9 +617,9 @@ it('squares, with count.lock not held', () => {
  */
 export function projectWithOverridesOverDefaults({ pinsTheOrder }) {
   return {
-    sourceFile: 'src/settings.js',
+    sourceFile: "src/settings.js",
     files: {
-      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+      "mutagen.config.js": `import { createVitestRunner, mutators } from '@bwawan/mutagen'
 
 const NAME = '{ a, b } → { b, a } (swap)'
 
@@ -572,17 +629,22 @@ export default {
   createRunner: createVitestRunner
 }
 `,
-      'vitest.config.js': DEFAULT_CONFIG,
-      'src/settings.js': `const DEFAULTS = { quality: 'low', shadows: false }
+      "vitest.config.js": DEFAULT_CONFIG,
+      "src/settings.js": `const DEFAULTS = { quality: 'low', shadows: false }
 
 export const settings = overrides => ({ ...DEFAULTS, ...overrides })
 `,
-      'tests/settings.test.js': testFile('settings', `import { settings } from '../src/settings.js'
+      "tests/settings.test.js": testFile(
+        "settings",
+        `import { settings } from '../src/settings.js'
 
-${pinsTheOrder
+${
+  pinsTheOrder
     ? "it('lets an override win', () => expect(settings({ quality: 'high' }).quality).toBe('high'))"
-    : "it('keeps a default', () => expect(settings({ quality: 'high' }).shadows).toBe(false))"}
-`)
+    : "it('keeps a default', () => expect(settings({ quality: 'high' }).shadows).toBe(false))"
+}
+`
+      )
     }
   }
 }
@@ -632,15 +694,15 @@ const TIMED_TESTS = {
  */
 export function projectWithTimeLimits(tests) {
   return {
-    sourceFile: 'src/answer.js',
+    sourceFile: "src/answer.js",
     files: {
-      'mutagen.config.js': configWithASlowerAnswer('createVitestRunner'),
-      'vitest.config.js': DEFAULT_CONFIG,
-      'src/answer.js': answering(42, 0),
-      'tests/answer.test.js': `import { aroundEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+      "mutagen.config.js": configWithASlowerAnswer("createVitestRunner"),
+      "vitest.config.js": DEFAULT_CONFIG,
+      "src/answer.js": answering(42, 0),
+      "tests/answer.test.js": `import { aroundEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { answer } from '../src/answer.js'
 
-${tests.map(name => TIMED_TESTS[name]).join('\n')}
+${tests.map(name => TIMED_TESTS[name]).join("\n")}
 `
     }
   }
@@ -652,9 +714,9 @@ ${tests.map(name => TIMED_TESTS[name]).join('\n')}
  */
 export function projectWhoseRunnerThrows(message) {
   return {
-    sourceFile: 'src/answer.js',
+    sourceFile: "src/answer.js",
     files: {
-      'mutagen.config.js': configWithASlowerAnswer(`async () => {
+      "mutagen.config.js": configWithASlowerAnswer(`async () => {
     let runs = 0
     return {
       async run() {
@@ -665,7 +727,7 @@ export function projectWhoseRunnerThrows(message) {
       async close() {}
     }
   }`),
-      'src/answer.js': answering(42, 0)
+      "src/answer.js": answering(42, 0)
     }
   }
 }
@@ -703,12 +765,16 @@ export const startServer = async () => {
  */
 export function projectWithAServer(testFiles) {
   return {
-    sourceFile: 'src/server.js',
+    sourceFile: "src/server.js",
     files: {
-      'vitest.config.js': DEFAULT_CONFIG,
-      'src/server.js': serverStartingIn(0),
-      ...Object.fromEntries(Object.entries(testFiles).map(
-        ([name, tests]) => [`tests/${name}`, `${SERVER_TEST_HEAD}${tests}\n`]))
+      "vitest.config.js": DEFAULT_CONFIG,
+      "src/server.js": serverStartingIn(0),
+      ...Object.fromEntries(
+        Object.entries(testFiles).map(([name, tests]) => [
+          `tests/${name}`,
+          `${SERVER_TEST_HEAD}${tests}\n`
+        ])
+      )
     }
   }
 }
@@ -729,10 +795,10 @@ const start = async () => { server = await startServer() }
  * closes as these say: the body of a function each. The others' tests kill.
  */
 export function projectWhoseSecondRunnerBreaksDown({ run, close }) {
-  const names = ['a', 'b', 'c']
+  const names = ["a", "b", "c"]
   return {
     files: {
-      'mutagen.config.js': `import { mutators } from '@bwawan/mutagen'
+      "mutagen.config.js": `import { mutators } from '@bwawan/mutagen'
 
 const runnerThatBreaksDown = () => {
   let runs = 0
@@ -761,8 +827,12 @@ export default {
     source.endsWith('b.js') ? runnerThatBreaksDown() : runnerThatKills()
 }
 `,
-      ...Object.fromEntries(names.map(name =>
-        [`src/${name}.js`, `export const ${name} = (x, y) => x + y\n`]))
+      ...Object.fromEntries(
+        names.map(name => [
+          `src/${name}.js`,
+          `export const ${name} = (x, y) => x + y\n`
+        ])
+      )
     }
   }
 }
@@ -774,17 +844,19 @@ export default {
  * and copyAnyway given.
  */
 export function projectThatReadsItsEnvFile({
-  readByConfig = false, warm = true, copyAnyway
+  readByConfig = false,
+  warm = true,
+  copyAnyway
 }) {
   const readEnvFile = `import { readFileSync } from 'node:fs'
 
-readFileSync(new URL('${readByConfig ? './' : '../'}.env', import.meta.url))
+readFileSync(new URL('${readByConfig ? "./" : "../"}.env', import.meta.url))
 `
   return {
-    sourceFile: 'src/math.js',
+    sourceFile: "src/math.js",
     files: {
-      '.env': 'KEY=invented\n',
-      'mutagen.config.js': `import { createVitestRunner, mutators } from '@bwawan/mutagen'
+      ".env": "KEY=invented\n",
+      "mutagen.config.js": `import { createVitestRunner, mutators } from '@bwawan/mutagen'
 
 export default {
   mutators: mutators.javascript.filter(({ name }) => name === '+ → -'),
@@ -794,26 +866,33 @@ export default {
   copyAnyway: ${JSON.stringify(copyAnyway)}
 }
 `,
-      'vitest.config.js': `${readByConfig ? readEnvFile : ''}${DEFAULT_CONFIG}`,
-      'src/math.js': 'export const add = (a, b) => a + b\n',
-      'tests/math.test.js': testFile('math', `import { add } from '../src/math.js'
-${readByConfig ? '' : readEnvFile}
+      "vitest.config.js": `${readByConfig ? readEnvFile : ""}${DEFAULT_CONFIG}`,
+      "src/math.js": "export const add = (a, b) => a + b\n",
+      "tests/math.test.js": testFile(
+        "math",
+        `import { add } from '../src/math.js'
+${readByConfig ? "" : readEnvFile}
 it('adds', () => expect(add(2, 1)).toBe(3))
-`)
+`
+      )
     }
   }
 }
 
 /** The .env files Bun knows, for a run that is a test and one that isn't. */
 const ENV_FILES = [
-  '.env', '.env.local', '.env.development', '.env.development.local',
-  '.env.test', '.env.test.local'
+  ".env",
+  ".env.local",
+  ".env.development",
+  ".env.development.local",
+  ".env.test",
+  ".env.test.local"
 ]
 const variableOf = envFile =>
-  `SET_BY${envFile.replaceAll('.', '_').toUpperCase()}`
+  `SET_BY${envFile.replaceAll(".", "_").toUpperCase()}`
 
 /** Where the tests of projectWithEnvFiles log, from the project's root. */
-export const ENVIRONMENTS_LOG = '../environments.log'
+export const ENVIRONMENTS_LOG = "../environments.log"
 
 // Lines that log which of ENV_FILES set their variables, among other things
 const logEnvironment = log => `import { appendFileSync } from 'node:fs'
@@ -838,8 +917,9 @@ export function projectWithEnvFiles({ runner, vitestConfig = {} }) {
   return {
     files: {
       ...Object.fromEntries(
-        ENV_FILES.map(file => [file, `${variableOf(file)}=invented\n`])),
-      'mutagen.config.js': `import { ${runner}, mutators } from '@bwawan/mutagen'
+        ENV_FILES.map(file => [file, `${variableOf(file)}=invented\n`])
+      ),
+      "mutagen.config.js": `import { ${runner}, mutators } from '@bwawan/mutagen'
 
 export default {
   mutators: mutators.javascript.filter(({ name }) => name === '+ → -'),
@@ -847,9 +927,9 @@ export default {
   createRunner: ${runner}
 }
 `,
-      'vitest.config.js': `export default ${JSON.stringify(vitestConfig)}\n`,
-      'src/math.js': ORIGINAL_MATH,
-      'tests/math.test.js': `${logEnvironment(`new URL('../${ENVIRONMENTS_LOG}', import.meta.url)`)}
+      "vitest.config.js": `export default ${JSON.stringify(vitestConfig)}\n`,
+      "src/math.js": ORIGINAL_MATH,
+      "tests/math.test.js": `${logEnvironment(`new URL('../${ENVIRONMENTS_LOG}', import.meta.url)`)}
 import { expect, it } from 'vitest'
 import { add } from '../src/math.js'
 
@@ -865,9 +945,13 @@ it('adds', () => expect(add(2, 1)).toBe(3))
  * original source only.
  */
 export const JEST_STAND_IN = {
-  'package.json': JSON.stringify(
-    { name: 'jest', version: '30.0.0', type: 'module', bin: 'jest.js' }),
-  'jest.js': `#!/usr/bin/env node
+  "package.json": JSON.stringify({
+    name: "jest",
+    version: "30.0.0",
+    type: "module",
+    bin: "jest.js"
+  }),
+  "jest.js": `#!/usr/bin/env node
 ${logEnvironment(`'${ENVIRONMENTS_LOG}'`)}
 import { readFileSync } from 'node:fs'
 

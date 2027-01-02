@@ -2,39 +2,41 @@
  * Shared helpers for mutation runners.
  */
 
-import { STATUS } from '../../core/mutation-status.js'
-import { runOnOriginal } from '../../core/original-run.js'
-import { PREFLIGHT_LIMIT_MS } from '../../core/preflight-limit.js'
-import { createOrderedBuffer } from '../progress.js'
-import { HEADER_SEPARATOR } from '../shared.js'
-import { leftOutNote } from './left-out-report.js'
-import { describePreflightFailure } from './preflight-report.js'
+import { STATUS } from "../../core/mutation-status.js"
+import { runOnOriginal } from "../../core/original-run.js"
+import { PREFLIGHT_LIMIT_MS } from "../../core/preflight-limit.js"
+import { createOrderedBuffer } from "../progress.js"
+import { HEADER_SEPARATOR } from "../shared.js"
+import { leftOutNote } from "./left-out-report.js"
+import { describePreflightFailure } from "./preflight-report.js"
 
 export const PREFLIGHT_ABORT_MSG =
-  '\nABORT: Tests already FAILING on original source. Fix the suite first.\n'
+  "\nABORT: Tests already FAILING on original source. Fix the suite first.\n"
 
 export const PREFLIGHT_BREAKDOWN_MSG =
-  '\nABORT: The test runner BROKE DOWN on original source. Fix its error first.\n'
+  "\nABORT: The test runner BROKE DOWN on original source. Fix its error first.\n"
 
 const MS_PER_MINUTE = 60_000
 const MS_PER_SECOND = 1_000
 
 /** What a preflight that outlasted the limit comes to, and what to do. */
 export function preflightTimeoutMessage(limit) {
-  return '\nABORT: Tests did not FINISH on original source within '
-    + `${describeDuration(limit)}. Fix the suite first, or give it longer `
-    + 'with --preflight-timeout (or preflightTimeout in the config).\n'
+  return (
+    "\nABORT: Tests did not FINISH on original source within " +
+    `${describeDuration(limit)}. Fix the suite first, or give it longer ` +
+    "with --preflight-timeout (or preflightTimeout in the config).\n"
+  )
 }
 
 /** A time in ms as the largest whole unit it comes to: 120000 is 2 minutes. */
 function describeDuration(ms) {
-  if (ms % MS_PER_MINUTE === 0) return count(ms / MS_PER_MINUTE, 'minute')
-  if (ms % MS_PER_SECOND === 0) return count(ms / MS_PER_SECOND, 'second')
+  if (ms % MS_PER_MINUTE === 0) return count(ms / MS_PER_MINUTE, "minute")
+  if (ms % MS_PER_SECOND === 0) return count(ms / MS_PER_SECOND, "second")
   return `${ms} ms`
 }
 
 function count(number, unit) {
-  return `${number} ${unit}${number === 1 ? '' : 's'}`
+  return `${number} ${unit}${number === 1 ? "" : "s"}`
 }
 
 /**
@@ -47,7 +49,9 @@ function count(number, unit) {
  * leftOutNote of the whole run, for a run of several sources.
  */
 export async function runPreflightTests(
-  out, runner, { limit = PREFLIGHT_LIMIT_MS, noteLeftOut } = {}
+  out,
+  runner,
+  { limit = PREFLIGHT_LIMIT_MS, noteLeftOut } = {}
 ) {
   const preflight = await preflightOf(runner, limit, announcer(out))
   return judgePreflight(out, preflight, { limit, noteLeftOut })
@@ -60,14 +64,16 @@ export async function runPreflightTests(
  * they pass on every runner, the first one's time is the baseline.
  */
 export async function runPoolPreflightTests(
-  out, pool, { limit = PREFLIGHT_LIMIT_MS, noteLeftOut } = {}
+  out,
+  pool,
+  { limit = PREFLIGHT_LIMIT_MS, noteLeftOut } = {}
 ) {
   const announce = announcer(out)
-  const preflights =
-    await pool.preflight(runner => preflightOf(runner, limit, announce))
+  const preflights = await pool.preflight(runner =>
+    preflightOf(runner, limit, announce)
+  )
   const failed = preflights.find(({ passed }) => !passed)
-  return judgePreflight(
-    out, failed ?? preflights[0], { limit, noteLeftOut })
+  return judgePreflight(out, failed ?? preflights[0], { limit, noteLeftOut })
 }
 
 /**
@@ -77,14 +83,14 @@ export async function runPoolPreflightTests(
  */
 async function preflightOf(runner, limit, announce) {
   const preflight =
-    runner.preflight ?? await runLivePreflight(runner, limit, announce)
+    runner.preflight ?? (await runLivePreflight(runner, limit, announce))
   if (preflight.passed) runner.notePass()
   const { leftOut, gitProblem } = runner
   return { ...preflight, leftOut, gitProblem }
 }
 
 const LIVE_PREFLIGHT_NOTICE =
-  '\nPre-flight: running tests against original source...'
+  "\nPre-flight: running tests against original source..."
 
 /** Says that the tests run on the original source, the first time only. */
 function announcer(out) {
@@ -96,7 +102,9 @@ function announcer(out) {
 }
 
 function judgePreflight(
-  out, preflight, { limit, noteLeftOut = leftOutNote(out) }
+  out,
+  preflight,
+  { limit, noteLeftOut = leftOutNote(out) }
 ) {
   if (preflight.passed) {
     noteLeftOut(preflight)
@@ -111,11 +119,11 @@ function judgePreflight(
 /** Why the source is aborted, as its entry in the report says. */
 function abortReason({ cannotMutate, brokeDown, timedOut }, limit) {
   if (cannotMutate) return cannotMutate
-  if (brokeDown) return 'its test runner broke down on the original source'
+  if (brokeDown) return "its test runner broke down on the original source"
   return timedOut
-    ? 'its tests did not finish on the original source within '
-      + describeDuration(limit)
-    : 'its tests did not pass on the original source'
+    ? "its tests did not finish on the original source within " +
+        describeDuration(limit)
+    : "its tests did not pass on the original source"
 }
 
 function abortMessage({ cannotMutate, brokeDown, timedOut }, limit) {
@@ -144,13 +152,17 @@ export function mutantReporter({ out, survivorsOnly, onProgress }, mutations) {
     mark?.(indexes.get(mutation), status)
     if (!numbers.has(mutation)) numbers.set(mutation, numbers.size + 1)
     if (survivorsOnly && status !== STATUS.SURVIVED) return
-    reportMutation(out, mutations.length,
-      { number: numbers.get(mutation), ...mutation }, status)
+    reportMutation(
+      out,
+      mutations.length,
+      { number: numbers.get(mutation), ...mutation },
+      status
+    )
   }
 }
 
 export function reportMutation(out, total, { number, id, line, name }, status) {
-  const idTag = id ? ` [${id}]` : ''
+  const idTag = id ? ` [${id}]` : ""
   out.log(`[${number}/${total}] Line ${line}: ${name}${idTag} ... ${status}`)
 }
 

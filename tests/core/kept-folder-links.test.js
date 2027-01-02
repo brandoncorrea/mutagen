@@ -5,19 +5,28 @@
  */
 
 import {
-  mkdirSync, mkdtempSync, readlinkSync, rmSync, statSync, symlinkSync
-} from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+  mkdirSync,
+  mkdtempSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  symlinkSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-vi.mock('node:fs', async importOriginal => {
+vi.mock("node:fs", async importOriginal => {
   const fs = await importOriginal()
-  return { ...fs, statSync: vi.fn(fs.statSync), symlinkSync: vi.fn(fs.symlinkSync) }
+  return {
+    ...fs,
+    statSync: vi.fn(fs.statSync),
+    symlinkSync: vi.fn(fs.symlinkSync)
+  }
 })
 
-import { keepFolder, putFolderBack } from '../../src/core/kept-folder.js'
+import { keepFolder, putFolderBack } from "../../src/core/kept-folder.js"
 
 let base
 let folder
@@ -25,13 +34,13 @@ let end
 let link
 
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), 'mutagen-links-'))
-  folder = join(base, 'folder')
-  end = join(base, 'end')
-  link = join(folder, 'link')
+  base = mkdtempSync(join(tmpdir(), "mutagen-links-"))
+  folder = join(base, "folder")
+  end = join(base, "end")
+  link = join(folder, "link")
   mkdirSync(folder)
   mkdirSync(end)
-  symlinkSync(end, link, 'junction')
+  symlinkSync(end, link, "junction")
   symlinkSync.mockClear()
 })
 
@@ -44,10 +53,14 @@ afterEach(() => {
 const keep = () => keepFolder(folder, () => {})
 
 it.each([
-  ['a file', 'file', () => statSync.mockReturnValueOnce({ isFile: () => true })],
-  ['a folder', 'junction', () => {}],
-  ['nothing', 'junction', () => rmSync(end, { recursive: true })]
-])('makes a link to %s anew as a %s', (_, type, leadThere) => {
+  [
+    "a file",
+    "file",
+    () => statSync.mockReturnValueOnce({ isFile: () => true })
+  ],
+  ["a folder", "junction", () => {}],
+  ["nothing", "junction", () => rmSync(end, { recursive: true })]
+])("makes a link to %s anew as a %s", (_, type, leadThere) => {
   leadThere()
   const target = readlinkSync(link)
   const kept = keep()
@@ -59,7 +72,7 @@ it.each([
   expect(symlinkSync.mock.calls).toEqual([[target, link, type]])
 })
 
-it('leaves a link alone that leads where it did', () => {
+it("leaves a link alone that leads where it did", () => {
   const kept = keep()
 
   putFolderBack(folder, kept)

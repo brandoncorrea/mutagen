@@ -2,10 +2,10 @@
  * --all without --parallel: one temp copy, and one runner in it, moved on
  * from source to source.
  */
-import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
-import { basename, join, resolve } from 'node:path'
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest"
+import { basename, join, resolve } from "node:path"
 
-vi.mock('node:fs', async (importOriginal) => {
+vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
   return {
     ...actual,
@@ -16,45 +16,63 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-vi.mock('../../../src/core/temp-copy.js')
+vi.mock("../../../src/core/temp-copy.js")
 
-import { createTempCopy } from '../../../src/core/temp-copy.js'
-import { PREFLIGHT_TIMED_OUT } from '../../../src/core/preflight-limit.js'
-import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, fakeWorktree, createTestRunner, pathInCopy, LOOPS, runnerWithLoopingRuns, stopTheClock } from '../helpers.js'
+import { createTempCopy } from "../../../src/core/temp-copy.js"
+import { PREFLIGHT_TIMED_OUT } from "../../../src/core/preflight-limit.js"
+import { readFileSync, writeFileSync, existsSync } from "node:fs"
+import {
+  testMutators,
+  sourceCode,
+  fakeRunner,
+  mockFs as _mockFs,
+  fakeWorktree,
+  createTestRunner,
+  pathInCopy,
+  LOOPS,
+  runnerWithLoopingRuns,
+  stopTheClock
+} from "../helpers.js"
 
-function mockFs(files) { _mockFs(readFileSync, files) }
+function mockFs(files) {
+  _mockFs(readFileSync, files)
+}
 
-const TEMP_ROOT = '/tmp/mutagen-test'
+const TEMP_ROOT = "/tmp/mutagen-test"
 const inCopy = path => pathInCopy(TEMP_ROOT, path)
-const SOURCES = ['src/a.js', 'src/b.js', 'src/c.js']
+const SOURCES = ["src/a.js", "src/b.js", "src/c.js"]
 
 let worktree
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, "error").mockImplementation(() => {})
   existsSync.mockReturnValue(false)
   worktree = fakeWorktree(TEMP_ROOT)
   createTempCopy.mockReturnValue(worktree)
-  mockFs(Object.fromEntries(SOURCES.map(source => [resolve(source), sourceCode])))
+  mockFs(
+    Object.fromEntries(SOURCES.map(source => [resolve(source), sourceCode]))
+  )
 })
 
 /** Runs --all over SOURCES with createRunner, and gives its result. */
 async function runAll(createRunner, timeout = null) {
   const manual = createTestRunner({
-    mutators: testMutators, sources: SOURCES, createRunner
+    mutators: testMutators,
+    sources: SOURCES,
+    createRunner
   })
   return manual.runBatch(false, timeout)
 }
 
 /** A createRunner that moves the runner it is given on, as a warm Vitest runner does. */
 function movingRunnerOn(runner) {
-  return vi.fn(async (sourceFile, { previousRunner } = {}) =>
-    previousRunner ?? runner)
+  return vi.fn(
+    async (sourceFile, { previousRunner } = {}) => previousRunner ?? runner
+  )
 }
 
-describe('--all, with a runner that createRunner moves on', () => {
+describe("--all, with a runner that createRunner moves on", () => {
   let runner
   let createRunner
 
@@ -64,35 +82,42 @@ describe('--all, with a runner that createRunner moves on', () => {
     await runAll(createRunner)
   })
 
-  it('makes one temp copy for every source', () => {
+  it("makes one temp copy for every source", () => {
     expect(createTempCopy).toHaveBeenCalledTimes(1)
   })
 
-  it('asks createRunner for each next source, giving it the runner it has', () => {
+  it("asks createRunner for each next source, giving it the runner it has", () => {
     expect(createRunner.mock.calls).toEqual([
-      [inCopy('src/a.js'), { root: TEMP_ROOT }],
-      [inCopy('src/b.js'), { root: TEMP_ROOT, previousRunner: runner }],
-      [inCopy('src/c.js'), { root: TEMP_ROOT, previousRunner: runner }]
+      [inCopy("src/a.js"), { root: TEMP_ROOT }],
+      [inCopy("src/b.js"), { root: TEMP_ROOT, previousRunner: runner }],
+      [inCopy("src/c.js"), { root: TEMP_ROOT, previousRunner: runner }]
     ])
   })
 
-  it('notes how the copy is for each source, once its tests have passed, to put it back to', () => {
-    expect(worktree.keep.mock.calls)
-      .toEqual(SOURCES.map(source => [inCopy(source)]))
+  it("notes how the copy is for each source, once its tests have passed, to put it back to", () => {
+    expect(worktree.keep.mock.calls).toEqual(
+      SOURCES.map(source => [inCopy(source)])
+    )
   })
 
-  it('closes the runner and removes the copy once, when every source has run', () => {
+  it("closes the runner and removes the copy once, when every source has run", () => {
     expect(runner.close).toHaveBeenCalledTimes(1)
     expect(worktree.cleanup).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('--all, with a runner that runs no tests as it is made', () => {
-  it('runs each source\'s tests on the original before its mutant and after it', async () => {
+describe("--all, with a runner that runs no tests as it is made", () => {
+  it("runs each source's tests on the original before its mutant and after it", async () => {
     const runner = fakeRunner([
-      { passed: true }, { passed: false }, { passed: true },
-      { passed: true }, { passed: true }, { passed: true },
-      { passed: true }, { passed: false }, { passed: true }
+      { passed: true },
+      { passed: false },
+      { passed: true },
+      { passed: true },
+      { passed: true },
+      { passed: true },
+      { passed: true },
+      { passed: false },
+      { passed: true }
     ])
 
     const result = await runAll(movingRunnerOn(runner))
@@ -101,11 +126,15 @@ describe('--all, with a runner that runs no tests as it is made', () => {
     expect(result).toMatchObject({ killed: 2, survived: 1 })
   })
 
-  it('runs the next sources when a source\'s tests fail on the original', async () => {
+  it("runs the next sources when a source's tests fail on the original", async () => {
     const runner = fakeRunner([
-      { passed: true }, { passed: false }, { passed: true },
+      { passed: true },
       { passed: false },
-      { passed: true }, { passed: false }, { passed: true }
+      { passed: true },
+      { passed: false },
+      { passed: true },
+      { passed: false },
+      { passed: true }
     ])
 
     const result = await runAll(movingRunnerOn(runner))
@@ -113,9 +142,11 @@ describe('--all, with a runner that runs no tests as it is made', () => {
     expect(result).toMatchObject({ killed: 2, aborted: 1 })
   })
 
-  it('goes on after such a source in a new copy, on a runner made with no previousRunner', async () => {
+  it("goes on after such a source in a new copy, on a runner made with no previousRunner", async () => {
     const runner = fakeRunner([
-      { passed: true }, { passed: false }, { passed: true },
+      { passed: true },
+      { passed: false },
+      { passed: true },
       { passed: false }
     ])
     const createRunner = movingRunnerOn(runner)
@@ -124,15 +155,19 @@ describe('--all, with a runner that runs no tests as it is made', () => {
 
     expect(createTempCopy).toHaveBeenCalledTimes(2)
     expect(createRunner.mock.calls.map(([, options]) => options)).toEqual([
-      { root: TEMP_ROOT }, { root: TEMP_ROOT, previousRunner: runner }, { root: TEMP_ROOT }
+      { root: TEMP_ROOT },
+      { root: TEMP_ROOT, previousRunner: runner },
+      { root: TEMP_ROOT }
     ])
   })
 })
 
-describe('--all, with a createRunner that gives a runner of its own for each source', () => {
-  it('closes each runner as it gives the next', async () => {
+describe("--all, with a createRunner that gives a runner of its own for each source", () => {
+  it("closes each runner as it gives the next", async () => {
     const runners = SOURCES.map(() => fakeRunner([]))
-    const createRunner = vi.fn(async () => runners[createRunner.mock.calls.length - 1])
+    const createRunner = vi.fn(
+      async () => runners[createRunner.mock.calls.length - 1]
+    )
 
     await runAll(createRunner)
 
@@ -141,15 +176,18 @@ describe('--all, with a createRunner that gives a runner of its own for each sou
   })
 })
 
-describe('--all, with a runner that fails to close', () => {
+describe("--all, with a runner that fails to close", () => {
   const failsToClose = runner => ({
-    ...runner, close: vi.fn(async () => { throw new Error('cannot close') })
+    ...runner,
+    close: vi.fn(async () => {
+      throw new Error("cannot close")
+    })
   })
   let warn
   let copies
 
   beforeEach(() => {
-    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     copies = []
     createTempCopy.mockImplementation(() => {
       copies.push(fakeWorktree(`${TEMP_ROOT}-${copies.length}`))
@@ -162,37 +200,47 @@ describe('--all, with a runner that fails to close', () => {
   function runnersWithSecond(second) {
     const made = []
     const createRunner = vi.fn(async (sourceFile, { root }) => {
-      const runner = sourceFile.endsWith('b.js') ? second() : fakeRunner([])
+      const runner = sourceFile.endsWith("b.js") ? second() : fakeRunner([])
       made.push({ source: basename(sourceFile), root, runner })
       return runner
     })
     return { made, createRunner }
   }
 
-  it('runs the other sources though its runs threw too, with their error as the reason', async () => {
-    const { createRunner } = runnersWithSecond(() => failsToClose({
-      run: vi.fn()
-        .mockResolvedValueOnce({ passed: true })
-        .mockRejectedValue(new Error('the real reason'))
-    }))
+  it("runs the other sources though its runs threw too, with their error as the reason", async () => {
+    const { createRunner } = runnersWithSecond(() =>
+      failsToClose({
+        run: vi
+          .fn()
+          .mockResolvedValueOnce({ passed: true })
+          .mockRejectedValue(new Error("the real reason"))
+      })
+    )
 
     const { killed, survived, errored, files } = await runAll(createRunner)
 
-    expect({ judged: killed + survived, errored }).toEqual({ judged: 2, errored: 1 })
-    expect(files[join('src', 'b.js')].mutants).toMatchObject([{ status: 'error', error: 'the real reason' }])
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('cannot close'))
+    expect({ judged: killed + survived, errored }).toEqual({
+      judged: 2,
+      errored: 1
+    })
+    expect(files[join("src", "b.js")].mutants).toMatchObject([
+      { status: "error", error: "the real reason" }
+    ])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("cannot close"))
   })
 
-  it('goes on in a new copy, on a runner made in it: the one not closed may be at work in the old', async () => {
-    const { made, createRunner } = runnersWithSecond(() => failsToClose(fakeRunner([])))
+  it("goes on in a new copy, on a runner made in it: the one not closed may be at work in the old", async () => {
+    const { made, createRunner } = runnersWithSecond(() =>
+      failsToClose(fakeRunner([]))
+    )
 
     await runAll(createRunner)
 
     expect(made.map(({ source, root }) => [source, root])).toEqual([
-      ['a.js', copies[0].root],
-      ['b.js', copies[0].root],
-      ['c.js', copies[0].root],
-      ['c.js', copies[1].root]
+      ["a.js", copies[0].root],
+      ["b.js", copies[0].root],
+      ["c.js", copies[0].root],
+      ["c.js", copies[1].root]
     ])
     const [, , replaced, last] = made
     expect(replaced.runner.run).not.toHaveBeenCalled()
@@ -200,15 +248,18 @@ describe('--all, with a runner that fails to close', () => {
     expect(last.runner.run).toHaveBeenCalled()
   })
 
-  it('removes the old copy only once the runner made in it has closed', async () => {
-    const { made, createRunner } = runnersWithSecond(() => failsToClose(fakeRunner([])))
+  it("removes the old copy only once the runner made in it has closed", async () => {
+    const { made, createRunner } = runnersWithSecond(() =>
+      failsToClose(fakeRunner([]))
+    )
     const removedAsItClosed = []
     const withSlowClose = async (...args) => {
       const runner = await createRunner(...args)
-      if (made.length === 3) runner.close.mockImplementation(async () => {
-        await new Promise(resolve => setTimeout(resolve, 10))
-        removedAsItClosed.push(copies[0].cleanup.mock.calls.length)
-      })
+      if (made.length === 3)
+        runner.close.mockImplementation(async () => {
+          await new Promise(resolve => setTimeout(resolve, 10))
+          removedAsItClosed.push(copies[0].cleanup.mock.calls.length)
+        })
       return runner
     }
 
@@ -217,15 +268,19 @@ describe('--all, with a runner that fails to close', () => {
     expect(removedAsItClosed).toEqual([0])
   })
 
-  it('leaves no copy', async () => {
-    await runAll(runnersWithSecond(() => failsToClose(fakeRunner([]))).createRunner)
+  it("leaves no copy", async () => {
+    await runAll(
+      runnersWithSecond(() => failsToClose(fakeRunner([]))).createRunner
+    )
 
-    expect(copies.map(({ cleanup }) => cleanup.mock.calls.length)).toEqual([1, 1])
+    expect(copies.map(({ cleanup }) => cleanup.mock.calls.length)).toEqual([
+      1, 1
+    ])
   })
 })
 
-describe('--all, with a createRunner that takes a while to give each source its runner', () => {
-  it('runs each source on the runner given for it, once createRunner has given it', async () => {
+describe("--all, with a createRunner that takes a while to give each source its runner", () => {
+  it("runs each source on the runner given for it, once createRunner has given it", async () => {
     const runners = SOURCES.map(() => fakeRunner([]))
     const createRunner = vi.fn(async () => {
       const runner = runners[createRunner.mock.calls.length - 1]
@@ -241,7 +296,7 @@ describe('--all, with a createRunner that takes a while to give each source its 
   })
 })
 
-describe('--all, when the runners started again after a timed-out run fail their tests on the original', () => {
+describe("--all, when the runners started again after a timed-out run fail their tests on the original", () => {
   const TIMEOUT_MS = 50
   let createRunner
   let restarted
@@ -250,13 +305,16 @@ describe('--all, when the runners started again after a timed-out run fail their
   stopTheClock()
 
   beforeEach(async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, "warn").mockImplementation(() => {})
     firstCopy = fakeWorktree(TEMP_ROOT)
     createTempCopy.mockReturnValueOnce(firstCopy)
     const { abort, ...stuck } = runnerWithLoopingRuns([{ passed: true }, LOOPS])
-    restarted = [1, 2].map(() =>
-      ({ ...fakeRunner([]), preflight: { passed: false } }))
-    createRunner = vi.fn()
+    restarted = [1, 2].map(() => ({
+      ...fakeRunner([]),
+      preflight: { passed: false }
+    }))
+    createRunner = vi
+      .fn()
       .mockResolvedValueOnce(stuck)
       .mockResolvedValueOnce(restarted[0])
       .mockResolvedValueOnce(restarted[1])
@@ -267,14 +325,16 @@ describe('--all, when the runners started again after a timed-out run fail their
 
   // The copy it starts in, the two a runner is started again in, and the
   // next source's
-  it('runs the next source on a temp copy of its own, with a runner made for it alone', () => {
+  it("runs the next source on a temp copy of its own, with a runner made for it alone", () => {
     expect(createTempCopy).toHaveBeenCalledTimes(4)
-    expect(createRunner).toHaveBeenNthCalledWith(
-      4, inCopy('src/b.js'), { root: TEMP_ROOT })
+    expect(createRunner).toHaveBeenNthCalledWith(4, inCopy("src/b.js"), {
+      root: TEMP_ROOT
+    })
   })
 
-  it('closes the runners given up on, and removes the copy it started in', () => {
-    for (const runner of restarted) expect(runner.close).toHaveBeenCalledTimes(1)
+  it("closes the runners given up on, and removes the copy it started in", () => {
+    for (const runner of restarted)
+      expect(runner.close).toHaveBeenCalledTimes(1)
     expect(firstCopy.cleanup).toHaveBeenCalledTimes(1)
   })
 })
@@ -283,66 +343,74 @@ describe('--all, when the runners started again after a timed-out run fail their
 // passes, and its mutant's run loops until it is stopped
 describe.each([
   {
-    how: 'the runner\'s abort()',
+    how: "the runner's abort()",
     stoppedRunner: () => runnerWithLoopingRuns([{ passed: true }, LOOPS])
   },
   {
-    how: 'closing the runner',
+    how: "closing the runner",
     stoppedRunner: () => {
-      const { abort, ...stuck } =
-        runnerWithLoopingRuns([{ passed: true }, LOOPS])
+      const { abort, ...stuck } = runnerWithLoopingRuns([
+        { passed: true },
+        LOOPS
+      ])
       return stuck
     }
   }
-])('--all, after a source in which mutagen stopped a timed-out run by $how', ({ stoppedRunner }) => {
-  const TIMEOUT_MS = 50
-  let createRunner
-  let wentOnWith
+])(
+  "--all, after a source in which mutagen stopped a timed-out run by $how",
+  ({ stoppedRunner }) => {
+    const TIMEOUT_MS = 50
+    let createRunner
+    let wentOnWith
 
-  stopTheClock()
+    stopTheClock()
 
-  beforeEach(async () => {
-    wentOnWith = fakeRunner([])
-    createRunner = vi.fn()
-      .mockResolvedValueOnce(stoppedRunner())
-      .mockResolvedValueOnce(wentOnWith)
-      .mockResolvedValue(fakeRunner([]))
+    beforeEach(async () => {
+      wentOnWith = fakeRunner([])
+      createRunner = vi
+        .fn()
+        .mockResolvedValueOnce(stoppedRunner())
+        .mockResolvedValueOnce(wentOnWith)
+        .mockResolvedValue(fakeRunner([]))
 
-    await runAll(createRunner, TIMEOUT_MS)
-  })
+      await runAll(createRunner, TIMEOUT_MS)
+    })
 
-  it('moves the runner it went on with, in a new copy, on to the next source, making no other copy', () => {
-    expect(createTempCopy).toHaveBeenCalledTimes(2)
-    expect(createRunner).toHaveBeenNthCalledWith(
-      3, inCopy('src/b.js'), { root: TEMP_ROOT, previousRunner: wentOnWith })
-  })
-})
+    it("moves the runner it went on with, in a new copy, on to the next source, making no other copy", () => {
+      expect(createTempCopy).toHaveBeenCalledTimes(2)
+      expect(createRunner).toHaveBeenNthCalledWith(3, inCopy("src/b.js"), {
+        root: TEMP_ROOT,
+        previousRunner: wentOnWith
+      })
+    })
+  }
+)
 
 // A source ends in one of these ways, on the runners it is given in turn
 // (made), the last of them the one it ends on
 describe.each([
   {
-    how: 'its tests failing on the original',
+    how: "its tests failing on the original",
     runnersOf: () => {
       const failing = fakeRunner([{ passed: false }])
       return { made: [failing], endedOn: failing }
     }
   },
   {
-    how: 'its tests outlasting the preflight limit, on a runner that ran none as it was made',
+    how: "its tests outlasting the preflight limit, on a runner that ran none as it was made",
     runnersOf: () => {
       const hanging = runnerWithLoopingRuns([LOOPS])
       return { made: [hanging], endedOn: hanging }
     }
   },
   {
-    how: 'the runner\'s own run on the original not finishing within the preflight limit',
+    how: "the runner's own run on the original not finishing within the preflight limit",
     runnersOf: () => {
       const timedOut = { ...fakeRunner([]), preflight: PREFLIGHT_TIMED_OUT }
       return { made: [timedOut], endedOn: timedOut }
     }
   }
-])('--all, after a source that ends in $how', ({ runnersOf }) => {
+])("--all, after a source that ends in $how", ({ runnersOf }) => {
   const LIMIT_MS = 50
   let createRunner
   let endedOn
@@ -351,42 +419,53 @@ describe.each([
   stopTheClock()
 
   beforeEach(async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, "warn").mockImplementation(() => {})
     firstCopy = fakeWorktree(TEMP_ROOT)
     createTempCopy.mockReturnValueOnce(firstCopy)
     const runners = runnersOf()
     endedOn = runners.endedOn
     createRunner = vi.fn()
-    for (const runner of runners.made) createRunner.mockResolvedValueOnce(runner)
+    for (const runner of runners.made)
+      createRunner.mockResolvedValueOnce(runner)
     createRunner.mockResolvedValue(fakeRunner([]))
     const manual = createTestRunner({
-      mutators: testMutators, sources: SOURCES, createRunner
+      mutators: testMutators,
+      sources: SOURCES,
+      createRunner
     })
 
     await manual.run([
-      '--all', '--timeout', String(LIMIT_MS),
-      '--preflight-timeout', String(LIMIT_MS)
+      "--all",
+      "--timeout",
+      String(LIMIT_MS),
+      "--preflight-timeout",
+      String(LIMIT_MS)
     ])
   })
 
   /** The order in which createRunner was called for the next source. */
   function startOfNextSource() {
-    const index = createRunner.mock.calls
-      .findIndex(([source]) => source === inCopy('src/b.js'))
+    const index = createRunner.mock.calls.findIndex(
+      ([source]) => source === inCopy("src/b.js")
+    )
     return createRunner.mock.invocationCallOrder[index]
   }
 
-  it('runs the next source on a temp copy of its own, with a runner made for it alone', () => {
+  it("runs the next source on a temp copy of its own, with a runner made for it alone", () => {
     expect(createTempCopy).toHaveBeenCalledTimes(2)
-    expect(createRunner).toHaveBeenCalledWith(
-      inCopy('src/b.js'), { root: TEMP_ROOT, preflightTimeout: LIMIT_MS })
+    expect(createRunner).toHaveBeenCalledWith(inCopy("src/b.js"), {
+      root: TEMP_ROOT,
+      preflightTimeout: LIMIT_MS
+    })
   })
 
-  it('closes the runner the source ended on, and removes its copy, before the next source starts', () => {
+  it("closes the runner the source ended on, and removes its copy, before the next source starts", () => {
     expect(endedOn.close).toHaveBeenCalledTimes(1)
-    expect(endedOn.close.mock.invocationCallOrder[0])
-      .toBeLessThan(startOfNextSource())
-    expect(firstCopy.cleanup.mock.invocationCallOrder[0])
-      .toBeLessThan(startOfNextSource())
+    expect(endedOn.close.mock.invocationCallOrder[0]).toBeLessThan(
+      startOfNextSource()
+    )
+    expect(firstCopy.cleanup.mock.invocationCallOrder[0]).toBeLessThan(
+      startOfNextSource()
+    )
   })
 })

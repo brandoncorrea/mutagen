@@ -1,42 +1,47 @@
-import { afterEach, beforeEach, vi } from 'vitest'
-import { createHash } from 'node:crypto'
-import { basename, dirname, join, resolve } from 'node:path'
+import { afterEach, beforeEach, vi } from "vitest"
+import { createHash } from "node:crypto"
+import { basename, dirname, join, resolve } from "node:path"
 
-import { createManualRunner as _createManualRunner } from '../../src/cli/manual.js'
-import { emptyOutcomes } from '../../src/core/outcomes.js'
-import { accountFor } from '../../src/core/run-account.js'
+import { createManualRunner as _createManualRunner } from "../../src/cli/manual.js"
+import { emptyOutcomes } from "../../src/core/outcomes.js"
+import { accountFor } from "../../src/core/run-account.js"
 
-export const testMutators = [{
-  name: '=== → !==',
-  types: ['BinaryExpression'],
-  test: node => node.operator === '===',
-  mutate: (node, source) => {
-    const idx = source.indexOf('===', node.left.end)
-    if (idx === -1) return null
-    return { start: idx, end: idx + 3, replacement: '!==' }
+export const testMutators = [
+  {
+    name: "=== → !==",
+    types: ["BinaryExpression"],
+    test: node => node.operator === "===",
+    mutate: (node, source) => {
+      const idx = source.indexOf("===", node.left.end)
+      if (idx === -1) return null
+      return { start: idx, end: idx + 3, replacement: "!==" }
+    }
   }
-}]
+]
 
-export const sourceCode = 'if (a === b) {}'
-export const twoMutantSource = 'if (a === b && c === d) {}'
-export const threeMutantSource = 'if (a === b && c === d && e === f) {}'
+export const sourceCode = "if (a === b) {}"
+export const twoMutantSource = "if (a === b && c === d) {}"
+export const threeMutantSource = "if (a === b && c === d && e === f) {}"
 // Parses only as TypeScript without JSX: in a .tsx file, <T> opens an element
-export const genericArrowSource = 'const same = <T>(a: T, b: T) => a === b'
+export const genericArrowSource = "const same = <T>(a: T, b: T) => a === b"
 export const HASH_PREFIX_LENGTH = 16
 export const noop = { log: () => {}, error: () => {} }
 
 export function hashOf(content) {
-  return createHash('sha256')
+  return createHash("sha256")
     .update(Buffer.from(content))
-    .digest('hex')
+    .digest("hex")
     .slice(0, HASH_PREFIX_LENGTH)
 }
 
 export function fakeRunner(results) {
   let callCount = 0
   return {
-    run: vi.fn().mockImplementation(() =>
-      Promise.resolve(results[callCount++] || { passed: true })),
+    run: vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(results[callCount++] || { passed: true })
+      ),
     close: vi.fn().mockResolvedValue(undefined)
   }
 }
@@ -61,7 +66,7 @@ export function stopTheClock() {
  * A result for runnerWithLoopingRuns: a run that never ends by itself. It is
  * only for tests that stopTheClock(), or use fake timers of their own.
  */
-export const LOOPS = Symbol('loops')
+export const LOOPS = Symbol("loops")
 
 /** How far a LOOPS run moves the clock: a limit of more than that isn't met. */
 const LOOP_MS = 1000
@@ -79,10 +84,11 @@ export function runnerWithLoopingRuns(results) {
   const queued = [...results]
   let lastRun = Promise.resolve()
   let endLoop = () => {}
-  const loop = () => new Promise(resolve => {
-    endLoop = () => resolve({ passed: false, inconclusive: true })
-    vi.advanceTimersByTime(LOOP_MS)
-  })
+  const loop = () =>
+    new Promise(resolve => {
+      endLoop = () => resolve({ passed: false, inconclusive: true })
+      vi.advanceTimersByTime(LOOP_MS)
+    })
   return {
     run: vi.fn(() => {
       const result = queued.shift() ?? { passed: true }
@@ -97,9 +103,8 @@ export function runnerWithLoopingRuns(results) {
 export function mockFs(readFileSync, files) {
   readFileSync.mockImplementation((path, enc) => {
     const content = files[path]
-    if (!content)
-      return enc === 'utf-8' ? '' : Buffer.from('')
-    return enc === 'utf-8' ? content : Buffer.from(content)
+    if (!content) return enc === "utf-8" ? "" : Buffer.from("")
+    return enc === "utf-8" ? content : Buffer.from(content)
   })
 }
 
@@ -107,16 +112,23 @@ export function fakePoolRunner(results = []) {
   let callCount = 0
   return {
     notePass: vi.fn(),
-    run: vi.fn().mockImplementation(() =>
-      Promise.resolve(results[callCount++] || { passed: true })),
+    run: vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(results[callCount++] || { passed: true })
+      ),
     close: vi.fn().mockResolvedValue(undefined),
     applyMutation: vi.fn()
   }
 }
 
 export const killedMutation = {
-  line: 1, name: '=== → !==', original: 'a === b',
-  mutated: 'a !== b', source: 'if (a !== b) {}', killedBy: ['t.js']
+  line: 1,
+  name: "=== → !==",
+  original: "a === b",
+  mutated: "a !== b",
+  source: "if (a !== b) {}",
+  killedBy: ["t.js"]
 }
 
 export function makeMutant(id, name, status, line = 1) {
@@ -127,7 +139,9 @@ export function makeMutant(id, name, status, line = 1) {
 export function mutantsWith(counts) {
   return Object.entries(counts).flatMap(([status, count]) =>
     Array.from({ length: count }, (_, i) =>
-      makeMutant(`${status}-${i}`, `${status} ${i}`, status, i + 1)))
+      makeMutant(`${status}-${i}`, `${status} ${i}`, status, i + 1)
+    )
+  )
 }
 
 export function capture() {
@@ -137,13 +151,13 @@ export function capture() {
 
 /** The path in a copy with that root, as this system writes paths. */
 export function pathInCopy(root, path) {
-  return resolve(path).replace(resolve('.'), root)
+  return resolve(path).replace(resolve("."), root)
 }
 
-export function fakeWorktree(tempRoot = '/tmp/mutagen-test') {
+export function fakeWorktree(tempRoot = "/tmp/mutagen-test") {
   return {
     root: tempRoot,
-    resolve: vi.fn(path => path.replace(resolve('.'), tempRoot)),
+    resolve: vi.fn(path => path.replace(resolve("."), tempRoot)),
     whyWithout: () => undefined,
     mapPaths: vi.fn(paths => paths),
     checkIsThere: vi.fn(),
@@ -171,7 +185,10 @@ export function outcomes(lists = {}) {
  * A pool of the runners given, as createPool makes one: its preflight gives
  * preflightOf of each runner, and its runs give the outcomes given.
  */
-export function fakePool({ runners = [fakePoolRunner()], results = outcomes() } = {}) {
+export function fakePool({
+  runners = [fakePoolRunner()],
+  results = outcomes()
+} = {}) {
   return {
     run: vi.fn().mockResolvedValue(results),
     switchFile: vi.fn().mockResolvedValue(),

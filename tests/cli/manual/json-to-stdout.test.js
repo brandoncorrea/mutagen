@@ -1,8 +1,8 @@
 /** --json - writes the report to stdout, whatever file is named - on disk. */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { resolve } from 'node:path'
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { resolve } from "node:path"
 
-vi.mock('node:fs', async (importOriginal) => {
+vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
   return {
     ...actual,
@@ -14,30 +14,46 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-vi.mock('../../../src/core/temp-copy.js')
+vi.mock("../../../src/core/temp-copy.js")
 
-import { createTempCopy } from '../../../src/core/temp-copy.js'
-import { readFileSync, existsSync } from 'node:fs'
-import { testMutators, sourceCode, fakeRunner, mockFs, fakeWorktree, createTestRunner } from '../helpers.js'
+import { createTempCopy } from "../../../src/core/temp-copy.js"
+import { readFileSync, existsSync } from "node:fs"
+import {
+  testMutators,
+  sourceCode,
+  fakeRunner,
+  mockFs,
+  fakeWorktree,
+  createTestRunner
+} from "../helpers.js"
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, "error").mockImplementation(() => {})
   existsSync.mockReturnValue(false)
   createTempCopy.mockReturnValue(fakeWorktree())
 })
 
-describe('--json -', () => {
-  it('does not look for a file named -, which would not be JSON', async () => {
+describe("--json -", () => {
+  it("does not look for a file named -, which would not be JSON", async () => {
     mockFs(readFileSync, {
-      [resolve('package.json')]: sourceCode, [resolve('-')]: 'not json'
+      [resolve("package.json")]: sourceCode,
+      [resolve("-")]: "not json"
     })
-    const createRunner = vi.fn().mockImplementation(async () => fakeRunner(
-      [{ passed: true }, { passed: false, killedBy: ['t.test.js'] }]))
+    const createRunner = vi
+      .fn()
+      .mockImplementation(async () =>
+        fakeRunner([
+          { passed: true },
+          { passed: false, killedBy: ["t.test.js"] }
+        ])
+      )
     const manual = createTestRunner({
-      mutators: testMutators, sources: ['src/a.js'], createRunner
+      mutators: testMutators,
+      sources: ["src/a.js"],
+      createRunner
     })
 
-    expect(await manual.run(['--json', '-', 'package.json'])).toBe(0)
+    expect(await manual.run(["--json", "-", "package.json"])).toBe(0)
   })
 })

@@ -7,10 +7,10 @@
  * itself, not on scheduling order.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { createPool } from '../../src/core/pool.js'
-import { TimedOutError } from '../../src/core/timeout.js'
-import { FAILED, PASSED, fakeWorker } from './fake-worker.js'
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { createPool } from "../../src/core/pool.js"
+import { TimedOutError } from "../../src/core/timeout.js"
+import { FAILED, PASSED, fakeWorker } from "./fake-worker.js"
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -25,8 +25,8 @@ function deterministicRunner() {
   const runner = fakeWorker()
   runner.run.mockImplementation(async () => {
     const source = runner.applyMutation.mock.lastCall[0]
-    if (source.includes('survive')) return PASSED
-    if (source.includes('timeout')) throw new TimedOutError(100)
+    if (source.includes("survive")) return PASSED
+    if (source.includes("timeout")) throw new TimedOutError(100)
     return FAILED
   })
   return runner
@@ -36,7 +36,7 @@ function makeMutations(count) {
   const mutations = []
   for (let i = 0; i < count; i++) {
     // Cycle through killed, survived, timedOut
-    const kind = i % 3 === 0 ? 'killed' : i % 3 === 1 ? 'survive' : 'timeout'
+    const kind = i % 3 === 0 ? "killed" : i % 3 === 1 ? "survive" : "timeout"
     mutations.push({
       line: i + 1,
       original: `original-${i}`,
@@ -60,7 +60,7 @@ function outcomeSnapshot(outcomes) {
   }
 }
 
-describe('result determinism across parallelism levels', () => {
+describe("result determinism across parallelism levels", () => {
   const mutations = makeMutations(12)
 
   async function runWithWorkers(workerCount) {
@@ -73,7 +73,7 @@ describe('result determinism across parallelism levels', () => {
     return outcomes
   }
 
-  it('produces identical outcome counts with 1, 2, and 4 workers', async () => {
+  it("produces identical outcome counts with 1, 2, and 4 workers", async () => {
     const r1 = await runWithWorkers(1)
     const r2 = await runWithWorkers(2)
     const r4 = await runWithWorkers(4)
@@ -88,7 +88,7 @@ describe('result determinism across parallelism levels', () => {
     expect(r2.timedOut.length).toBe(r4.timedOut.length)
   })
 
-  it('assigns identical mutation outcomes regardless of worker count', async () => {
+  it("assigns identical mutation outcomes regardless of worker count", async () => {
     const r1 = outcomeSnapshot(await runWithWorkers(1))
     const r2 = outcomeSnapshot(await runWithWorkers(2))
     const r4 = outcomeSnapshot(await runWithWorkers(4))
@@ -98,7 +98,7 @@ describe('result determinism across parallelism levels', () => {
     expect(r2).toEqual(r4)
   })
 
-  it('is stable across repeated runs with same worker count', async () => {
+  it("is stable across repeated runs with same worker count", async () => {
     const snapshots = []
     for (let i = 0; i < 5; i++)
       snapshots.push(outcomeSnapshot(await runWithWorkers(3)))
@@ -107,20 +107,29 @@ describe('result determinism across parallelism levels', () => {
       expect(snapshots[i]).toEqual(snapshots[0])
   })
 
-  it('preserves killedBy metadata regardless of parallelism', async () => {
+  it("preserves killedBy metadata regardless of parallelism", async () => {
     const r1 = await runWithWorkers(1)
     const r2 = await runWithWorkers(2)
     const r4 = await runWithWorkers(4)
 
-    const killedBy1 = sortByName(r1.killed).map(mutant => ({ name: mutant.name, killedBy: mutant.killedBy }))
-    const killedBy2 = sortByName(r2.killed).map(mutant => ({ name: mutant.name, killedBy: mutant.killedBy }))
-    const killedBy4 = sortByName(r4.killed).map(mutant => ({ name: mutant.name, killedBy: mutant.killedBy }))
+    const killedBy1 = sortByName(r1.killed).map(mutant => ({
+      name: mutant.name,
+      killedBy: mutant.killedBy
+    }))
+    const killedBy2 = sortByName(r2.killed).map(mutant => ({
+      name: mutant.name,
+      killedBy: mutant.killedBy
+    }))
+    const killedBy4 = sortByName(r4.killed).map(mutant => ({
+      name: mutant.name,
+      killedBy: mutant.killedBy
+    }))
 
     expect(killedBy1).toEqual(killedBy2)
     expect(killedBy2).toEqual(killedBy4)
   })
 
-  it('handles all-killed mutations identically', async () => {
+  it("handles all-killed mutations identically", async () => {
     const allKilled = Array.from({ length: 8 }, (_, i) => ({
       line: i + 1,
       original: `orig-${i}`,
@@ -129,8 +138,14 @@ describe('result determinism across parallelism levels', () => {
       source: `killed-code-${i}`
     }))
 
-    const pool1 = createPool({ workerCount: 1, createRunner: () => Promise.resolve(deterministicRunner()) })
-    const pool4 = createPool({ workerCount: 4, createRunner: () => Promise.resolve(deterministicRunner()) })
+    const pool1 = createPool({
+      workerCount: 1,
+      createRunner: () => Promise.resolve(deterministicRunner())
+    })
+    const pool4 = createPool({
+      workerCount: 4,
+      createRunner: () => Promise.resolve(deterministicRunner())
+    })
 
     const r1 = await pool1.run(allKilled, { timeout: 100 })
     const r4 = await pool4.run(allKilled, { timeout: 100 })
@@ -144,7 +159,7 @@ describe('result determinism across parallelism levels', () => {
     expect(outcomeSnapshot(r1)).toEqual(outcomeSnapshot(r4))
   })
 
-  it('handles all-survived mutations identically', async () => {
+  it("handles all-survived mutations identically", async () => {
     const allSurvived = Array.from({ length: 6 }, (_, i) => ({
       line: i + 1,
       original: `orig-${i}`,
@@ -153,8 +168,14 @@ describe('result determinism across parallelism levels', () => {
       source: `survive-code-${i}`
     }))
 
-    const pool1 = createPool({ workerCount: 1, createRunner: () => Promise.resolve(deterministicRunner()) })
-    const pool3 = createPool({ workerCount: 3, createRunner: () => Promise.resolve(deterministicRunner()) })
+    const pool1 = createPool({
+      workerCount: 1,
+      createRunner: () => Promise.resolve(deterministicRunner())
+    })
+    const pool3 = createPool({
+      workerCount: 3,
+      createRunner: () => Promise.resolve(deterministicRunner())
+    })
 
     const r1 = await pool1.run(allSurvived, { timeout: 100 })
     const r3 = await pool3.run(allSurvived, { timeout: 100 })
@@ -166,10 +187,13 @@ describe('result determinism across parallelism levels', () => {
     expect(outcomeSnapshot(r1)).toEqual(outcomeSnapshot(r3))
   })
 
-  it('total mutation count is preserved (no mutations lost or duplicated)', async () => {
+  it("total mutation count is preserved (no mutations lost or duplicated)", async () => {
     for (const wc of [1, 2, 3, 4, 8]) {
       const outcomes = await runWithWorkers(wc)
-      const total = outcomes.killed.length + outcomes.survived.length + outcomes.timedOut.length
+      const total =
+        outcomes.killed.length +
+        outcomes.survived.length +
+        outcomes.timedOut.length
       expect(total).toBe(mutations.length)
     }
   })

@@ -4,18 +4,18 @@
  * and the commands in .bin.
  */
 
-import { KIND, entriesIn } from './folder-entries.js'
+import { KIND, entriesIn } from "./folder-entries.js"
 
-const COMMANDS = '.bin'
+const COMMANDS = ".bin"
 
 /** No package's name begins with a dot, but those of tools' folders do. */
 export function isInstalled({ name }) {
-  return name === COMMANDS || !name.startsWith('.')
+  return name === COMMANDS || !name.startsWith(".")
 }
 
 export function installedItems(root, { name, path, kind }) {
   if (kind === KIND.FILE) return [{ path, kind }]
-  const isScope = name.startsWith('@')
+  const isScope = name.startsWith("@")
   if (kind !== KIND.FOLDER || !(isScope || name === COMMANDS))
     return [link({ path })]
   const items = entriesIn(root, path).map(isScope ? link : command)

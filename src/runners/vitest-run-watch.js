@@ -1,8 +1,11 @@
-import { CAUSE } from '../core/failure-cause.js'
-import { MAX_TIMER_MS } from '../core/timeout.js'
+import { CAUSE } from "../core/failure-cause.js"
+import { MAX_TIMER_MS } from "../core/timeout.js"
 import {
-  causeOfSuite, causeOfTest, failuresIn, hasOwnErrors
-} from './vitest-failures.js'
+  causeOfSuite,
+  causeOfTest,
+  failuresIn,
+  hasOwnErrors
+} from "./vitest-failures.js"
 
 /**
  * A Vitest reporter that watches the current run: it keeps the test
@@ -23,7 +26,7 @@ export function createRunWatch() {
   return {
     reporter: {
       onTestCaseResult(testCase) {
-        if (testCase.result().state === 'failed')
+        if (testCase.result().state === "failed")
           stopFor(run, causeOfTest(testCase))
       },
       onTestSuiteResult(testSuite) {
@@ -35,7 +38,7 @@ export function createRunWatch() {
       },
       onTestModuleEnd(testModule) {
         run.ended.push(testModule)
-        if (testModule.state() !== 'failed') return
+        if (testModule.state() !== "failed") return
         for (const { cause } of failuresIn(testModule).failures)
           stopFor(run, cause)
       }
@@ -67,7 +70,7 @@ function stopFor(run, cause) {
 // Vitest waits for its reporters before it ends a run, and its cancel
 // waits for the run to end, so the cancel is asked for, not waited for.
 function stopRun(run) {
-  run.cancelling ??= run.vitest.cancelCurrentRun('test-failure')
+  run.cancelling ??= run.vitest.cancelCurrentRun("test-failure")
 }
 
 function stopInTime(run) {

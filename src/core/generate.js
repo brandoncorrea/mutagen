@@ -3,7 +3,7 @@
  * Wraps the AST engine with configuration preparation.
  */
 
-import { generateMutations as astGenerate } from './ast-engine.js'
+import { generateMutations as astGenerate } from "./ast-engine.js"
 
 /**
  * Generate mutations using AST mutators.
@@ -34,7 +34,10 @@ export function generateMutations(source, config, options = {}) {
   if (!config.mutators?.length) return []
   const { sourceFile, targetLine, onParseError, onBrokenMutant } = options
   return astGenerate(source, config.mutators, {
-    sourceFile, targetLine, onParseError, onBrokenMutant,
+    sourceFile,
+    targetLine,
+    onParseError,
+    onBrokenMutant,
     skipNodes: config.skipNodes
   })
 }

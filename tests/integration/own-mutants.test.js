@@ -3,12 +3,16 @@
  * made, on mutagen's own sources. It parses some thousands of mutants, each
  * whole, so it is no unit test, which every mutant of a mutator would run.
  */
-import { it } from 'vitest'
+import { it } from "vitest"
 
-import { expectSoundMutants, projectFiles } from '../core/built-in-mutants.js'
+import { expectSoundMutants, projectFiles } from "../core/built-in-mutants.js"
 
 const LIMIT = 60_000
 
-it.each(projectFiles('src/**/*.js'))('every mutant of %s parses, and is there once', path => {
-  expectSoundMutants(path)
-}, LIMIT)
+it.each(projectFiles("src/**/*.js"))(
+  "every mutant of %s parses, and is there once",
+  path => {
+    expectSoundMutants(path)
+  },
+  LIMIT
+)

@@ -1,6 +1,6 @@
-import { readdirSync } from 'node:fs'
-import { join, relative } from 'node:path'
-import picomatch from 'picomatch'
+import { readdirSync } from "node:fs"
+import { join, relative } from "node:path"
+import picomatch from "picomatch"
 
 /**
  * The files under cwd that match include and not exclude, sorted, and the
@@ -26,5 +26,6 @@ function filesUnder(cwd) {
   return readdirSync(cwd, { recursive: true, withFileTypes: true })
     .filter(entry => !entry.isDirectory())
     .map(({ parentPath, name }) =>
-      relative(cwd, join(parentPath, name)).replace(/\\/g, '/'))
+      relative(cwd, join(parentPath, name)).replace(/\\/g, "/")
+    )
 }

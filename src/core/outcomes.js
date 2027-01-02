@@ -3,7 +3,7 @@
  * each with what its run said of it.
  */
 
-import { STATUS } from './mutation-status.js'
+import { STATUS } from "./mutation-status.js"
 
 export function emptyOutcomes() {
   return {
@@ -23,30 +23,35 @@ export function recordOutcome(outcomes, mutation, { status, result, error }) {
 
 const RECORDS = {
   [STATUS.SURVIVED]: {
-    list: 'survived',
+    list: "survived",
     details: ({ coveredBy }) => ({ coveredBy })
   },
   [STATUS.KILLED]: {
-    list: 'killed',
+    list: "killed",
     details: ({ killedBy, failures }) => ({ killedBy, failures })
   },
   // A run that outlasted the timeout has no result. One whose tests ran out
   // of time may say why they waited: an error outside the tests, say
   [STATUS.TIMEOUT]: {
-    list: 'timedOut',
-    details: result => result && {
-      killedBy: result.killedBy,
-      failures: result.failures,
-      unfinished: result.unfinished,
-      errors: result.errors
-    }
+    list: "timedOut",
+    details: result =>
+      result && {
+        killedBy: result.killedBy,
+        failures: result.failures,
+        unfinished: result.unfinished,
+        errors: result.errors
+      }
   },
   [STATUS.INCONCLUSIVE]: {
-    list: 'inconclusive',
-    details: ({ coveredBy, unfinished, errors, reason }) =>
-      ({ coveredBy, unfinished, errors, reason })
+    list: "inconclusive",
+    details: ({ coveredBy, unfinished, errors, reason }) => ({
+      coveredBy,
+      unfinished,
+      errors,
+      reason
+    })
   },
-  [STATUS.ERROR]: { list: 'errored', details: (_, error) => ({ error }) }
+  [STATUS.ERROR]: { list: "errored", details: (_, error) => ({ error }) }
 }
 
 /**
@@ -60,8 +65,10 @@ export function inOriginalPaths(result, { mapPaths }) {
     killedBy: mapPaths(result.killedBy),
     coveredBy: mapPaths(result.coveredBy),
     ...(result.failures && {
-      failures: result.failures.map(failure =>
-        ({ ...failure, file: mapPath(failure.file) }))
+      failures: result.failures.map(failure => ({
+        ...failure,
+        file: mapPath(failure.file)
+      }))
     }),
     ...(result.unfinished && { unfinished: mapPaths(result.unfinished) })
   }

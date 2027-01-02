@@ -11,7 +11,7 @@ export const MAX_TIMER_MS = 2 ** 31 - 1
  * of its own.
  */
 export class TimedOutError extends Error {
-  name = 'TimedOutError'
+  name = "TimedOutError"
 
   constructor(ms) {
     super(`timed out after ${ms}ms`)
@@ -45,6 +45,7 @@ export function resolvesWithin(promise, ms) {
   const limit = new Promise(resolve => {
     timer = setTimeout(resolve, ms, false)
   })
-  return Promise.race([promise.then(() => true), limit])
-    .finally(() => clearTimeout(timer))
+  return Promise.race([promise.then(() => true), limit]).finally(() =>
+    clearTimeout(timer)
+  )
 }

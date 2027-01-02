@@ -8,18 +8,19 @@
 
 /** Whether the value is an object, and no list. */
 function isObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+  return value !== null && typeof value === "object" && !Array.isArray(value)
 }
 
-const only = isSound => value => isSound(value) ? value : undefined
+const only = isSound => value => (isSound(value) ? value : undefined)
 
-const text = only(value => typeof value === 'string')
-const filledText = only(value => typeof value === 'string' && value !== '')
+const text = only(value => typeof value === "string")
+const filledText = only(value => typeof value === "string" && value !== "")
 const count = only(value => Number.isInteger(value) && value >= 0)
 const object = only(isObject)
 // A runner may say that it doesn't know how long its preflight took
-const duration = only(value =>
-  value === null || (typeof value === 'number' && value >= 0))
+const duration = only(
+  value => value === null || (typeof value === "number" && value >= 0)
+)
 
 const listOf = read => value => {
   if (!Array.isArray(value)) return
@@ -32,18 +33,23 @@ const texts = listOf(text)
  * Reads an object field by field: one that is damaged, or needed and not
  * there, damages it all.
  */
-const objectOf = (fields, needed = []) => value => {
-  if (!isObject(value)) return
-  const known = knownFields(fields, value)
-  const isDamaged = Object.values(known).includes(undefined)
-    || needed.some(field => !Object.hasOwn(known, field))
-  return isDamaged ? undefined : known
-}
+const objectOf =
+  (fields, needed = []) =>
+  value => {
+    if (!isObject(value)) return
+    const known = knownFields(fields, value)
+    const isDamaged =
+      Object.values(known).includes(undefined) ||
+      needed.some(field => !Object.hasOwn(known, field))
+    return isDamaged ? undefined : known
+  }
 
 function knownFields(fields, value) {
-  return Object.fromEntries(Object.keys(value)
-    .filter(field => Object.hasOwn(fields, field))
-    .map(field => [field, fields[field](value[field])]))
+  return Object.fromEntries(
+    Object.keys(value)
+      .filter(field => Object.hasOwn(fields, field))
+      .map(field => [field, fields[field](value[field])])
+  )
 }
 
 /** What a run of the tests said. No reader goes by a failure's own fields. */
@@ -67,7 +73,11 @@ const MUTATION = {
 
 // A status this version doesn't know is no damage: run-account.js counts it
 const mutant = {
-  ...MUTATION, ...EVIDENCE, status: text, reason: text, error: text
+  ...MUTATION,
+  ...EVIDENCE,
+  status: text,
+  reason: text,
+  error: text
 }
 
 /** A mutant that didn't parse, so that it was not run. */
@@ -99,7 +109,7 @@ const survivor = { ...MUTATION, file: filledText }
 
 const report = {
   files: object,
-  survivors: listOf(objectOf(survivor, ['file'])),
+  survivors: listOf(objectOf(survivor, ["file"])),
   // A hash that is damaged is no file's, so the file counts as changed
   sourceHashes: object,
   testHashes: object
@@ -117,6 +127,9 @@ export const readEntry = objectOf(entry)
  */
 export function readFields(value) {
   if (!isObject(value) || !isObject(value.files)) return
-  return Object.fromEntries(Object.entries(knownFields(report, value))
-    .filter(([, read]) => read !== undefined))
+  return Object.fromEntries(
+    Object.entries(knownFields(report, value)).filter(
+      ([, read]) => read !== undefined
+    )
+  )
 }

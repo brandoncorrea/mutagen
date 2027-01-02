@@ -5,15 +5,15 @@
  * run itself works in.
  */
 
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
-import { afterAll } from 'vitest'
+import { afterAll } from "vitest"
 
-const NAMES = ['TMPDIR', 'TEMP', 'TMP']
+const NAMES = ["TMPDIR", "TEMP", "TMP"]
 const saved = NAMES.map(name => process.env[name])
-const folder = mkdtempSync(join(tmpdir(), 'mutagen-unit-tests-'))
+const folder = mkdtempSync(join(tmpdir(), "mutagen-unit-tests-"))
 
 // Not by vi.stubEnv, as a test file's vi.unstubAllEnvs() would undo it
 for (const name of NAMES) process.env[name] = folder
@@ -24,5 +24,10 @@ afterAll(() => {
     else process.env[name] = saved[i]
   })
   // Windows keeps a file locked for a moment after its process ends
-  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  rmSync(folder, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100
+  })
 })

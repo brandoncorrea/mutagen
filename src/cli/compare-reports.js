@@ -3,12 +3,10 @@
  * files' scores, and how many mutants didn't parse.
  */
 
-import { identityOf } from '../core/mutation-id.js'
-import { isAlive, isKilled } from '../core/mutation-status.js'
-import {
-  accountFor, SOURCE_STATUS, sourceStatus
-} from '../core/run-account.js'
-import { hasUnsoundKill, isUnsoundBeside } from './earlier-version.js'
+import { identityOf } from "../core/mutation-id.js"
+import { isAlive, isKilled } from "../core/mutation-status.js"
+import { accountFor, SOURCE_STATUS, sourceStatus } from "../core/run-account.js"
+import { hasUnsoundKill, isUnsoundBeside } from "./earlier-version.js"
 
 export function compareReports(before, after) {
   return {
@@ -27,10 +25,12 @@ function brokenCount({ files }) {
 }
 
 function newlyAllBroken(before, after) {
-  const isAllBroken = ({ files }, path) => Object.hasOwn(files, path)
-    && sourceStatus(files[path]) === SOURCE_STATUS.ALL_BROKEN
-  return Object.keys(after.files)
-    .filter(path => isAllBroken(after, path) && !isAllBroken(before, path))
+  const isAllBroken = ({ files }, path) =>
+    Object.hasOwn(files, path) &&
+    sourceStatus(files[path]) === SOURCE_STATUS.ALL_BROKEN
+  return Object.keys(after.files).filter(
+    path => isAllBroken(after, path) && !isAllBroken(before, path)
+  )
 }
 
 function classifyChanges(beforeData, afterData) {
@@ -63,26 +63,30 @@ function classifyChange(changes, inBefore, inAfter) {
   } else {
     const verdict = verdictOn(after)
     if (verdictOn(before) === verdict) return
-    const list = isComparable(inBefore, inAfter) ? verdict : 'notCompared'
+    const list = isComparable(inBefore, inAfter) ? verdict : "notCompared"
     changes[list].push({ before, after })
   }
 }
 
 function isComparable(before, after) {
-  return !isUnsoundBeside(before.mutant, before.entry, after.entry)
-    && !isUnsoundBeside(after.mutant, after.entry, before.entry)
+  return (
+    !isUnsoundBeside(before.mutant, before.entry, after.entry) &&
+    !isUnsoundBeside(after.mutant, after.entry, before.entry)
+  )
 }
 
 /** The list of changes a mutant goes in when its verdict is a new one. */
 function verdictOn(mutant) {
-  if (isKilled(mutant)) return 'newlyKilled'
+  if (isKilled(mutant)) return "newlyKilled"
   // Neither: its run broke down, or showed nothing of the tests
-  return isAlive(mutant) ? 'regressions' : 'undecided'
+  return isAlive(mutant) ? "regressions" : "undecided"
 }
 
 function computeFileDeltas(before, after) {
-  const allFiles =
-    new Set([...Object.keys(before.files), ...Object.keys(after.files)])
+  const allFiles = new Set([
+    ...Object.keys(before.files),
+    ...Object.keys(after.files)
+  ])
 
   return Array.from(allFiles)
     .map(file => computeFileDelta(before.files, after.files, file))
@@ -92,10 +96,8 @@ function computeFileDeltas(before, after) {
 function computeFileDelta(beforeFiles, afterFiles, file) {
   const before = fileScore(beforeFiles, file)
   const after = fileScore(afterFiles, file)
-  if (before === undefined)
-    return { file, after, delta: 0, label: 'NEW' }
-  if (after === undefined)
-    return { file, before, delta: 0, label: 'REMOVED' }
+  if (before === undefined) return { file, after, delta: 0, label: "NEW" }
+  if (after === undefined) return { file, before, delta: 0, label: "REMOVED" }
 
   const delta = scoreDelta(before, after)
   if (before !== after) return { file, before, after, delta }

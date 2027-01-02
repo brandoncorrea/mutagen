@@ -3,17 +3,15 @@
  * and what the report itself shows nothing of.
  */
 
-import { identityOf } from '../core/mutation-id.js'
-import { isAlive, isKilled } from '../core/mutation-status.js'
-import { untestedEntry } from '../core/report-data.js'
-import {
-  accountFor, SOURCE_STATUS, sourceStatus
-} from '../core/run-account.js'
+import { identityOf } from "../core/mutation-id.js"
+import { isAlive, isKilled } from "../core/mutation-status.js"
+import { untestedEntry } from "../core/report-data.js"
+import { accountFor, SOURCE_STATUS, sourceStatus } from "../core/run-account.js"
 
 /** Why a report can't be retested, or undefined when it can. */
 export function retestProblem({ files, survivors }) {
-  if (!Object.keys(files).length) return 'it names no source'
-  if (!survivors) return 'it has no list of survivors'
+  if (!Object.keys(files).length) return "it names no source"
+  if (!survivors) return "it has no list of survivors"
 }
 
 /** Each file with survivors, mapped to the Set of its own survivors' IDs. */
@@ -38,8 +36,10 @@ export function loadRetestTargets({ files, survivors }) {
  * `skipped`: of what the source was then, it says nothing.
  */
 export function unjudgedIn({ files }, survivorIdsByFile) {
-  const parts = Object.entries(files).map(([file, entry]) =>
-    [file, unjudgedPart(entry, survivorIdsByFile.get(file)?.size ?? 0)])
+  const parts = Object.entries(files).map(([file, entry]) => [
+    file,
+    unjudgedPart(entry, survivorIdsByFile.get(file)?.size ?? 0)
+  ])
   return Object.fromEntries(parts.filter(([, part]) => hasAny(part)))
 }
 
@@ -65,7 +65,9 @@ function isUntested(entry) {
 }
 
 const COUNTS_ALONE = untestedEntry(
-  SOURCE_STATUS.NOT_RUN, 'the last report does not name all its survivors')
+  SOURCE_STATUS.NOT_RUN,
+  "the last report does not name all its survivors"
+)
 
 /**
  * The entries, by file, of the sources the report can't vouch for: it has
@@ -81,9 +83,11 @@ const COUNTS_ALONE = untestedEntry(
 export function unvouchedIn({ files }, survivorIdsByFile, unjudged) {
   const isKnown = file =>
     survivorIdsByFile.has(file) || Object.hasOwn(unjudged, file)
-  return Object.fromEntries(Object.keys(files)
-    .filter(file => isUnvouched(files[file]) && !isKnown(file))
-    .map(file => [file, UNVOUCHED]))
+  return Object.fromEntries(
+    Object.keys(files)
+      .filter(file => isUnvouched(files[file]) && !isKnown(file))
+      .map(file => [file, UNVOUCHED])
+  )
 }
 
 function isUnvouched(entry) {
@@ -93,8 +97,10 @@ function isUnvouched(entry) {
 }
 
 const UNVOUCHED = {
-  ...untestedEntry(SOURCE_STATUS.LEFT_OUT,
-    'an earlier version found no mutants in it, or could not parse it'),
+  ...untestedEntry(
+    SOURCE_STATUS.LEFT_OUT,
+    "an earlier version found no mutants in it, or could not parse it"
+  ),
   maybeUnparsed: true
 }
 
@@ -107,7 +113,9 @@ export function withUnjudged(retested, unjudged) {
 }
 
 export const NONE_FOUND = untestedEntry(
-  SOURCE_STATUS.LEFT_OUT, 'none of its survivors was found where it was')
+  SOURCE_STATUS.LEFT_OUT,
+  "none of its survivors was found where it was"
+)
 
 /** What to say of a file the report has no survivor of to run again. */
 function notRetested({ mutants }) {

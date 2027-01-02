@@ -9,15 +9,20 @@ export function mutatorsOf(brokenMutants) {
 
 /** The warning of a source's broken mutants, of which there is one or more. */
 export function describeBroken(path, brokenMutants) {
-  return `Warning: ${brokenMutants.length} mutant(s) of ${path} do not parse,`
-    + ' so they were not run and are not in the score: a fault of their'
-    + ` mutator.\n${mutatorsOf(brokenMutants).map(mutator =>
-      describeFault(mutator, brokenMutants)).join('')}`
+  return (
+    `Warning: ${brokenMutants.length} mutant(s) of ${path} do not parse,` +
+    " so they were not run and are not in the score: a fault of their" +
+    ` mutator.\n${mutatorsOf(brokenMutants)
+      .map(mutator => describeFault(mutator, brokenMutants))
+      .join("")}`
+  )
 }
 
 function describeFault(mutator, brokenMutants) {
   const made = brokenMutants.filter(each => each.mutator === mutator)
   const [{ line, original, mutated, error }] = made
-  return `  ${mutator}: ${made.length}, the first at line ${line}:`
-    + ` ${original} → ${mutated}\n    ${error}\n`
+  return (
+    `  ${mutator}: ${made.length}, the first at line ${line}:` +
+    ` ${original} → ${mutated}\n    ${error}\n`
+  )
 }

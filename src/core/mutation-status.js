@@ -10,11 +10,11 @@
  * survived. run-account.js counts them.
  */
 export const STATUS = {
-  SURVIVED: 'survived',
-  KILLED: 'killed',
-  TIMEOUT: 'timeout',
-  INCONCLUSIVE: 'inconclusive',
-  ERROR: 'error'
+  SURVIVED: "survived",
+  KILLED: "killed",
+  TIMEOUT: "timeout",
+  INCONCLUSIVE: "inconclusive",
+  ERROR: "error"
 }
 
 export function isKilled({ status }) {

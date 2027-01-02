@@ -5,8 +5,8 @@
  * can't kill a mutant.
  */
 
-import { LEFT_OUT_AS } from '../../core/project-contents.js'
-import { section } from './section.js'
+import { LEFT_OUT_AS } from "../../core/project-contents.js"
+import { section } from "./section.js"
 
 /** Of what git ignores, no more than this many are named. */
 const IGNORED_SHOWN = 20
@@ -15,11 +15,17 @@ export function describeLeftOut({ leftOut = [], gitProblem }) {
   const ignored = leftOut.filter(isIgnored)
   const shown = new Set(ignored.slice(0, IGNORED_SHOWN))
   const more = ignored.length - shown.size
-  return describeEntries(
-    leftOut.filter(entry => !isIgnored(entry) || shown.has(entry)),
-    more ? [`and ${more} more that git ignores:`
-      + ' git status --ignored lists them'] : []
-  ) + describeGitProblem(gitProblem)
+  return (
+    describeEntries(
+      leftOut.filter(entry => !isIgnored(entry) || shown.has(entry)),
+      more
+        ? [
+            `and ${more} more that git ignores:` +
+              " git status --ignored lists them"
+          ]
+        : []
+    ) + describeGitProblem(gitProblem)
+  )
 }
 
 function isIgnored({ reason }) {
@@ -27,20 +33,21 @@ function isIgnored({ reason }) {
 }
 
 function describeEntries(entries, more = []) {
-  if (!entries.length) return ''
+  if (!entries.length) return ""
   return section("Left out of mutagen's copy of the project", [
     ...entries.map(({ path, reason }) => `${path} (${reason})`),
     ...more,
-    'If the tests need one, name it in copyAnyway in the config.'
+    "If the tests need one, name it in copyAnyway in the config."
   ])
 }
 
 function describeGitProblem(problem) {
-  if (!problem) return ''
+  if (!problem) return ""
   return section(
-    "Mutagen's copy of the project also holds what git ignores, since git"
-      + ' could not say what that is',
-    problem.split('\n'))
+    "Mutagen's copy of the project also holds what git ignores, since git" +
+      " could not say what that is",
+    problem.split("\n")
+  )
 }
 
 /**
@@ -53,7 +60,8 @@ export function leftOutNote(out) {
     if (noted) return
     noted = true
     const envFiles = describeEntries(
-      leftOut.filter(({ reason }) => reason === LEFT_OUT_AS.KEYS))
+      leftOut.filter(({ reason }) => reason === LEFT_OUT_AS.KEYS)
+    )
     if (envFiles) out.log(envFiles)
     const problem = describeGitProblem(gitProblem)
     if (problem) out.error(problem)

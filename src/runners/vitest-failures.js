@@ -1,11 +1,11 @@
-import { CAUSE } from '../core/failure-cause.js'
+import { CAUSE } from "../core/failure-cause.js"
 
 /**
  * The cause of a failure that shows nothing of its own: clean-up that threw
  * once time was up. A test stopped before it was done, by its time limit or
  * with the whole run, leaves undone what its clean-up counts on.
  */
-export const AFTERMATH = 'aftermath'
+export const AFTERMATH = "aftermath"
 
 /**
  * What failed in a Vitest test module that failed. `failures` has, by file
@@ -21,17 +21,31 @@ export function failuresIn(testModule, { isCut = false } = {}) {
   const { children } = testModule
   const suites = [testModule, ...children.allSuites()].filter(hasOwnErrors)
   const failed = [
-    ...suites.map(suite => failure(
-      file, suite.fullName, suite.errors(), causeOfSuite(suite, { isCut }))),
-    ...children.allTests('failed').map(testCase => failure(
-      file, testCase.fullName, testCase.result().errors,
-      causeOfTest(testCase, { isCut })))
+    ...suites.map(suite =>
+      failure(
+        file,
+        suite.fullName,
+        suite.errors(),
+        causeOfSuite(suite, { isCut })
+      )
+    ),
+    ...children
+      .allTests("failed")
+      .map(testCase =>
+        failure(
+          file,
+          testCase.fullName,
+          testCase.result().errors,
+          causeOfTest(testCase, { isCut })
+        )
+      )
   ]
   if (!failed.length)
     failed.push(failure(file, undefined, [], causeOf(false, isCut)))
   return {
     failures: failed.filter(({ cause }) => cause !== AFTERMATH),
-    aftermath: failed.filter(({ cause }) => cause === AFTERMATH)
+    aftermath: failed
+      .filter(({ cause }) => cause === AFTERMATH)
       .flatMap(({ errors }) => errors)
   }
 }
@@ -52,8 +66,9 @@ export function hasOwnErrors(suite) {
 
 /** What failed a failed test: a CAUSE, or AFTERMATH. */
 export function causeOfTest(testCase, { isCut = false } = {}) {
-  const ranOutOfTime = attemptsThatFailed(testCase)
-    .every(attempt => ranOut(testCase, attempt))
+  const ranOutOfTime = attemptsThatFailed(testCase).every(attempt =>
+    ranOut(testCase, attempt)
+  )
   return causeOf(ranOutOfTime, isCut)
 }
 
@@ -80,9 +95,14 @@ function causeOf(ranOutOfTime, isTimeUp) {
 
 /** Whether a test, or a hook, reached its time limit in the suite. */
 function wasTimeUpWithin({ children }) {
-  return children.allSuites().some(suiteRanOut)
-    || children.allTests().some(testCase =>
-      failedAttempts(testCase).some(attempt => ranOut(testCase, attempt)))
+  return (
+    children.allSuites().some(suiteRanOut) ||
+    children
+      .allTests()
+      .some(testCase =>
+        failedAttempts(testCase).some(attempt => ranOut(testCase, attempt))
+      )
+  )
 }
 
 /**
@@ -92,14 +112,18 @@ function wasTimeUpWithin({ children }) {
  */
 function attemptsThatFailed(testCase) {
   const attempts = testCase.attempts()
-  const failed = failedAttempts(testCase).filter(({ repeatIndex }) =>
-    !attempts.some(attempt =>
-      attempt.repeatIndex === repeatIndex && attempt.state === 'passed'))
+  const failed = failedAttempts(testCase).filter(
+    ({ repeatIndex }) =>
+      !attempts.some(
+        attempt =>
+          attempt.repeatIndex === repeatIndex && attempt.state === "passed"
+      )
+  )
   return failed.length ? failed : [testCase.result()]
 }
 
 function failedAttempts(testCase) {
-  return testCase.attempts().filter(({ state }) => state === 'failed')
+  return testCase.attempts().filter(({ state }) => state === "failed")
 }
 
 /**
@@ -111,8 +135,10 @@ function failedAttempts(testCase) {
  * isn't clear, then, that a test noticed the mutant.
  */
 const TIME_LIMIT_ERRORS = [
-  'TestTimeoutError', 'HookTimeoutError',
-  'AroundHookSetupError', 'AroundHookTeardownError'
+  "TestTimeoutError",
+  "HookTimeoutError",
+  "AroundHookSetupError",
+  "AroundHookTeardownError"
 ]
 
 /**
@@ -120,13 +146,15 @@ const TIME_LIMIT_ERRORS = [
  * (its TimeoutError class). An action with no limit of its own has what is
  * left of its test's, or its hook's.
  */
-const ACTION_LIMIT_ERROR = 'TimeoutError'
+const ACTION_LIMIT_ERROR = "TimeoutError"
 
 /** Whether an attempt at a test ran out of time before anything else failed. */
 function ranOut(testCase, { errors, duration }) {
   const name = errors?.[0]?.name
-  return TIME_LIMIT_ERRORS.includes(name)
-    || (isActionLimit(name, testCase) && usedUpItsTime(testCase, duration))
+  return (
+    TIME_LIMIT_ERRORS.includes(name) ||
+    (isActionLimit(name, testCase) && usedUpItsTime(testCase, duration))
+  )
 }
 
 /**
@@ -163,12 +191,11 @@ const ACTION_ENDS_EARLY_MS = 110
  * was, or how long the attempt took, it may have too.
  */
 function usedUpItsTime({ options: { timeout, concurrent } }, duration) {
-  const hadTimeLeft =
-    timeout === 0 || duration < timeout - ACTION_ENDS_EARLY_MS
+  const hadTimeLeft = timeout === 0 || duration < timeout - ACTION_ENDS_EARLY_MS
   return concurrent || !hadTimeLeft
 }
 
 export function describeError(error) {
-  if (typeof error !== 'object') return String(error)
+  if (typeof error !== "object") return String(error)
   return error.name ? `${error.name}: ${error.message}` : error.message
 }

@@ -4,8 +4,8 @@
  * has been through its normalizePath.
  */
 
-import { createRequire } from 'node:module'
-import { pathToFileURL } from 'node:url'
+import { createRequire } from "node:module"
+import { pathToFileURL } from "node:url"
 
 /**
  * The normalizePath of the Vite that Vitest runs on. That Vite is Vitest's
@@ -13,8 +13,8 @@ import { pathToFileURL } from 'node:url'
  * Vitest finds it, or keep another beside it, so it is found from there.
  */
 export async function loadNormalizePath() {
-  const vitest = createRequire(import.meta.url).resolve('vitest/node')
-  const vite = createRequire(vitest).resolve('vite')
+  const vitest = createRequire(import.meta.url).resolve("vitest/node")
+  const vite = createRequire(vitest).resolve("vite")
   const { normalizePath } = await import(pathToFileURL(vite).href)
   return normalizePath
 }

@@ -6,15 +6,20 @@
  */
 
 import {
-  chmodSync, lstatSync, mkdirSync, readlinkSync, statSync, symlinkSync,
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  readlinkSync,
+  statSync,
+  symlinkSync,
   utimesSync
-} from 'node:fs'
-import { join } from 'node:path'
+} from "node:fs"
+import { join } from "node:path"
 
-import { holdsWhatItDid, writeFrom } from './file-origin.js'
-import { isSurelySame, hasSameMarks, stateOf } from './file-state.js'
-import { KIND, entriesIn } from './folder-entries.js'
-import { removeAll } from './remove-all.js'
+import { holdsWhatItDid, writeFrom } from "./file-origin.js"
+import { isSurelySame, hasSameMarks, stateOf } from "./file-state.js"
+import { KIND, entriesIn } from "./folder-entries.js"
+import { removeAll } from "./remove-all.js"
 
 const PERMISSIONS = 0o7777
 const OWNER_MAY_DO_ALL = 0o700
@@ -27,7 +32,7 @@ const NS_PER_SECOND = 1_000_000_000n
  * if it hasn't changed since.
  */
 export function keepFolder(folder, originOf, before) {
-  const children = entriesIn(folder, '').map(({ name, kind }) => {
+  const children = entriesIn(folder, "").map(({ name, kind }) => {
     const path = join(folder, name)
     const childBefore = before?.children.get(name)
     const known = childBefore?.kind === kind ? childBefore : undefined
@@ -39,7 +44,10 @@ export function keepFolder(folder, originOf, before) {
 const KEEP = {
   [KIND.FOLDER]: keepFolder,
   [KIND.FILE]: keepFile,
-  [KIND.LINK]: path => ({ target: readlinkSync(path), isFile: leadsToFile(path) })
+  [KIND.LINK]: path => ({
+    target: readlinkSync(path),
+    isFile: leadsToFile(path)
+  })
 }
 
 function keepFile(path, originOf, before) {
@@ -70,7 +78,9 @@ export function putFolderBack(folder, kept) {
   const isOpen = (mode & OWNER_MAY_DO_ALL) === OWNER_MAY_DO_ALL
   if (!isOpen) chmodSync(folder, OWNER_MAY_DO_ALL)
 
-  const found = new Map(entriesIn(folder, '').map(({ name, kind }) => [name, kind]))
+  const found = new Map(
+    entriesIn(folder, "").map(({ name, kind }) => [name, kind])
+  )
   for (const [name, kind] of found)
     if (!isKeptAs(kind, kept.children.get(name))) {
       removeAll(join(folder, name))
@@ -95,7 +105,7 @@ const PUT_BACK = {
   [KIND.LINK](path, { target, isFile }, isThere) {
     if (isThere && readlinkSync(path) === target) return
     if (isThere) removeAll(path)
-    symlinkSync(target, path, isFile ? 'file' : 'junction')
+    symlinkSync(target, path, isFile ? "file" : "junction")
   },
   [KIND.FILE](path, kept) {
     const now = stateOf(path)

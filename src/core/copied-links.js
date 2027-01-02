@@ -2,10 +2,10 @@
  * A project's links, made anew in mutagen's copy of it.
  */
 
-import { readlinkSync, realpathSync, statSync, symlinkSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { readlinkSync, realpathSync, statSync, symlinkSync } from "node:fs"
+import { dirname, join, relative, resolve, sep } from "node:path"
 
-import { isInside } from './path-inside.js'
+import { isInside } from "./path-inside.js"
 
 /**
  * Leads where the project's own does, but to the same place in the copy when
@@ -16,11 +16,14 @@ import { isInside } from './path-inside.js'
 export function copyLink(path, { projectRoot, realRoot, root }) {
   const { target, isFile } = whereItLeads(join(projectRoot, path))
   const fromProject = relative(realRoot, target)
-  const isInCopy = isInside(realRoot, target)
-    && !fromProject.split(sep).includes('node_modules')
+  const isInCopy =
+    isInside(realRoot, target) &&
+    !fromProject.split(sep).includes("node_modules")
   symlinkSync(
-    isInCopy ? join(root, fromProject) : target, join(root, path),
-    isFile ? 'file' : 'junction')
+    isInCopy ? join(root, fromProject) : target,
+    join(root, path),
+    isFile ? "file" : "junction"
+  )
 }
 
 /** Its end, by whatever links, or where that would be if there were one. */

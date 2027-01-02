@@ -9,7 +9,7 @@
  * whichever one it was reached by.
  */
 
-import { realPathOf } from './vitest-specs.js'
+import { realPathOf } from "./vitest-specs.js"
 
 export function createModuleCache(vitest, normalizePath) {
   const vitePathOf = file => normalizePath(realPathOf(file))
@@ -43,5 +43,6 @@ export function createModuleCache(vitest, normalizePath) {
 
 function moduleGraphsOf(vitest) {
   return vitest.projects.flatMap(({ vite }) =>
-    Object.values(vite.environments).map(({ moduleGraph }) => moduleGraph))
+    Object.values(vite.environments).map(({ moduleGraph }) => moduleGraph)
+  )
 }

@@ -3,8 +3,8 @@
  * Produces a one-line summary for stderr after report writes.
  */
 
-import { identityOf } from '../core/mutation-id.js'
-import { isKilled, isAlive } from '../core/mutation-status.js'
+import { identityOf } from "../core/mutation-id.js"
+import { isKilled, isAlive } from "../core/mutation-status.js"
 
 /**
  * Compare current file results against a previous report.
@@ -40,28 +40,24 @@ function compileSummary(prevSurvivorIds, currentFileResults) {
   for (const { mutants } of Object.values(currentFileResults))
     if (Array.isArray(mutants))
       for (const mutant of mutants)
-        if (prevSurvivorIds.has(mutant.id))
-          summarizeMutant(summary, mutant)
+        if (prevSurvivorIds.has(mutant.id)) summarizeMutant(summary, mutant)
 
   return summary
 }
 
 function summarizeMutant(summary, mutant) {
-  if (isKilled(mutant))
-    summary.newlyKilled += 1
-  else if (isAlive(mutant))
-    summary.unchangedSurvivors += 1
+  if (isKilled(mutant)) summary.newlyKilled += 1
+  else if (isAlive(mutant)) summary.unchangedSurvivors += 1
 }
 
 function isUnchanged(summary) {
-  return !summary.newlyKilled
-    && !summary.unchangedSurvivors
+  return !summary.newlyKilled && !summary.unchangedSurvivors
 }
 
 function formatSummary({ newlyKilled, unchangedSurvivors }) {
   return [
     `+${newlyKilled} newly killed`,
-    `${unchangedSurvivors} unchanged`
-    + ` survivor${unchangedSurvivors !== 1 ? 's' : ''}`
-  ].join(', ')
+    `${unchangedSurvivors} unchanged` +
+      ` survivor${unchangedSurvivors !== 1 ? "s" : ""}`
+  ].join(", ")
 }

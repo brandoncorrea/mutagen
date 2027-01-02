@@ -3,10 +3,10 @@
  * leaves out.
  */
 
-import { GitError } from '../core/git.js'
-import { gitUnchanged } from '../core/git-changed.js'
-import { unchangedEntry } from '../core/report-data.js'
-import { displayPath } from './shared.js'
+import { GitError } from "../core/git.js"
+import { gitUnchanged } from "../core/git-changed.js"
+import { unchangedEntry } from "../core/report-data.js"
+import { displayPath } from "./shared.js"
 
 /**
  * The sources to run, and the report's entries, by path, of those left out
@@ -30,30 +30,35 @@ export function selectSources({ sources, sourcePatterns }, changed) {
 
 function leaveOutUnchanged(sources, base) {
   const isUnchanged = gitUnchanged(base)
-  const entry = unchangedEntry(base ?? 'HEAD')
+  const entry = unchangedEntry(base ?? "HEAD")
   const leftOut = sources.filter(isUnchanged)
   return {
     sources: sources.filter(source => !leftOut.includes(source)),
     leftOut: Object.fromEntries(
-      leftOut.map(source => [displayPath(source), entry]))
+      leftOut.map(source => [displayPath(source), entry])
+    )
   }
 }
 
 function noSourcesError({ include, exclude, cwd = process.cwd() }) {
   if (!include?.length)
-    return 'No source files: the config has neither sources nor include.'
+    return "No source files: the config has neither sources nor include."
   const but = exclude?.length
     ? ` and is not in exclude (${listed(exclude)})`
-    : ''
-  return `No source files: no file in ${cwd} matches include`
-    + ` (${listed(include)})${but}.`
+    : ""
+  return (
+    `No source files: no file in ${cwd} matches include` +
+    ` (${listed(include)})${but}.`
+  )
 }
 
 /** The error for patterns that match no file, or undefined. */
 function unmatchedError({ unmatched, cwd = process.cwd() }) {
   if (unmatched.length)
-    return `No file in ${cwd} matches ${listed(unmatched)}, in include.`
-      + ' The files it was for would go untested: correct or remove it.'
+    return (
+      `No file in ${cwd} matches ${listed(unmatched)}, in include.` +
+      " The files it was for would go untested: correct or remove it."
+    )
 }
 
-const listed = patterns => [patterns].flat().join(', ')
+const listed = patterns => [patterns].flat().join(", ")

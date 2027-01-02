@@ -3,10 +3,10 @@
  * test modules it asked for (vitest-verdict.js).
  */
 
-import { resolvesWithin } from '../core/timeout.js'
-import { createRunWatch } from './vitest-run-watch.js'
-import { judgeRun } from './vitest-verdict.js'
-import { trackWorkers } from './vitest-workers.js'
+import { resolvesWithin } from "../core/timeout.js"
+import { createRunWatch } from "./vitest-run-watch.js"
+import { judgeRun } from "./vitest-verdict.js"
+import { trackWorkers } from "./vitest-workers.js"
 
 /**
  * How long a cancelled run has to end before its workers are killed, and
@@ -27,17 +27,19 @@ const STOP_WAIT_MS = 5000
  * of .env.test.
  */
 export async function startVitestSession(createVitest, vitestOpts) {
-  Object.assign(process.env, { TEST: 'true', VITEST: 'true' })
-  process.env.NODE_ENV ??= 'test'
+  Object.assign(process.env, { TEST: "true", VITEST: "true" })
+  process.env.NODE_ENV ??= "test"
   const runWatch = createRunWatch()
   const workers = trackWorkers()
-  const vitest = await withoutVitestSignalHandlers(() => createVitest({
-    ...vitestOpts,
-    watch: false,
-    bail: 0,
-    coverage: { enabled: false },
-    reporters: [runWatch.reporter]
-  }))
+  const vitest = await withoutVitestSignalHandlers(() =>
+    createVitest({
+      ...vitestOpts,
+      watch: false,
+      bail: 0,
+      coverage: { enabled: false },
+      reporters: [runWatch.reporter]
+    })
+  )
   // The runs going, each with whether abort() has stopped it
   const running = new Set()
   return {
@@ -50,7 +52,8 @@ export async function startVitestSession(createVitest, vitestOpts) {
       if (!specs.length) return judgeRun([], [])
       const run = {
         verdict: workers.startedBy(() =>
-          runAndJudge(vitest, runWatch, specs, allowance)),
+          runAndJudge(vitest, runWatch, specs, allowance)
+        ),
         isAborted: false
       }
       running.add(run)
@@ -82,12 +85,14 @@ async function runAndJudge(vitest, runWatch, specs, allowance) {
     await runWatch.end()
   }
   return judgeRun(
-    specs, runWatch.endedModules(),
+    specs,
+    runWatch.endedModules(),
     errorsJudged(vitest, result.unhandledErrors),
-    { isCut: runWatch.isCut() })
+    { isCut: runWatch.isCut() }
+  )
 }
 
-const ABORT_REASON = 'abort'
+const ABORT_REASON = "abort"
 
 /**
  * Stops the run going. Vitest's cancel waits for the tests running to end,
@@ -104,8 +109,10 @@ async function stopRun(vitest, running, workers) {
   if (await resolvesWithin(ended, STOP_WAIT_MS)) return
   workers.kill()
   if (await resolvesWithin(ended, STOP_WAIT_MS)) return
-  throw new Error('the run did not stop, though its workers were killed '
-    + `${STOP_WAIT_MS}ms ago`)
+  throw new Error(
+    "the run did not stop, though its workers were killed " +
+      `${STOP_WAIT_MS}ms ago`
+  )
 }
 
 /**
@@ -122,14 +129,12 @@ function errorsJudged(vitest, unhandledErrors) {
  * which takes longer, so Vitest's are taken off.
  */
 async function withoutVitestSignalHandlers(start) {
-  const sigint = process.listeners('SIGINT')
-  const sigterm = process.listeners('SIGTERM')
+  const sigint = process.listeners("SIGINT")
+  const sigterm = process.listeners("SIGTERM")
   const vitest = await start()
-  for (const listener of process.listeners('SIGINT'))
-    if (!sigint.includes(listener))
-      process.removeListener('SIGINT', listener)
-  for (const listener of process.listeners('SIGTERM'))
-    if (!sigterm.includes(listener))
-      process.removeListener('SIGTERM', listener)
+  for (const listener of process.listeners("SIGINT"))
+    if (!sigint.includes(listener)) process.removeListener("SIGINT", listener)
+  for (const listener of process.listeners("SIGTERM"))
+    if (!sigterm.includes(listener)) process.removeListener("SIGTERM", listener)
   return vitest
 }

@@ -1,14 +1,14 @@
-import { describe, it, expect } from 'vitest'
-import { printDiffReport } from '../../src/cli/diff-print.js'
-import { makeMutant, capture } from './helpers.js'
+import { describe, it, expect } from "vitest"
+import { printDiffReport } from "../../src/cli/diff-print.js"
+import { makeMutant, capture } from "./helpers.js"
 
-describe('printDiffReport', () => {
-  it('printCategory shows correct count in label', () => {
+describe("printDiffReport", () => {
+  it("printCategory shows correct count in label", () => {
     const { out, lines } = capture()
     const changes = {
       newlyKilled: [
-        { after: { file: 'a.js', line: 1, name: '=== → !==' } },
-        { after: { file: 'b.js', line: 5, name: '+ → -' } }
+        { after: { file: "a.js", line: 1, name: "=== → !==" } },
+        { after: { file: "b.js", line: 5, name: "+ → -" } }
       ],
       regressions: [],
       newMutants: [],
@@ -16,18 +16,29 @@ describe('printDiffReport', () => {
       undecided: [],
       notCompared: []
     }
-    const before = { files: { 'a.js': { mutants: [makeMutant('m1', 'x', 'survived')] } } }
-    const after = { files: { 'a.js': { mutants: [makeMutant('m1', 'x', 'killed')] } } }
+    const before = {
+      files: { "a.js": { mutants: [makeMutant("m1", "x", "survived")] } }
+    }
+    const after = {
+      files: { "a.js": { mutants: [makeMutant("m1", "x", "killed")] } }
+    }
 
     printDiffReport(
       {
-        beforeFile: 'before.json', afterFile: 'after.json', before, after,
-        broken: { before: 0, after: 0 }, allBroken: [], notices: []
+        beforeFile: "before.json",
+        afterFile: "after.json",
+        before,
+        after,
+        broken: { before: 0, after: 0 },
+        allBroken: [],
+        notices: []
       },
-      changes, [], out
+      changes,
+      [],
+      out
     )
 
-    const categoryLine = lines.find(line => line.includes('NEWLY KILLED'))
-    expect(categoryLine).toContain('(2)')
+    const categoryLine = lines.find(line => line.includes("NEWLY KILLED"))
+    expect(categoryLine).toContain("(2)")
   })
 })

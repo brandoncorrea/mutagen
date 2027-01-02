@@ -3,14 +3,14 @@
  * pool.js use one.
  */
 
-import { vi } from 'vitest'
+import { vi } from "vitest"
 
 export const PASSED = { passed: true, killedBy: [], duration: 1 }
-export const FAILED = { passed: false, killedBy: ['a.test.js'] }
+export const FAILED = { passed: false, killedBy: ["a.test.js"] }
 export const INCONCLUSIVE = { passed: false, inconclusive: true, killedBy: [] }
 
 /** A result for fakeWorker: a run that never ends by itself. */
-export const LOOPS = Symbol('loops')
+export const LOOPS = Symbol("loops")
 
 /** One that leaves its copy so that it can't be put back. */
 export const spoiling = result => ({ spoiling: true, result })
@@ -33,7 +33,10 @@ const MOST_ASKS = 1000
  * the calls kept would fill the machine's memory.
  */
 export function fakeWorker({
-  results = [], originals = [], canAbort = false, canPutBack = true
+  results = [],
+  originals = [],
+  canAbort = false,
+  canPutBack = true
 } = {}) {
   const [resultsLeft, originalsLeft] = [[...results], [...originals]]
   const done = []
@@ -50,7 +53,9 @@ export function fakeWorker({
       return canPutBack && isTrusted && !isSpoilt && !isRunGoing
     }),
     notePass: vi.fn(),
-    applyMutation: vi.fn(text => { source = text }),
+    applyMutation: vi.fn(text => {
+      source = text
+    }),
     run: vi.fn(async () => {
       done.push(source)
       const next = resultsLeft.length ? resultsLeft.shift() : FAILED
@@ -64,9 +69,9 @@ export function fakeWorker({
     runOriginal: vi.fn(async () => {
       const canStop = canAbort && isRunGoing
       const isAfresh = !worker.putBack() && !canStop
-      done.push(isAfresh ? 'afresh' : 'original')
+      done.push(isAfresh ? "afresh" : "original")
       const next = originalsLeft.shift() ?? PASSED
-      const original = typeof next === 'function' ? await next() : next
+      const original = typeof next === "function" ? await next() : next
       isRunGoing = false
       isSpoilt = canStop
       isTrusted = original.passed
@@ -80,13 +85,20 @@ export function fakeWorker({
 
 /** Mutations with these names, each with its name for its source. */
 export function mutationsNamed(...names) {
-  return names.map((name, i) =>
-    ({ line: i + 1, name, original: 'x + y', mutated: 'x - y', source: name }))
+  return names.map((name, i) => ({
+    line: i + 1,
+    name,
+    original: "x + y",
+    mutated: "x - y",
+    source: name
+  }))
 }
 
 /** The names of the mutants in each list of a run's outcomes that has any. */
 export function namesIn(outcomes) {
-  return Object.fromEntries(Object.entries(outcomes)
-    .filter(([, mutants]) => mutants.length)
-    .map(([list, mutants]) => [list, mutants.map(({ name }) => name)]))
+  return Object.fromEntries(
+    Object.entries(outcomes)
+      .filter(([, mutants]) => mutants.length)
+      .map(([list, mutants]) => [list, mutants.map(({ name }) => name)])
+  )
 }

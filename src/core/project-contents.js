@@ -4,22 +4,22 @@
  * no git. What stays out all the same has its reason in LEFT_OUT_AS.
  */
 
-import { existsSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, statSync } from "node:fs"
+import { join } from "node:path"
 
-import { isCopyFolder } from './copy-folder.js'
-import { isEnvFile } from './env-files.js'
-import { KIND, entriesIn } from './folder-entries.js'
-import { installedItems, isInstalled } from './installed-packages.js'
+import { isCopyFolder } from "./copy-folder.js"
+import { isEnvFile } from "./env-files.js"
+import { KIND, entriesIn } from "./folder-entries.js"
+import { installedItems, isInstalled } from "./installed-packages.js"
 
 export const LEFT_OUT_AS = {
-  KEYS: 'may hold live keys',
-  IGNORED: 'git ignores it',
-  CHECKOUT: 'a git checkout of its own',
-  GIT: 'git\'s own',
-  TOOLS: 'a tool\'s own, no package',
-  COPY: 'a copy that mutagen made',
-  NO_FILE: 'not a file, a folder or a link'
+  KEYS: "may hold live keys",
+  IGNORED: "git ignores it",
+  CHECKOUT: "a git checkout of its own",
+  GIT: "git's own",
+  TOOLS: "a tool's own, no package",
+  COPY: "a copy that mutagen made",
+  NO_FILE: "not a file, a folder or a link"
 }
 
 /** What not even copyAnyway names. */
@@ -33,7 +33,7 @@ const NEVER_COPIED = [LEFT_OUT_AS.GIT, LEFT_OUT_AS.COPY]
  */
 export function contentsOf(root, { isIgnored, copyAnyway }) {
   const project = { root, isIgnored, copyAnyway }
-  const items = itemsIn(project, { path: '' })
+  const items = itemsIn(project, { path: "" })
   return {
     entries: items.filter(({ reason }) => !reason),
     leftOut: items.filter(({ reason }) => reason).sort(byPath)
@@ -45,8 +45,9 @@ function byPath(a, b) {
 }
 
 function itemsIn(project, folder) {
-  return entriesIn(project.root, folder.path)
-    .flatMap(entry => itemsOf(project, folder, entry))
+  return entriesIn(project.root, folder.path).flatMap(entry =>
+    itemsOf(project, folder, entry)
+  )
 }
 
 function itemsOf(project, folder, entry) {
@@ -62,8 +63,9 @@ function itemsOf(project, folder, entry) {
 }
 
 function isNodeModules({ root }, { name, path, kind }) {
-  return name === 'node_modules' && kind !== KIND.FILE
-    && isFolder(join(root, path))
+  return (
+    name === "node_modules" && kind !== KIND.FILE && isFolder(join(root, path))
+  )
 }
 
 /** Or a link to one, and not one that leads nowhere, or round in a circle. */
@@ -79,13 +81,16 @@ function itemsInNodeModules(project, path) {
   const folder = { path, reason: LEFT_OUT_AS.TOOLS }
   return [
     { path, kind: KIND.FOLDER },
-    ...entriesIn(project.root, path).flatMap(entry => isInstalled(entry)
-      ? installedItems(project.root, entry) : itemsOf(project, folder, entry))
+    ...entriesIn(project.root, path).flatMap(entry =>
+      isInstalled(entry)
+        ? installedItems(project.root, entry)
+        : itemsOf(project, folder, entry)
+    )
   ]
 }
 
 function whyLeftOut(project, folder, { name, path, kind, isNamed }) {
-  if (name === '.git') return LEFT_OUT_AS.GIT
+  if (name === ".git") return LEFT_OUT_AS.GIT
   if (!kind) return LEFT_OUT_AS.NO_FILE
   if (isCopyFolder(name)) return LEFT_OUT_AS.COPY
   // Naming the folder it is in is not enough for what may hold live keys
@@ -94,15 +99,17 @@ function whyLeftOut(project, folder, { name, path, kind, isNamed }) {
   if (isNamed) return
   if (folder.reason) return folder.reason
   if (project.isIgnored(path)) return LEFT_OUT_AS.IGNORED
-  if (kind === KIND.FOLDER && existsSync(join(project.root, path, '.git')))
+  if (kind === KIND.FOLDER && existsSync(join(project.root, path, ".git")))
     return LEFT_OUT_AS.CHECKOUT
 }
 
 /** What copyAnyway names in a folder that is left out, or else that folder. */
 function itemsNamedIn(project, folder) {
   const { path, kind, reason } = folder
-  const mayHoldNamed = kind === KIND.FOLDER && !NEVER_COPIED.includes(reason)
-    && project.copyAnyway.mayNameIn(path)
+  const mayHoldNamed =
+    kind === KIND.FOLDER &&
+    !NEVER_COPIED.includes(reason) &&
+    project.copyAnyway.mayNameIn(path)
   const items = mayHoldNamed ? itemsIn(project, folder) : []
   const holdsNamed = items.some(item => !item.reason)
   return holdsNamed ? [{ path, kind }, ...items] : [{ path, reason }]

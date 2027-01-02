@@ -11,9 +11,9 @@
 function findUnescapedInPattern(pattern, char) {
   let inClass = false
   for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i] === '\\') i++
-    else if (pattern[i] === '[') inClass = true
-    else if (pattern[i] === ']') inClass = false
+    if (pattern[i] === "\\") i++
+    else if (pattern[i] === "[") inClass = true
+    else if (pattern[i] === "]") inClass = false
     else if (!inClass && pattern[i] === char) return i
   }
   return -1
@@ -26,7 +26,7 @@ function hasUnescapedChar(pattern, char) {
 function regexCharMutator(name, char, replacement) {
   return {
     name,
-    types: ['RegExpLiteral'],
+    types: ["RegExpLiteral"],
     test: node => hasUnescapedChar(node.pattern, char),
     mutate: ({ pattern, start }, _source) => {
       const sourcePos = start + 1 + findUnescapedInPattern(pattern, char)
@@ -34,7 +34,7 @@ function regexCharMutator(name, char, replacement) {
         start: sourcePos,
         end: sourcePos + 1,
         // Without its only character, `/^/` would be the comment `//`
-        replacement: pattern === char && !replacement ? '(?:)' : replacement
+        replacement: pattern === char && !replacement ? "(?:)" : replacement
       }
     }
   }
@@ -43,11 +43,11 @@ function regexCharMutator(name, char, replacement) {
 function findQuantifierQuestion(pattern) {
   let inClass = false
   for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i] === '\\') i++
-    else if (pattern[i] === '[') inClass = true
-    else if (pattern[i] === ']') inClass = false
-    else if (!inClass && pattern[i] === '?') {
-      if (i > 0 && pattern[i - 1] === '(') continue
+    if (pattern[i] === "\\") i++
+    else if (pattern[i] === "[") inClass = true
+    else if (pattern[i] === "]") inClass = false
+    else if (!inClass && pattern[i] === "?") {
+      if (i > 0 && pattern[i - 1] === "(") continue
       return i
     }
   }
@@ -56,7 +56,7 @@ function findQuantifierQuestion(pattern) {
 
 function findEscapeClass(pattern, cls) {
   for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i] === '\\') {
+    if (pattern[i] === "\\") {
       if (i + 1 < pattern.length && pattern[i + 1] === cls) return i
       i++
     }
@@ -67,7 +67,7 @@ function findEscapeClass(pattern, cls) {
 function regexClassInversion(name, from, to) {
   return {
     name,
-    types: ['RegExpLiteral'],
+    types: ["RegExpLiteral"],
     test: node => findEscapeClass(node.pattern, from) !== -1,
     mutate: ({ pattern, start }) => {
       const offset = findEscapeClass(pattern, from)
@@ -80,13 +80,13 @@ function regexClassInversion(name, from, to) {
 function regexFlagRemoval(name, flag) {
   return {
     name,
-    types: ['RegExpLiteral'],
+    types: ["RegExpLiteral"],
     test: node => node.flags.includes(flag),
     mutate: ({ pattern, flags, start }) => {
       const flagsStart = start + 1 + pattern.length + 1
       const flagOffset = flags.indexOf(flag)
       const sourcePos = flagsStart + flagOffset
-      return { start: sourcePos, end: sourcePos + 1, replacement: '' }
+      return { start: sourcePos, end: sourcePos + 1, replacement: "" }
     }
   }
 }
@@ -94,11 +94,20 @@ function regexFlagRemoval(name, flag) {
 function findQuantifierRange(pattern) {
   let inClass = false
   for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i] === '\\') { i++; continue }
-    if (pattern[i] === '[') { inClass = true; continue }
-    if (pattern[i] === ']') { inClass = false; continue }
-    if (!inClass && pattern[i] === '{') {
-      const close = pattern.indexOf('}', i)
+    if (pattern[i] === "\\") {
+      i++
+      continue
+    }
+    if (pattern[i] === "[") {
+      inClass = true
+      continue
+    }
+    if (pattern[i] === "]") {
+      inClass = false
+      continue
+    }
+    if (!inClass && pattern[i] === "{") {
+      const close = pattern.indexOf("}", i)
       if (close === -1) continue
       const inner = pattern.slice(i + 1, close)
       if (!/^\d+(?:,\d*)?$/.test(inner)) continue
@@ -110,42 +119,40 @@ function findQuantifierRange(pattern) {
 }
 
 export const regexMutations = [
-  regexCharMutator('^ → (removed)', '^', ''),
-  regexCharMutator('$ → (removed)', '$', ''),
-  regexCharMutator('* → +', '*', '+'),
-  regexCharMutator('+ → *', '+', '*'),
-  regexCharMutator('. → x', '.', 'x'),
+  regexCharMutator("^ → (removed)", "^", ""),
+  regexCharMutator("$ → (removed)", "$", ""),
+  regexCharMutator("* → +", "*", "+"),
+  regexCharMutator("+ → *", "+", "*"),
+  regexCharMutator(". → x", ".", "x"),
   {
-    name: '? → (removed)',
-    types: ['RegExpLiteral'],
+    name: "? → (removed)",
+    types: ["RegExpLiteral"],
     test: node => findQuantifierQuestion(node.pattern) !== -1,
     mutate: ({ pattern, start }) => {
       const offset = findQuantifierQuestion(pattern)
       const sourcePos = start + 1 + offset
-      return { start: sourcePos, end: sourcePos + 1, replacement: '' }
+      return { start: sourcePos, end: sourcePos + 1, replacement: "" }
     }
   },
-  regexClassInversion('\\d → \\D', 'd', 'D'),
-  regexClassInversion('\\D → \\d', 'D', 'd'),
-  regexClassInversion('\\w → \\W', 'w', 'W'),
-  regexClassInversion('\\W → \\w', 'W', 'w'),
-  regexClassInversion('\\s → \\S', 's', 'S'),
-  regexClassInversion('\\S → \\s', 'S', 's'),
-  regexFlagRemoval('/g → (removed)', 'g'),
-  regexFlagRemoval('/i → (removed)', 'i'),
-  regexFlagRemoval('/m → (removed)', 'm'),
+  regexClassInversion("\\d → \\D", "d", "D"),
+  regexClassInversion("\\D → \\d", "D", "d"),
+  regexClassInversion("\\w → \\W", "w", "W"),
+  regexClassInversion("\\W → \\w", "W", "w"),
+  regexClassInversion("\\s → \\S", "s", "S"),
+  regexClassInversion("\\S → \\s", "S", "s"),
+  regexFlagRemoval("/g → (removed)", "g"),
+  regexFlagRemoval("/i → (removed)", "i"),
+  regexFlagRemoval("/m → (removed)", "m"),
   {
-    name: '{n} → {n-1} (quantifier range)',
-    types: ['RegExpLiteral'],
+    name: "{n} → {n-1} (quantifier range)",
+    types: ["RegExpLiteral"],
     test: node => {
       const q = findQuantifierRange(node.pattern)
       return q != null && q.min > 0
     },
     mutate: ({ pattern, start }) => {
       const q = findQuantifierRange(pattern)
-      const inner = q.inner.replace(
-        /^\d+/, String(q.min - 1)
-      )
+      const inner = q.inner.replace(/^\d+/, String(q.min - 1))
       const sourcePos = start + 1 + q.offset
       return {
         start: sourcePos,

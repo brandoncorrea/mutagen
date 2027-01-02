@@ -1,8 +1,8 @@
-import { relative } from 'node:path'
+import { relative } from "node:path"
 
-import { generateMutations } from '../../core/generate.js'
-import { isDeclarationFile } from '../../core/type-only.js'
-import { describeBroken } from '../broken-mutants.js'
+import { generateMutations } from "../../core/generate.js"
+import { isDeclarationFile } from "../../core/type-only.js"
+import { describeBroken } from "../broken-mutants.js"
 
 /**
  * Generates the mutations of a source, with those that don't parse, and the
@@ -24,8 +24,8 @@ export function generateMutationsOrWarn(out, source, config, options) {
     onParseError: error => {
       parseError = error.message
       out.error(
-        `Warning: could not parse ${path}: ${parseError}\n`
-        + `  No mutants were generated for it, so it is not tested.\n`
+        `Warning: could not parse ${path}: ${parseError}\n` +
+          `  No mutants were generated for it, so it is not tested.\n`
       )
     },
     onBrokenMutant: mutant => brokenMutants.push(mutant)

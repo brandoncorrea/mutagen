@@ -4,27 +4,27 @@
  * Each worker writes mutations to its own copy — no file conflicts.
  */
 
-import { readFileSync } from 'node:fs'
-import { relative } from 'node:path'
+import { readFileSync } from "node:fs"
+import { relative } from "node:path"
 
-import { assignMutationIds } from '../../core/mutation-id.js'
-import { createPool } from '../../core/pool.js'
-import { toAbortedEntry, toSourceEntry } from '../../core/report-data.js'
-import { printRunReport } from '../report.js'
-import { DEFAULT_WORKER_COUNT } from '../shared.js'
-import { warningsOfDoubt } from './doubted-kills.js'
-import { generateMutationsOrWarn } from './generate-or-warn.js'
-import {
-  mutantReporter, runPoolPreflightTests, printBanner
-} from './shared.js'
-import { createWorker } from './worker.js'
+import { assignMutationIds } from "../../core/mutation-id.js"
+import { createPool } from "../../core/pool.js"
+import { toAbortedEntry, toSourceEntry } from "../../core/report-data.js"
+import { printRunReport } from "../report.js"
+import { DEFAULT_WORKER_COUNT } from "../shared.js"
+import { warningsOfDoubt } from "./doubted-kills.js"
+import { generateMutationsOrWarn } from "./generate-or-warn.js"
+import { mutantReporter, runPoolPreflightTests, printBanner } from "./shared.js"
+import { createWorker } from "./worker.js"
 
 /**
  * A pool of workers, each with a copy of the project of its own: the one
  * --all --parallel runs every source on, or one of runParallel's own.
  */
 export function createWorkerPool({
-  workerCount = DEFAULT_WORKER_COUNT, createRunner, copyAnyway
+  workerCount = DEFAULT_WORKER_COUNT,
+  createRunner,
+  copyAnyway
 }) {
   return createPool({
     workerCount,
@@ -41,12 +41,19 @@ export function createWorkerPool({
  */
 export async function runParallel(options) {
   const {
-    sourceFile, targetLine, timeout, workerCount = DEFAULT_WORKER_COUNT, out
+    sourceFile,
+    targetLine,
+    timeout,
+    workerCount = DEFAULT_WORKER_COUNT,
+    out
   } = options
 
   printBanner(
-    out, `MUTAGEN (parallel — ${workerCount} workers)`,
-    sourceFile, targetLine, timeout
+    out,
+    `MUTAGEN (parallel — ${workerCount} workers)`,
+    sourceFile,
+    targetLine,
+    timeout
   )
 
   return options.pool
@@ -64,36 +71,46 @@ async function runOnNewPool(options) {
 }
 
 async function runOnPool(pool, options) {
-  const {
-    sourceFile, mutationConfig, targetLine, retestMutations, out
-  } = options
+  const { sourceFile, mutationConfig, targetLine, retestMutations, out } =
+    options
 
   await pool.switchFile(sourceFile)
   const preflight = await runPoolPreflightTests(out, pool, {
-    limit: options.preflightTimeout, noteLeftOut: options.noteLeftOut
+    limit: options.preflightTimeout,
+    noteLeftOut: options.noteLeftOut
   })
   if (preflight.aborted) return toAbortedEntry(sourceFile, preflight.aborted)
   out.log(`Tests pass on original source. Beginning mutations.\n`)
 
-  const original = readFileSync(sourceFile, 'utf-8')
+  const original = readFileSync(sourceFile, "utf-8")
   const { mutations, brokenMutants, parseError } = retestMutations
     ? { mutations: retestMutations, brokenMutants: options.brokenMutants }
-    : generateMutationsOrWarn(
-        out, original, mutationConfig, { sourceFile, targetLine }
-      )
+    : generateMutationsOrWarn(out, original, mutationConfig, {
+        sourceFile,
+        targetLine
+      })
   const relPath = relative(process.cwd(), sourceFile)
   assignMutationIds(mutations, relPath)
   out.log(`Found ${mutations.length} mutation(s) to run.\n`)
 
   return await runPool(pool, mutations, {
-    ...options, parseError, brokenMutants, baseline: preflight.baseline
+    ...options,
+    parseError,
+    brokenMutants,
+    baseline: preflight.baseline
   })
 }
 
 async function runPool(pool, mutations, options) {
   const {
-    sourceFile, timeout, preflightTimeout, isLastSource, out, parseError,
-    brokenMutants, baseline
+    sourceFile,
+    timeout,
+    preflightTimeout,
+    isLastSource,
+    out,
+    parseError,
+    brokenMutants,
+    baseline
   } = options
   const outcomes = await pool.run(mutations, {
     timeout,
@@ -104,7 +121,9 @@ async function runPool(pool, mutations, options) {
   })
 
   const entry = toSourceEntry(sourceFile, outcomes, {
-    parseError, brokenMutants, baseline
+    parseError,
+    brokenMutants,
+    baseline
   })
   printRunReport(out, entry)
   return entry

@@ -7,24 +7,31 @@
  * mutagen-<where>-<process id>-<its start>-<random>.
  */
 
-import { createHash } from 'node:crypto'
+import { createHash } from "node:crypto"
 import {
-  lstatSync, mkdtempSync, readdirSync, readlinkSync, rmSync
-} from 'node:fs'
-import { hostname, tmpdir } from 'node:os'
-import { join } from 'node:path'
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  rmSync
+} from "node:fs"
+import { hostname, tmpdir } from "node:os"
+import { join } from "node:path"
 
-import { isRunning, startOf } from './process-start.js'
+import { isRunning, startOf } from "./process-start.js"
 
-const NAME = new RegExp('^mutagen-(?<where>\\w{6})-(?<pid>[1-9]\\d*)-'
-  + '(?<start>[0-9a-z]+)-[A-Za-z0-9]{6}$')
+const NAME = new RegExp(
+  "^mutagen-(?<where>\\w{6})-(?<pid>[1-9]\\d*)-" +
+    "(?<start>[0-9a-z]+)-[A-Za-z0-9]{6}$"
+)
 const COMPACT = 36
-const UNKNOWN_START = '0'
+const UNKNOWN_START = "0"
 
 export function makeCopyFolder() {
   const { pid } = process
   return mkdtempSync(
-    join(tmpdir(), `mutagen-${whereIdsCount()}-${pid}-${compactStartOf(pid)}-`))
+    join(tmpdir(), `mutagen-${whereIdsCount()}-${pid}-${compactStartOf(pid)}-`)
+  )
 }
 
 export function isCopyFolder(name) {
@@ -83,15 +90,16 @@ function isOwnFolder(path) {
  * folder, with ids and a clock of their own.
  */
 function whereIdsCount() {
-  return createHash('sha256')
-    .update(hostname() + namespace('pid') + namespace('time'))
-    .digest('hex').slice(0, 6)
+  return createHash("sha256")
+    .update(hostname() + namespace("pid") + namespace("time"))
+    .digest("hex")
+    .slice(0, 6)
 }
 
 function namespace(kind) {
   try {
     return readlinkSync(`/proc/self/ns/${kind}`)
   } catch {
-    return ''
+    return ""
   }
 }

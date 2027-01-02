@@ -5,20 +5,20 @@
  * mutagen's own timeout, as they do when mutagen runs a mutant.
  */
 
-import { createRequire } from 'node:module'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { createRequire } from "node:module"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 
 const [projectRoot] = process.argv.slice(2)
-const INSTALLED_SRC = join(projectRoot, 'node_modules/@bwawan/mutagen/src')
-const VITEST_RUNNER = join(INSTALLED_SRC, 'runners/vitest.js')
-const TIMEOUT = join(INSTALLED_SRC, 'core/timeout.js')
+const INSTALLED_SRC = join(projectRoot, "node_modules/@bwawan/mutagen/src")
+const VITEST_RUNNER = join(INSTALLED_SRC, "runners/vitest.js")
+const TIMEOUT = join(INSTALLED_SRC, "core/timeout.js")
 const { createVitestRunner } = await import(pathToFileURL(VITEST_RUNNER).href)
 const { withTimeout } = await import(pathToFileURL(TIMEOUT).href)
 
 let runner
 
-process.on('message', async ({ id, command, ...args }) => {
+process.on("message", async ({ id, command, ...args }) => {
   try {
     reply({ id, value: await carryOut(command, args) })
   } catch (error) {
@@ -27,11 +27,11 @@ process.on('message', async ({ id, command, ...args }) => {
 })
 
 async function carryOut(command, { options, timeout }) {
-  if (command === 'create') return createRunner(options)
-  if (command === 'run') return withTimeout(runner.run, timeout)
-  if (command === 'moveOn') return moveRunnerOn(options)
-  if (command === 'abort') return runner.abort()
-  if (command === 'close') return runner.close()
+  if (command === "create") return createRunner(options)
+  if (command === "run") return withTimeout(runner.run, timeout)
+  if (command === "moveOn") return moveRunnerOn(options)
+  if (command === "abort") return runner.abort()
+  if (command === "close") return runner.close()
   throw new Error(`unknown command: ${command}`)
 }
 
@@ -68,5 +68,5 @@ async function moveRunnerOn(options) {
 
 /** The version of the Vitest that the installed runner's imports reach. */
 function vitestVersionOfRunner() {
-  return createRequire(VITEST_RUNNER)('vitest/package.json').version
+  return createRequire(VITEST_RUNNER)("vitest/package.json").version
 }

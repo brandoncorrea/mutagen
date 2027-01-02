@@ -3,15 +3,15 @@
  * decides which of two that set the same key wins.
  */
 
-import { mayShareAKey } from './object-keys.js'
+import { mayShareAKey } from "./object-keys.js"
 
 export const objectMemberSwaps = [
   {
-    name: '{ a, b } → { b, a } (swap)',
-    types: ['SpreadElement', 'ObjectProperty', 'ObjectMethod'],
+    name: "{ a, b } → { b, a } (swap)",
+    types: ["SpreadElement", "ObjectProperty", "ObjectMethod"],
     test: (node, source, parent) =>
-      parent.type === 'ObjectExpression'
-      && canOverride(node, memberAfter(node, parent), source),
+      parent.type === "ObjectExpression" &&
+      canOverride(node, memberAfter(node, parent), source),
     mutate: (node, source, parent) =>
       swapPatch(node, memberAfter(node, parent), source)
   }
@@ -32,7 +32,7 @@ function canOverride(first, second, source) {
 }
 
 function isSpread(member) {
-  return member.type === 'SpreadElement'
+  return member.type === "SpreadElement"
 }
 
 function readsTheSame(first, second, source) {
@@ -58,7 +58,7 @@ function swapName(first, second, source) {
 
 /** A member as the name shows it: a spread as written, a property by key. */
 function label(member, source) {
-  const oneLine = fullLabel(member, source).replace(/\s+/g, ' ')
+  const oneLine = fullLabel(member, source).replace(/\s+/g, " ")
   return oneLine.length > MAX_LABEL_LENGTH
     ? `${oneLine.slice(0, MAX_LABEL_LENGTH - 1)}…`
     : oneLine
@@ -68,7 +68,7 @@ function fullLabel(member, source) {
   const text = node => textOf(node, source)
   if (isSpread(member)) return text(member)
   const key = member.computed ? `[${text(member.key)}]` : text(member.key)
-  if (member.kind === 'method') return `${key}()`
+  if (member.kind === "method") return `${key}()`
   return member.kind ? `${member.kind} ${key}` : key
 }
 

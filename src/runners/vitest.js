@@ -26,17 +26,18 @@
  *               back; otherwise the runner is made as without it
  */
 
-import { areAllTimeLimits } from '../core/failure-cause.js'
+import { areAllTimeLimits } from "../core/failure-cause.js"
 import {
-  PREFLIGHT_LIMIT_MS, PREFLIGHT_TIMED_OUT
-} from '../core/preflight-limit.js'
-import { endOfAllowance } from '../core/time-allowance.js'
-import { resolvesWithin } from '../core/timeout.js'
-import { loadNormalizePath } from './vite-paths.js'
-import { createModuleCache } from './vitest-modules.js'
-import { startVitestSession } from './vitest-session.js'
-import { relatedSpecsOf, splitSpecs, testSpecsOf } from './vitest-specs.js'
-import { refuseOlderVitest } from './vitest-version.js'
+  PREFLIGHT_LIMIT_MS,
+  PREFLIGHT_TIMED_OUT
+} from "../core/preflight-limit.js"
+import { endOfAllowance } from "../core/time-allowance.js"
+import { resolvesWithin } from "../core/timeout.js"
+import { loadNormalizePath } from "./vite-paths.js"
+import { createModuleCache } from "./vitest-modules.js"
+import { startVitestSession } from "./vitest-session.js"
+import { relatedSpecsOf, splitSpecs, testSpecsOf } from "./vitest-specs.js"
+import { refuseOlderVitest } from "./vitest-version.js"
 
 // Each open warm runner, with the options its Vitest started on and how to
 // move it on to another source, for when it comes back as previousRunner
@@ -44,7 +45,11 @@ const openWarmRunners = new WeakMap()
 
 export async function createVitestRunner(sourceFile, options = {}) {
   const {
-    testFile, testFiles, relatedTests, root, warm = true,
+    testFile,
+    testFiles,
+    relatedTests,
+    root,
+    warm = true,
     preflightTimeout = PREFLIGHT_LIMIT_MS
   } = options
   const vitestOpts = createVitestOptions(options)
@@ -54,17 +59,18 @@ export async function createVitestRunner(sourceFile, options = {}) {
   if (warm && canMoveOn(previous, vitestOpts))
     return previous.moveOn(sourceFile, { selection, preflightTimeout })
 
-  const { createVitest, version } = await import('vitest/node')
+  const { createVitest, version } = await import("vitest/node")
   refuseOlderVitest(version)
   const startSession = () => startVitestSession(createVitest, vitestOpts)
-  if (!warm)
-    return coldRunner(startSession, selection, sourceFile)
+  if (!warm) return coldRunner(startSession, selection, sourceFile)
 
   const normalizePath = await loadNormalizePath()
-  return warmRunner(
-    startSession, vitestOpts,
-    { selection, sourceFile, preflightTimeout, normalizePath }
-  )
+  return warmRunner(startSession, vitestOpts, {
+    selection,
+    sourceFile,
+    preflightTimeout,
+    normalizePath
+  })
 }
 
 /**
@@ -72,9 +78,11 @@ export async function createVitestRunner(sourceFile, options = {}) {
  * one these options would start: one on the same config and root.
  */
 function canMoveOn(previous, vitestOpts) {
-  return previous !== undefined
-    && previous.vitestOpts.config === vitestOpts.config
-    && previous.vitestOpts.root === vitestOpts.root
+  return (
+    previous !== undefined &&
+    previous.vitestOpts.config === vitestOpts.config &&
+    previous.vitestOpts.root === vitestOpts.root
+  )
 }
 
 /**
@@ -109,7 +117,10 @@ async function buildWarmRunner(session, vitestOpts, setup) {
     async run() {
       if (current.sourceFile) modules.invalidate(current.sourceFile)
       return runTieredSpecs(
-        session, current, endOfAllowance(runner.preflight.duration))
+        session,
+        current,
+        endOfAllowance(runner.preflight.duration)
+      )
     },
     async abort() {
       await session.abort()
@@ -124,9 +135,17 @@ async function buildWarmRunner(session, vitestOpts, setup) {
     vitestOpts,
     async moveOn(newSourceFile, moveOptions) {
       await moveOnTo(
-        vitest, modules, current, newSourceFile, moveOptions.selection)
+        vitest,
+        modules,
+        current,
+        newSourceFile,
+        moveOptions.selection
+      )
       runner.preflight = await preflightWithinLimit(
-        session, current, moveOptions.preflightTimeout)
+        session,
+        current,
+        moveOptions.preflightTimeout
+      )
       return runner
     }
   })
@@ -160,8 +179,7 @@ async function moveOnTo(vitest, modules, current, sourceFile, selection) {
   // the runs read from it
   modules.invalidate(current.sourceFile)
   modules.flush()
-  Object.assign(
-    current, await specsFor(vitest, modules, sourceFile, selection))
+  Object.assign(current, await specsFor(vitest, modules, sourceFile, selection))
 }
 
 /**
@@ -256,8 +274,11 @@ function coldRunner(startSession, selection, sourceFile) {
       current = {}
       const started = performance.now()
       const result = await runInOwnVitest(
-        current, startSession, endOfAllowance(preflightMs),
-        session => coldSpecsOf(session.vitest, selection, sourceFile))
+        current,
+        startSession,
+        endOfAllowance(preflightMs),
+        session => coldSpecsOf(session.vitest, selection, sourceFile)
+      )
       if (result.passed) preflightMs ??= performance.now() - started
       return result
     },
@@ -276,8 +297,7 @@ async function runInOwnVitest(run, startSession, endBy, specsOf) {
   run.session = await startSession()
   try {
     const specs = await specsOf(run.session)
-    if (run.isClosed)
-      throw new Error('the runner closed before the run began')
+    if (run.isClosed) throw new Error("the runner closed before the run began")
     return await run.session.run(specs, { endBy })
   } finally {
     await run.session.vitest.close()

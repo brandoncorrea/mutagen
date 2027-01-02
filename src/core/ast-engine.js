@@ -13,13 +13,17 @@
  *   one mutant in place of the mutator's
  */
 
-import { createMutantCheck } from './mutant-syntax.js'
+import { createMutantCheck } from "./mutant-syntax.js"
 import {
-  changesNothing, differenceOf, mutatedLineAt, restOfLine, textOf
-} from './mutant-text.js'
-import { parseSource } from './parse-source.js'
-import { childrenOf } from './syntax-tree.js'
-import { isDeclarationFile, isTypeOnly } from './type-only.js'
+  changesNothing,
+  differenceOf,
+  mutatedLineAt,
+  restOfLine,
+  textOf
+} from "./mutant-text.js"
+import { parseSource } from "./parse-source.js"
+import { childrenOf } from "./syntax-tree.js"
+import { isDeclarationFile, isTypeOnly } from "./type-only.js"
 
 /**
  * A mutant that doesn't parse says nothing of the tests, as every one of
@@ -129,7 +133,7 @@ function walk(node, ancestors, visitor) {
 }
 
 function isObject(value) {
-  return Boolean(value) && typeof value === 'object'
+  return Boolean(value) && typeof value === "object"
 }
 
 function collectSkipRanges(ast, skipNodes) {
@@ -143,8 +147,7 @@ function collectSkipRanges(ast, skipNodes) {
 }
 
 function isInSkipRange(node, ranges) {
-  return ranges.some(([start, end]) =>
-    node.start >= start && node.end <= end)
+  return ranges.some(([start, end]) => node.start >= start && node.end <= end)
 }
 
 /**
@@ -159,23 +162,22 @@ function isInSkipRange(node, ranges) {
  * @returns {boolean}
  */
 export function matchesPattern(node, pattern) {
-  return isObject(node)
-    && isObject(pattern)
-    && Object.keys(pattern).every(key => matchesValue(node[key], pattern[key]))
+  return (
+    isObject(node) &&
+    isObject(pattern) &&
+    Object.keys(pattern).every(key => matchesValue(node[key], pattern[key]))
+  )
 }
 
 function matchesValue(nodeVal, patternVal) {
   if (nodeVal == null) return
-  if (typeof patternVal === 'string')
+  if (typeof patternVal === "string")
     return matchesStringPattern(nodeVal, patternVal)
-  if (isObject(patternVal))
-    return matchesPattern(nodeVal, patternVal)
+  if (isObject(patternVal)) return matchesPattern(nodeVal, patternVal)
   return nodeVal === patternVal
 }
 
 function matchesStringPattern(nodeVal, patternVal) {
-  if (typeof nodeVal === 'string')
-    return nodeVal === patternVal
-  if (isObject(nodeVal) && nodeVal.type)
-    return nodeVal.name === patternVal
+  if (typeof nodeVal === "string") return nodeVal === patternVal
+  if (isObject(nodeVal) && nodeVal.type) return nodeVal.name === patternVal
 }

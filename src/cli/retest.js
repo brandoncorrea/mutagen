@@ -3,25 +3,35 @@
  * Verifies that gaps are fixed without a full re-audit.
  */
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 
-import { assignMutationIds } from '../core/mutation-id.js'
-import { readReport } from '../core/read-report.js'
-import { untestedEntry, writeStructuredReportFile } from '../core/report-data.js'
-import { accountFor, SOURCE_STATUS } from '../core/run-account.js'
-import { noticeOfUnsoundKills } from './earlier-version.js'
+import { assignMutationIds } from "../core/mutation-id.js"
+import { readReport } from "../core/read-report.js"
 import {
-  loadRetestTargets, NONE_FOUND, retestProblem, unjudgedIn, unvouchedIn,
+  untestedEntry,
+  writeStructuredReportFile
+} from "../core/report-data.js"
+import { accountFor, SOURCE_STATUS } from "../core/run-account.js"
+import { noticeOfUnsoundKills } from "./earlier-version.js"
+import {
+  loadRetestTargets,
+  NONE_FOUND,
+  retestProblem,
+  unjudgedIn,
+  unvouchedIn,
   withUnjudged
-} from './retest-targets.js'
-import { generateMutationsOrWarn } from './runner/generate-or-warn.js'
-import { runSingle, runParallel } from './runner/index.js'
-import { leftOutNote } from './runner/left-out-report.js'
+} from "./retest-targets.js"
+import { generateMutationsOrWarn } from "./runner/generate-or-warn.js"
+import { runSingle, runParallel } from "./runner/index.js"
+import { leftOutNote } from "./runner/left-out-report.js"
 import {
-  displayPath, isString, parallelWorkerCount, HEADER_SEPARATOR
-} from './shared.js'
-import { printScoreAndNotes, printScoreLine } from './summary.js'
+  displayPath,
+  isString,
+  parallelWorkerCount,
+  HEADER_SEPARATOR
+} from "./shared.js"
+import { printScoreAndNotes, printScoreLine } from "./summary.js"
 
 /**
  * Filter generated mutations to only those matching previous survivors.
@@ -61,27 +71,35 @@ export async function runRetest(runContext, parsed) {
   const unjudged = unjudgedIn(report, survivorIdsByFile)
   const unvouched = unvouchedIn(report, survivorIdsByFile, unjudged)
   const notice = [noticeOfUnvouched(unvouched), noticeOfUnsoundKills(report)]
-    .filter(Boolean).join('\n')
+    .filter(Boolean)
+    .join("\n")
   if (!survivorIdsByFile.size && !Object.keys(unjudged).length)
     return {
-      nothingToDo: 'No survivors in report — nothing to retest.', note: notice
+      nothingToDo: "No survivors in report — nothing to retest.",
+      note: notice
     }
 
   printRetestHeader(out, reportPath, survivorIdsByFile)
 
   const retested = await retestFiles(survivorIdsByFile, {
-    mutationConfig, createRunner, copyAnyway, timeout,
+    mutationConfig,
+    createRunner,
+    copyAnyway,
+    timeout,
     preflightTimeout: runContext.preflightTimeout,
     noteLeftOut: leftOutNote(out),
-    parallel: parsed.parallel, out
+    parallel: parsed.parallel,
+    out
   })
-  const account =
-    accountFor({ ...withUnjudged(retested, unjudged), ...unvouched })
+  const account = accountFor({
+    ...withUnjudged(retested, unjudged),
+    ...unvouched
+  })
 
   writeRetestReport(out, parsed, account)
   printRetestSummary(out, account, accountFor(retested))
   const notes = [noteOnUnshown(retested, unjudged), notice].filter(Boolean)
-  return { account, note: notes.join('\n') }
+  return { account, note: notes.join("\n") }
 }
 
 function loadRetestReport(path) {
@@ -97,8 +115,8 @@ function printRetestHeader(out, reportPath, survivorIdsByFile) {
   out.log(`MUTAGEN — RETEST MODE`)
   out.log(`   Report: ${reportPath}`)
   out.log(
-    `   Survivors to retest: ${survivorCount}`
-    + ` across ${survivorIdsByFile.size} file(s)\n`
+    `   Survivors to retest: ${survivorCount}` +
+      ` across ${survivorIdsByFile.size} file(s)\n`
   )
 }
 
@@ -160,21 +178,25 @@ function loadRetestMutations(file, survivorIds, { mutationConfig, out }) {
     return { entry: FILE_GONE, brokenMutants: [], skipped: survivorIds.size }
   }
 
-  const { mutations: allMutations, brokenMutants, parseError } =
-    generateMutationsOrWarn(
-      out, source, mutationConfig, { sourceFile: absPath }
-    )
+  const {
+    mutations: allMutations,
+    brokenMutants,
+    parseError
+  } = generateMutationsOrWarn(out, source, mutationConfig, {
+    sourceFile: absPath
+  })
   if (parseError) return { entry: { mutants: [], parseError }, brokenMutants }
 
   assignMutationIds(allMutations, displayPath(file))
   const { matched, skipped } = filterMutationsToSurvivors(
-    allMutations, survivorIds
+    allMutations,
+    survivorIds
   )
 
   if (skipped)
     out.log(
-      `  ${file}: ${skipped} survivor(s) not found where they were`
-      + ` (line shifted or code changed)`
+      `  ${file}: ${skipped} survivor(s) not found where they were` +
+        ` (line shifted or code changed)`
     )
 
   if (!matched.length) {
@@ -186,13 +208,15 @@ function loadRetestMutations(file, survivorIds, { mutationConfig, out }) {
   return { matched, brokenMutants, skipped, absPath }
 }
 
-const FILE_GONE =
-  untestedEntry(SOURCE_STATUS.LEFT_OUT, 'the file was not found')
+const FILE_GONE = untestedEntry(
+  SOURCE_STATUS.LEFT_OUT,
+  "the file was not found"
+)
 
 /** The source's text, or undefined when there is no such file to read. */
 function readSource(path) {
   try {
-    return readFileSync(path, 'utf-8')
+    return readFileSync(path, "utf-8")
   } catch {
     return undefined
   }
@@ -208,7 +232,7 @@ function writeRetestReport(out, { jsonOutput }, account) {
   if (!jsonOutput) return
   const outputPath = isString(jsonOutput)
     ? jsonOutput
-    : 'reports/mutation/retest-report.json'
+    : "reports/mutation/retest-report.json"
   writeStructuredReportFile(outputPath, account.files)
   printScoreLine(out, account, outputPath)
 }
@@ -219,18 +243,20 @@ function printRetestSummary(out, account, retested) {
   out.log(`RETEST SUMMARY`)
   out.log(HEADER_SEPARATOR)
   out.log(
-    `Retested: ${retested.total}`
-    + `  |  Killed: ${retested.killed}`
-    + `  |  Still surviving: ${retested.survived}`
-    + `  |  Skipped: ${skipped}`
-    + `  |  Errors: ${aborted}`
+    `Retested: ${retested.total}` +
+      `  |  Killed: ${retested.killed}` +
+      `  |  Still surviving: ${retested.survived}` +
+      `  |  Skipped: ${skipped}` +
+      `  |  Errors: ${aborted}`
   )
   printScoreAndNotes(out, account)
   out.log(HEADER_SEPARATOR)
 
   if (passed && retested.total)
-    out.log(`\nAll ${skipped ? 'retested' : 'previous'} survivors are now killed!`)
-  out.log('')
+    out.log(
+      `\nAll ${skipped ? "retested" : "previous"} survivors are now killed!`
+    )
+  out.log("")
 }
 
 /**
@@ -239,39 +265,49 @@ function printRetestSummary(out, account, retested) {
  */
 function noteOnUnshown(retested, unjudged) {
   const account = accountFor(withUnjudged(retested, unjudged))
-  const paths = Object.keys(account.files)
-    .filter(path => account.files[path].skipped || unjudged[path])
+  const paths = Object.keys(account.files).filter(
+    path => account.files[path].skipped || unjudged[path]
+  )
   if (!paths.length) return
   const isGone = path => readSource(resolve(path)) === undefined
   const toRun = paths.filter(path => !isGone(path))
   return [
-    accountFor(retested).total ? '' : 'No survivor was retested.',
+    accountFor(retested).total ? "" : "No survivor was retested.",
     `This retest shows nothing of ${unshown(account, unjudged)}.`,
-    listed('Run these sources in full', toRun),
-    listed('Not found, so run them in full where they are now, if they moved',
-      paths.filter(isGone))
-  ].filter(Boolean).join(' ')
+    listed("Run these sources in full", toRun),
+    listed(
+      "Not found, so run them in full where they are now, if they moved",
+      paths.filter(isGone)
+    )
+  ]
+    .filter(Boolean)
+    .join(" ")
 }
 
 /** Says that the report can't vouch for some sources, if there are any. */
 function noticeOfUnvouched(unvouched) {
   const count = Object.keys(unvouched).length
   if (count)
-    return `The last report can't vouch for ${count} source(s): an earlier`
-      + ' version wrote the same entry for a source with nothing to mutate'
-      + ' and for one it couldn\'t parse. A new run of them settles which:'
-      + ' --all, or --incremental on that report.'
+    return (
+      `The last report can't vouch for ${count} source(s): an earlier` +
+      " version wrote the same entry for a source with nothing to mutate" +
+      " and for one it couldn't parse. A new run of them settles which:" +
+      " --all, or --incremental on that report."
+    )
 }
 
 function unshown({ skipped }, unjudged) {
-  const isUnjudged = Object.values(unjudged)
-    .some(({ untested, mutants }) => untested || mutants.length)
+  const isUnjudged = Object.values(unjudged).some(
+    ({ untested, mutants }) => untested || mutants.length
+  )
   return [
     skipped && `${skipped} survivor(s) not found where they were`,
-    isUnjudged && 'what the last report has no verdict on'
-  ].filter(Boolean).join(', nor of ')
+    isUnjudged && "what the last report has no verdict on"
+  ]
+    .filter(Boolean)
+    .join(", nor of ")
 }
 
 function listed(label, paths) {
-  return paths.length ? `${label}: ${paths.join(', ')}.` : ''
+  return paths.length ? `${label}: ${paths.join(", ")}.` : ""
 }

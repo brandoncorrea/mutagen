@@ -1,4 +1,4 @@
-import { MAX_TIMER_MS } from './timeout.js'
+import { MAX_TIMER_MS } from "./timeout.js"
 
 /** The longest limit there can be: a timer waits for it. */
 export const MAX_PREFLIGHT_TIMEOUT_MS = MAX_TIMER_MS
@@ -18,14 +18,16 @@ export const PREFLIGHT_LIMIT_MS = 5 * 60_000
 export function configPreflightTimeoutError(value) {
   if (value === undefined || value === null) return
   if (isTimerWait(value)) return
-  return 'preflightTimeout in the config must be a positive number of'
-    + ` milliseconds, at most ${MAX_PREFLIGHT_TIMEOUT_MS}.`
+  return (
+    "preflightTimeout in the config must be a positive number of" +
+    ` milliseconds, at most ${MAX_PREFLIGHT_TIMEOUT_MS}.`
+  )
 }
 
 function isTimerWait(value) {
-  return typeof value === 'number'
-    && value > 0
-    && value <= MAX_PREFLIGHT_TIMEOUT_MS
+  return (
+    typeof value === "number" && value > 0 && value <= MAX_PREFLIGHT_TIMEOUT_MS
+  )
 }
 
 /** What a preflight that outlasted the limit comes to. */

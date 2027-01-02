@@ -9,9 +9,9 @@
  * has loaded can't be told from one that the user has set.
  */
 
-import { createRequire } from 'node:module'
+import { createRequire } from "node:module"
 
-const { engines } = createRequire(import.meta.url)('../../package.json')
+const { engines } = createRequire(import.meta.url)("../../package.json")
 
 const refusal = reasonNotToStart()
 if (refusal) {
@@ -19,19 +19,23 @@ if (refusal) {
   process.exit(1)
 }
 
-const { run } = await import('../cli/main.js')
+const { run } = await import("../cli/main.js")
 
 process.exit(await run(process.argv.slice(2)))
 
 function reasonNotToStart() {
   const { bun } = process.versions
   if (!bun)
-    return 'Mutagen runs on Bun (https://bun.com), not on Node: start it with'
-      + ' `bun mutagen`.'
+    return (
+      "Mutagen runs on Bun (https://bun.com), not on Node: start it with" +
+      " `bun mutagen`."
+    )
   if (!Bun.semver.satisfies(bun, engines.bun))
     return `Mutagen needs Bun ${engines.bun}, and found ${bun}: update Bun.`
-  if (!process.execArgv.includes('--no-env-file'))
-    return 'Started like this, Bun gives the tests what is in the project\'s'
-      + ' .env files: start mutagen with `bun mutagen`, or by its path with'
-      + ' `bun --no-env-file`.'
+  if (!process.execArgv.includes("--no-env-file"))
+    return (
+      "Started like this, Bun gives the tests what is in the project's" +
+      " .env files: start mutagen with `bun mutagen`, or by its path with" +
+      " `bun --no-env-file`."
+    )
 }

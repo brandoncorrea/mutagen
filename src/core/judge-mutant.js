@@ -2,9 +2,9 @@
  * What became of a mutant, from the runs of the tests against it.
  */
 
-import { areAllTimeLimits } from './failure-cause.js'
-import { STATUS } from './mutation-status.js'
-import { TimedOutError, withTimeout } from './timeout.js'
+import { areAllTimeLimits } from "./failure-cause.js"
+import { STATUS } from "./mutation-status.js"
+import { TimedOutError, withTimeout } from "./timeout.js"
 
 /**
  * Runs the tests against the mutant, each run within the timeout. A run that
@@ -23,7 +23,7 @@ import { TimedOutError, withTimeout } from './timeout.js'
 export async function judgeMutant(run, timeout, makeReady) {
   const verdict = await judgeRun(run, timeout)
   if (verdict.status !== STATUS.INCONCLUSIVE) return verdict
-  return await makeReady() ? judgeRun(run, timeout) : verdict
+  return (await makeReady()) ? judgeRun(run, timeout) : verdict
 }
 
 async function judgeRun(run, timeout) {

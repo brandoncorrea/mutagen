@@ -4,7 +4,7 @@
  * there, and whether there is time left for mutants in doubt.
  */
 
-import { PREFLIGHT_LIMIT_MS } from './preflight-limit.js'
+import { PREFLIGHT_LIMIT_MS } from "./preflight-limit.js"
 
 /**
  * How long a worker goes on with a source's mutants in doubt, in limits of a
@@ -48,15 +48,18 @@ export function createOriginalChecks(worker, options) {
     async run({ hasStopped, isInDoubt }) {
       const original = await runTimed(isInDoubt)
       // A runner's first run may take longer than the mutants' after it
-      const mayOutlast =
-        hasStopped && !isTimed && fastestMs > options.timeout
+      const mayOutlast = hasStopped && !isTimed && fastestMs > options.timeout
       return original.passed && mayOutlast ? runTimed(isInDoubt) : original
     },
     /** Whether the tests passed when last run there. */
     hasPassed: () => hasPassed,
     /** The last result that was no pass, and how many there were. */
-    get failure() { return failure },
-    get failures() { return failures },
+    get failure() {
+      return failure
+    },
+    get failures() {
+      return failures
+    },
     /** Whether the time to judge mutants again is up. */
     isOutOfTime: () => msInDoubt >= LIMITS_IN_DOUBT * limit,
     /**

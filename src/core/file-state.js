@@ -2,7 +2,7 @@
  * What tells, without reading a file, whether it has been written to.
  */
 
-import { lstatSync } from 'node:fs'
+import { lstatSync } from "node:fs"
 
 const NS_PER_MS = 1_000_000n
 
@@ -13,7 +13,7 @@ const NS_PER_MS = 1_000_000n
 const CLOCK_TICK_NS = 20n * NS_PER_MS
 
 /** ctimeNs is the one no program can set back. */
-const MARKS = ['ino', 'size', 'mtimeNs', 'ctimeNs']
+const MARKS = ["ino", "size", "mtimeNs", "ctimeNs"]
 
 /** What is at the path, no link being followed, or undefined for nothing. */
 export function stateOf(path) {
@@ -33,6 +33,7 @@ export function hasSameMarks(before, now) {
  * change that another could have come after with the same time.
  */
 export function isSurelySame(before, now) {
-  return hasSameMarks(before, now)
-    && before.ctimeNs + CLOCK_TICK_NS < before.seenNs
+  return (
+    hasSameMarks(before, now) && before.ctimeNs + CLOCK_TICK_NS < before.seenNs
+  )
 }

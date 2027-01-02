@@ -2,10 +2,10 @@
  * What a run prints of one source, once its mutants have run.
  */
 
-import { isAlive, STATUS } from '../core/mutation-status.js'
-import { accountFor } from '../core/run-account.js'
-import { SECTION_SEPARATOR } from './shared.js'
-import { describeScore } from './summary.js'
+import { isAlive, STATUS } from "../core/mutation-status.js"
+import { accountFor } from "../core/run-account.js"
+import { SECTION_SEPARATOR } from "./shared.js"
+import { describeScore } from "./summary.js"
 
 /** Prints the source's report, from its entry in the run's report. */
 export function printRunReport(out, { path, ...entry }) {
@@ -15,13 +15,13 @@ export function printRunReport(out, { path, ...entry }) {
   writeCounts(out, account)
   writeSurvivors(out, mutants.filter(isAlive))
   writeUndecided(out, mutants)
-  if (parseError)
-    writeNotParsed(out, parseError)
+  if (parseError) writeNotParsed(out, parseError)
   else if (account.allBroken)
-    out.log(`\nNOT TESTED: none of its mutants parses,`
-      + ` by a fault of their mutator.`)
-  else if (!account.total)
-    out.log(`\nNo mutants: there was nothing to test.`)
+    out.log(
+      `\nNOT TESTED: none of its mutants parses,` +
+        ` by a fault of their mutator.`
+    )
+  else if (!account.total) out.log(`\nNo mutants: there was nothing to test.`)
   else if (account.killed === account.total)
     out.log(`\nALL mutations killed. Tests are strong.`)
 
@@ -39,10 +39,10 @@ function writeCounts(out, account) {
   out.log(`MUTATION REPORT`)
   out.log(SECTION_SEPARATOR)
   out.log(
-    `Total: ${total}  |  Killed: ${killed}  |  Survived: ${survived}`
-    + (inconclusive ? `  |  Inconclusive: ${inconclusive}` : '')
-    + (errored ? `  |  Errored: ${errored}` : '')
-    + (broken ? `  |  Broken: ${broken}` : '')
+    `Total: ${total}  |  Killed: ${killed}  |  Survived: ${survived}` +
+      (inconclusive ? `  |  Inconclusive: ${inconclusive}` : "") +
+      (errored ? `  |  Errored: ${errored}` : "") +
+      (broken ? `  |  Broken: ${broken}` : "")
   )
   out.log(`Mutation score: ${describeScore(account)}`)
 }
@@ -50,8 +50,7 @@ function writeCounts(out, account) {
 function writeSurvivors(out, survivors) {
   if (!survivors.length) return
   out.log(`\nSURVIVING MUTATIONS:`)
-  for (const mutant of survivors)
-    writeMutant(out, mutant)
+  for (const mutant of survivors) writeMutant(out, mutant)
 }
 
 /**
@@ -66,8 +65,8 @@ function writeUndecided(out, mutants) {
     for (const mutant of inconclusive) {
       writeMutant(out, mutant)
       if (mutant.reason) out.log(`  Reason:     ${mutant.reason}`)
-      writeList(out, 'Unfinished:', mutant.unfinished)
-      writeList(out, 'Errors:    ', mutant.errors)
+      writeList(out, "Unfinished:", mutant.unfinished)
+      writeList(out, "Errors:    ", mutant.errors)
     }
   }
   const errored = withStatus(STATUS.ERROR)
@@ -81,7 +80,7 @@ function writeUndecided(out, mutants) {
 }
 
 function writeList(out, label, items) {
-  if (items?.length) out.log(`  ${label} ${items.join(', ')}`)
+  if (items?.length) out.log(`  ${label} ${items.join(", ")}`)
 }
 
 export function printAutoDiffLine(out, summary) {
@@ -89,10 +88,9 @@ export function printAutoDiffLine(out, summary) {
 }
 
 function writeMutant(out, { id, line, name, original, mutated, coveredBy }) {
-  const prefix = id ? `[${id}] ` : ''
+  const prefix = id ? `[${id}] ` : ""
   out.log(`\n  ${prefix}Line ${line}: ${name}`)
   out.log(`  Original: ${original}`)
   out.log(`  Mutated:  ${mutated}`)
-  if (coveredBy?.length)
-    out.log(`  Test:     ${coveredBy.join(', ')}`)
+  if (coveredBy?.length) out.log(`  Test:     ${coveredBy.join(", ")}`)
 }

@@ -8,8 +8,8 @@
  *   root         - the runner's root option, which test files are read from
  */
 
-import { realpathSync } from 'node:fs'
-import { basename, parse, relative, resolve, sep } from 'node:path'
+import { realpathSync } from "node:fs"
+import { basename, parse, relative, resolve, sep } from "node:path"
 
 /**
  * Every test file the runner runs: those Vitest finds that match the
@@ -57,7 +57,8 @@ async function specsTheHookNames(sourceFile, specs, { relatedTests, root }) {
  */
 function pathFromRoot(root, file) {
   return relative(realPathOf(root ?? process.cwd()), realPathOf(file))
-    .split(sep).join('/')
+    .split(sep)
+    .join("/")
 }
 
 async function findRelatedSpecs(vitest, sourceFile, { testFilter }) {
@@ -73,14 +74,14 @@ async function findRelatedSpecs(vitest, sourceFile, { testFilter }) {
  * The specs of the given test files, paths read from root, or the working
  * directory. A test file the specs don't hold is an error that names it.
  */
-function specsOfTestFiles(specs, testFiles, root = '.') {
+function specsOfTestFiles(specs, testFiles, root = ".") {
   const pathOf = file => realPathOf(resolve(root, file))
   const paths = new Set(testFiles.map(pathOf))
   const chosen = specs.filter(spec => paths.has(realPathOf(spec.moduleId)))
   const found = new Set(chosen.map(spec => realPathOf(spec.moduleId)))
   const missing = testFiles.filter(file => !found.has(pathOf(file)))
   if (missing.length)
-    throw new Error(`Not test files the runner runs: ${missing.join(', ')}`)
+    throw new Error(`Not test files the runner runs: ${missing.join(", ")}`)
   return chosen
 }
 
@@ -114,10 +115,8 @@ export function splitSpecs(specs, sourceFile) {
   const direct = []
   const indirect = []
   for (const spec of specs) {
-    if (basename(spec.moduleId).includes(stem))
-      direct.push(spec)
-    else
-      indirect.push(spec)
+    if (basename(spec.moduleId).includes(stem)) direct.push(spec)
+    else indirect.push(spec)
   }
   return { direct, indirect }
 }

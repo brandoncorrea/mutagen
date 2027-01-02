@@ -5,11 +5,21 @@
  * runs only when the runner runs it.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { createFixtureProject, ON_WINDOWS } from './real-vitest/fixture-project.js'
-import { MATH_MUTANTS, mathProjectNotWatchingSources } from './real-vitest/fixtures.js'
-import { REAL_VITEST_TIMEOUT, RUNNER_MODES, startRunnerProcess } from './real-vitest/runner-process.js'
+import {
+  createFixtureProject,
+  ON_WINDOWS
+} from "./real-vitest/fixture-project.js"
+import {
+  MATH_MUTANTS,
+  mathProjectNotWatchingSources
+} from "./real-vitest/fixtures.js"
+import {
+  REAL_VITEST_TIMEOUT,
+  RUNNER_MODES,
+  startRunnerProcess
+} from "./real-vitest/runner-process.js"
 
 const MUTATION_TIMEOUT_MS = 1000
 const CLOSE_LIMIT_MS = 1000
@@ -21,61 +31,67 @@ vi.setConfig({
   hookTimeout: REAL_VITEST_TIMEOUT
 })
 
-describe.skipIf(ON_WINDOWS)('createVitestRunner on real Vitest with a timeout', () => {
-  let project
-  let runner
+describe.skipIf(ON_WINDOWS)(
+  "createVitestRunner on real Vitest with a timeout",
+  () => {
+    let project
+    let runner
 
-  afterEach(() => project?.remove())
+    afterEach(() => project?.remove())
 
-  async function timeOutOnALoopingMutant({ options }) {
-    const fixture = mathProjectNotWatchingSources()
-    project = await createFixtureProject(fixture)
-    runner = await startRunnerProcess(project, options)
-    project.writeSource(MATH_MUTANTS.loopingForever)
-    return runner.run({ timeout: MUTATION_TIMEOUT_MS })
-  }
+    async function timeOutOnALoopingMutant({ options }) {
+      const fixture = mathProjectNotWatchingSources()
+      project = await createFixtureProject(fixture)
+      runner = await startRunnerProcess(project, options)
+      project.writeSource(MATH_MUTANTS.loopingForever)
+      return runner.run({ timeout: MUTATION_TIMEOUT_MS })
+    }
 
-  it.each(RUNNER_MODES)('reports a run that outlasts the timeout as timed out in $mode mode', async mode => {
-    const run = timeOutOnALoopingMutant(mode)
+    it.each(RUNNER_MODES)(
+      "reports a run that outlasts the timeout as timed out in $mode mode",
+      async mode => {
+        const run = timeOutOnALoopingMutant(mode)
 
-    await expect(run).rejects.toThrow(
-      `timed out after ${MUTATION_TIMEOUT_MS}ms`
+        await expect(run).rejects.toThrow(
+          `timed out after ${MUTATION_TIMEOUT_MS}ms`
+        )
+      }
     )
-  })
 
-  describe('warm mode', () => {
-    it('stops a timed-out run on abort, so the next mutant is killed by its own run', async () => {
-      await timeOutOnALoopingMutant(WARM).catch(() => {})
-      await runner.abort()
-      project.writeSource(MATH_MUTANTS.subtracting)
+    describe("warm mode", () => {
+      it("stops a timed-out run on abort, so the next mutant is killed by its own run", async () => {
+        await timeOutOnALoopingMutant(WARM).catch(() => {})
+        await runner.abort()
+        project.writeSource(MATH_MUTANTS.subtracting)
 
-      const result = await runner.run({ timeout: MUTATION_TIMEOUT_MS })
+        const result = await runner.run({ timeout: MUTATION_TIMEOUT_MS })
 
-      expect(result).toMatchObject({
-        passed: false,
-        killedBy: [project.resolve('tests/math.test.js')]
-      })
-    })
-  })
-
-  describe('cold mode', () => {
-    it('runs the next mutant in a Vitest of its own after a timeout', async () => {
-      await timeOutOnALoopingMutant(COLD).catch(() => {})
-      project.writeSource(MATH_MUTANTS.subtracting)
-
-      const result = await runner.run()
-
-      expect(result).toMatchObject({
-        passed: false,
-        killedBy: [project.resolve('tests/math.test.js')]
+        expect(result).toMatchObject({
+          passed: false,
+          killedBy: [project.resolve("tests/math.test.js")]
+        })
       })
     })
 
-    it('stops a timed-out run on close, so the process can exit', async () => {
-      await timeOutOnALoopingMutant(COLD).catch(() => {})
+    describe("cold mode", () => {
+      it("runs the next mutant in a Vitest of its own after a timeout", async () => {
+        await timeOutOnALoopingMutant(COLD).catch(() => {})
+        project.writeSource(MATH_MUTANTS.subtracting)
 
-      expect(await runner.closesWithin(CLOSE_LIMIT_MS)).toBe(true)
-      expect(await runner.exitsOnItsOwnWithin(EXIT_LIMIT_MS)).toBe(true)
+        const result = await runner.run()
+
+        expect(result).toMatchObject({
+          passed: false,
+          killedBy: [project.resolve("tests/math.test.js")]
+        })
+      })
+
+      it("stops a timed-out run on close, so the process can exit", async () => {
+        await timeOutOnALoopingMutant(COLD).catch(() => {})
+
+        expect(await runner.closesWithin(CLOSE_LIMIT_MS)).toBe(true)
+        expect(await runner.exitsOnItsOwnWithin(EXIT_LIMIT_MS)).toBe(true)
+      })
     })
-  })
-})
+  }
+)

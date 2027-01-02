@@ -9,10 +9,8 @@
  * and the deltas, all go by it.
  */
 
-import { isKilled } from '../core/mutation-status.js'
-import {
-  accountFor, SOURCE_STATUS, sourceStatus
-} from '../core/run-account.js'
+import { isKilled } from "../core/mutation-status.js"
+import { accountFor, SOURCE_STATUS, sourceStatus } from "../core/run-account.js"
 
 // The others got no mutants, so this version gives no broken ones either
 const WITH_MUTANTS = [SOURCE_STATUS.JUDGED, SOURCE_STATUS.NO_MUTANTS]
@@ -32,13 +30,18 @@ export function hasUnsoundKill(entry) {
  * be. Two entries of an earlier version counted alike.
  */
 export function isUnsoundBeside(mutant, entry, otherEntry) {
-  return isKilled(mutant)
-    && isOfEarlierVersion(entry) && !isOfEarlierVersion(otherEntry)
+  return (
+    isKilled(mutant) &&
+    isOfEarlierVersion(entry) &&
+    !isOfEarlierVersion(otherEntry)
+  )
 }
 
-export function noticeOfUnsoundKills({ files }, name = 'The last report') {
+export function noticeOfUnsoundKills({ files }, name = "The last report") {
   if (Object.values(files).some(hasUnsoundKill))
-    return `${name} has results of an earlier version, which counted`
-      + ' a mutant that does not parse as killed, so its score may be too'
-      + ' high. A new run settles it: --all, or --incremental on that report.'
+    return (
+      `${name} has results of an earlier version, which counted` +
+      " a mutant that does not parse as killed, so its score may be too" +
+      " high. A new run settles it: --all, or --incremental on that report."
+    )
 }

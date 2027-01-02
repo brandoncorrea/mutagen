@@ -3,14 +3,14 @@
  * Deterministic hashing for stable mutation tracking across runs.
  */
 
-import { createHash } from 'node:crypto'
+import { createHash } from "node:crypto"
 
 const HASH_LENGTH = 8
 
 export function mutationId(file, line, name) {
-  return createHash('sha256')
+  return createHash("sha256")
     .update(`${file}:${line}:${name}`)
-    .digest('hex')
+    .digest("hex")
     .slice(0, HASH_LENGTH)
 }
 
@@ -21,7 +21,7 @@ export function mutationId(file, line, name) {
  */
 export function identityOf(file, { id, line = 0, name }) {
   if (id) return id
-  return name ? mutationId(file, line, name) : Symbol('an unknown mutant')
+  return name ? mutationId(file, line, name) : Symbol("an unknown mutant")
 }
 
 export function assignMutationIds(mutations, filePath) {

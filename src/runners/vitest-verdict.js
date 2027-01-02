@@ -1,4 +1,4 @@
-import { describeError, failuresIn } from './vitest-failures.js'
+import { describeError, failuresIn } from "./vitest-failures.js"
 
 /**
  * Judges one Vitest run by the test modules it asked for, and only those.
@@ -23,10 +23,14 @@ import { describeError, failuresIn } from './vitest-failures.js'
  * tests were left out.
  */
 export function judgeRun(
-  requested, ended, unhandledErrors = [], { isCut = false } = {}
+  requested,
+  ended,
+  unhandledErrors = [],
+  { isCut = false } = {}
 ) {
   const modules = requested.map(spec => endedModuleOf(spec, ended))
-  const failed = modules.filter(hasState('failed'))
+  const failed = modules
+    .filter(hasState("failed"))
     .map(testModule => failuresIn(testModule, { isCut }))
   const failures = failed.flatMap(module => module.failures)
   const unfinished = requested
@@ -36,7 +40,8 @@ export function judgeRun(
     ...unhandledErrors.map(describeError),
     ...failed.flatMap(module => module.aftermath)
   ]
-  const coveredBy = modules.filter(hasRunTests)
+  const coveredBy = modules
+    .filter(hasRunTests)
     .map(testModule => testModule.moduleId)
   const hasFailed = failures.length > 0
   const isComplete =
@@ -47,7 +52,8 @@ export function judgeRun(
     passed,
     inconclusive: !hasFailed && !passed,
     ranNoTest,
-    killedBy: failed.filter(module => module.failures.length)
+    killedBy: failed
+      .filter(module => module.failures.length)
       .map(module => module.failures[0].file),
     coveredBy,
     failures,
@@ -58,18 +64,20 @@ export function judgeRun(
 
 function noTestRanOf(requested) {
   return requested.length
-    ? 'Vitest ran no test: each test file it asked for held only skipped or todo tests'
-    : 'Vitest ran no test: it was asked for no test file'
+    ? "Vitest ran no test: each test file it asked for held only skipped or todo tests"
+    : "Vitest ran no test: it was asked for no test file"
 }
 
 function endedModuleOf(spec, ended) {
-  return ended.find(testModule =>
-    testModule.moduleId === spec.moduleId
-    && testModule.project === spec.project)
+  return ended.find(
+    testModule =>
+      testModule.moduleId === spec.moduleId &&
+      testModule.project === spec.project
+  )
 }
 
-const FINISHED_STATES = ['passed', 'failed', 'skipped']
-const STATES_THAT_RAN_TESTS = ['passed', 'failed']
+const FINISHED_STATES = ["passed", "failed", "skipped"]
+const STATES_THAT_RAN_TESTS = ["passed", "failed"]
 
 function hasFinished(testModule) {
   return FINISHED_STATES.includes(testModule?.state())

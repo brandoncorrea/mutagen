@@ -3,28 +3,40 @@
  * Orchestrates sequential or parallel runs with pooled workers.
  */
 
-import { resolve } from 'node:path'
+import { resolve } from "node:path"
 
-import { readReport } from '../../core/read-report.js'
-import { writeStructuredReportFile } from '../../core/report-data.js'
-import { accountFor } from '../../core/run-account.js'
-import { createBatchWorker } from './batch-worker.js'
-import { leftOutNote } from './left-out-report.js'
-import { printSingleBanner, runOnWorker } from './single.js'
-import { runParallel, createWorkerPool } from './parallel.js'
-import { printAutoDiffLine } from '../report.js'
-import { createProgressReporter } from '../progress.js'
+import { readReport } from "../../core/read-report.js"
+import { writeStructuredReportFile } from "../../core/report-data.js"
+import { accountFor } from "../../core/run-account.js"
+import { createBatchWorker } from "./batch-worker.js"
+import { leftOutNote } from "./left-out-report.js"
+import { printSingleBanner, runOnWorker } from "./single.js"
+import { runParallel, createWorkerPool } from "./parallel.js"
+import { printAutoDiffLine } from "../report.js"
+import { createProgressReporter } from "../progress.js"
 import {
-  displayPath, isString, parallelWorkerCount, HEADER_SEPARATOR
-} from '../shared.js'
-import { printScoreAndNotes, printScoreLine } from '../summary.js'
-import { autoDiffSummary } from '../auto-diff.js'
+  displayPath,
+  isString,
+  parallelWorkerCount,
+  HEADER_SEPARATOR
+} from "../shared.js"
+import { printScoreAndNotes, printScoreLine } from "../summary.js"
+import { autoDiffSummary } from "../auto-diff.js"
 
 /** Resolves to the run's account (core/run-account.js). */
 export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
   const {
-    mutationConfig, createRunner, copyAnyway, reportPath, minScore,
-    sources, leftOut, survivorsOnly, progress, out, onFileComplete
+    mutationConfig,
+    createRunner,
+    copyAnyway,
+    reportPath,
+    minScore,
+    sources,
+    leftOut,
+    survivorsOnly,
+    progress,
+    out,
+    onFileComplete
   } = runContext
   const filesToRun = sourcesToRun || sources
 
@@ -33,9 +45,15 @@ export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
   out.log(`   Sources: ${filesToRun.length} file(s)\n`)
 
   const filesRun = await runFiles(filesToRun, {
-    mutationConfig, createRunner, copyAnyway, timeout,
+    mutationConfig,
+    createRunner,
+    copyAnyway,
+    timeout,
     preflightTimeout: runContext.preflightTimeout,
-    parallel: runContext.parallel, survivorsOnly, progress, out,
+    parallel: runContext.parallel,
+    survivorsOnly,
+    progress,
+    out,
     onFileComplete
   })
   const files = { ...filesRun, ...leftOut }
@@ -73,10 +91,14 @@ async function runFiles(filesToRun, options) {
   try {
     for (const fileToRun of filesToRun) {
       const isLastSource = fileToRun === filesToRun.at(-1)
-      const { path, ...entry } = await runFile(
-        resolve(fileToRun), options,
-        { reporter, workerCount, pool, worker, noteLeftOut, isLastSource }
-      )
+      const { path, ...entry } = await runFile(resolve(fileToRun), options, {
+        reporter,
+        workerCount,
+        pool,
+        worker,
+        noteLeftOut,
+        isLastSource
+      })
       files[path] = entry
       options.onFileComplete?.(files)
     }
@@ -91,8 +113,13 @@ async function runFiles(filesToRun, options) {
 async function runFile(
   sourceFile,
   {
-    mutationConfig, createRunner, timeout, preflightTimeout, parallel,
-    survivorsOnly, out
+    mutationConfig,
+    createRunner,
+    timeout,
+    preflightTimeout,
+    parallel,
+    survivorsOnly,
+    out
   },
   { reporter, workerCount, pool, worker, noteLeftOut, isLastSource }
 ) {
@@ -118,9 +145,8 @@ async function runFile(
 
 async function runOnBatchWorker(worker, runOptions) {
   printSingleBanner(runOptions)
-  return worker.runSource(
-    runOptions.sourceFile,
-    sourceWorker => runOnWorker(sourceWorker, runOptions)
+  return worker.runSource(runOptions.sourceFile, sourceWorker =>
+    runOnWorker(sourceWorker, runOptions)
   )
 }
 
@@ -130,15 +156,17 @@ function createBatchReporter(filesToRun, progress, out) {
       startFile() {},
       endFile() {}
     }
-  const reporter = createProgressReporter(
-    filesToRun.map(displayPath), { write: out.error }
-  )
+  const reporter = createProgressReporter(filesToRun.map(displayPath), {
+    write: out.error
+  })
   return {
     startFile(absPath) {
       reporter.startFile(displayPath(absPath))
     },
     dot: status => reporter.dot(status),
-    endFile() { reporter.endFile() }
+    endFile() {
+      reporter.endFile()
+    }
   }
 }
 
@@ -149,7 +177,7 @@ function printBatchSummary(out, account) {
   out.log(HEADER_SEPARATOR)
   out.log(
     `Files: ${fileCount}  |  Killed: ${killed}` +
-    `  |  Survived: ${survived}  |  Errors: ${aborted}`
+      `  |  Survived: ${survived}  |  Errors: ${aborted}`
   )
   printScoreAndNotes(out, account)
   out.log(`${HEADER_SEPARATOR}\n`)

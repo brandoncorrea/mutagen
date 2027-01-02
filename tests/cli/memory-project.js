@@ -5,32 +5,35 @@
  * the test file that uses it, which hands their mocks over.
  */
 
-import { normalize, resolve } from 'node:path'
+import { normalize, resolve } from "node:path"
 
-import { mutationId } from '../../src/core/mutation-id.js'
+import { mutationId } from "../../src/core/mutation-id.js"
 import {
-  createTestRunner, reportOfSurvivorsAt, testMutators
-} from './helpers.js'
+  createTestRunner,
+  reportOfSurvivorsAt,
+  testMutators
+} from "./helpers.js"
 
-const FAILED = { passed: false, killedBy: ['tests/a.test.js'] }
+const FAILED = { passed: false, killedBy: ["tests/a.test.js"] }
 
 const VERDICTS = {
   killed: FAILED,
   timeout: {
     ...FAILED,
-    failures: [{ file: 'tests/a.test.js', test: 'waits', cause: 'time-limit' }]
+    failures: [{ file: "tests/a.test.js", test: "waits", cause: "time-limit" }]
   },
   survived: { passed: true },
   inconclusive: { passed: false, inconclusive: true },
-  errored: new Error('the runner broke down')
+  errored: new Error("the runner broke down")
 }
 
 /** A source with a line of its own for each mutant, named by its verdict. */
 export function sourceWith(counts) {
   return Object.entries(counts)
     .flatMap(([verdict, count]) =>
-      Array.from({ length: count }, (_, i) => `if (${verdict}${i} === x) {}`))
-    .join('\n')
+      Array.from({ length: count }, (_, i) => `if (${verdict}${i} === x) {}`)
+    )
+    .join("\n")
 }
 
 /**
@@ -41,16 +44,19 @@ export function sourceWith(counts) {
  */
 export function createMemoryProject(fs, createTempCopy, files) {
   const disk = new Map()
-  const write = (path, text) => { disk.set(resolve(path), text) }
+  const write = (path, text) => {
+    disk.set(resolve(path), text)
+  }
   const read = path => {
     const text = disk.get(resolve(path))
     if (text === undefined)
-      throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
+      throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" })
     return text
   }
   for (const [path, text] of Object.entries(files)) write(path, text)
   fs.readFileSync.mockImplementation((path, encoding) =>
-    encoding ? read(path) : Buffer.from(read(path)))
+    encoding ? read(path) : Buffer.from(read(path))
+  )
   fs.writeFileSync.mockImplementation(write)
   fs.existsSync.mockImplementation(path => disk.has(resolve(path)))
   fs.statSync.mockImplementation(path => fileStats(read(path)))
@@ -60,9 +66,11 @@ export function createMemoryProject(fs, createTempCopy, files) {
   return {
     write,
     read,
-    remove: path => { disk.delete(resolve(path)) },
+    remove: path => {
+      disk.delete(resolve(path))
+    },
     /** The run's report, its files by path with forward slashes. */
-    readReport: () => withForwardSlashes(JSON.parse(read('report.json'))),
+    readReport: () => withForwardSlashes(JSON.parse(read("report.json"))),
     /** Runs mutagen on the sources: its exit code, and what it printed. */
     run: (argv, config) => runMutagen(argv, { read, ...config }),
     /** A runner for the project's code to call, and what it printed. */
@@ -71,8 +79,10 @@ export function createMemoryProject(fs, createTempCopy, files) {
 }
 
 function withForwardSlashes(report) {
-  const files = Object.entries(report.files)
-    .map(([path, entry]) => [path.replaceAll('\\', '/'), entry])
+  const files = Object.entries(report.files).map(([path, entry]) => [
+    path.replaceAll("\\", "/"),
+    entry
+  ])
   return { ...report, files: Object.fromEntries(files) }
 }
 
@@ -81,8 +91,8 @@ function fileStats({ length }) {
 }
 
 function memoryCopy(disk, name) {
-  const root = resolve('..', name)
-  const inCopy = path => path.replace(resolve('.'), root)
+  const root = resolve("..", name)
+  const inCopy = path => path.replace(resolve("."), root)
   for (const [path, text] of [...disk]) disk.set(inCopy(path), text)
   let kept
   return {
@@ -91,8 +101,12 @@ function memoryCopy(disk, name) {
     whyWithout: () => undefined,
     mapPaths: (paths = []) => paths,
     checkIsThere() {},
-    keep(source) { kept = { source, text: disk.get(resolve(source)) } },
-    putBack() { disk.set(resolve(kept.source), kept.text) },
+    keep(source) {
+      kept = { source, text: disk.get(resolve(source)) }
+    },
+    putBack() {
+      disk.set(resolve(kept.source), kept.text)
+    },
     cleanup() {}
   }
 }
@@ -101,7 +115,10 @@ async function runMutagen(argv, config) {
   const { manual, sourcesRun, stdout, stderr } = createRunnerOn(config)
   const exitCode = await manual.run(argv)
   return {
-    exitCode, sourcesRun, stdout: stdout.join(''), stderr: stderr.join('')
+    exitCode,
+    sourcesRun,
+    stdout: stdout.join(""),
+    stderr: stderr.join("")
   }
 }
 
@@ -133,15 +150,20 @@ function createRunnerOn({ read, ...config }) {
 
 const BROKEN_SUITE = {
   ...FAILED,
-  failures: [{
-    file: 'tests/a.test.js', test: 'adds', errors: ['wrong'], cause: 'error'
-  }]
+  failures: [
+    {
+      file: "tests/a.test.js",
+      test: "adds",
+      errors: ["wrong"],
+      cause: "error"
+    }
+  ]
 }
 
 function verdictOn(source) {
-  if (source.includes('broken suite')) return BROKEN_SUITE
-  if (source.includes('broken runner')) return new Error('no config')
-  if (source.includes('hanging suite')) return new Promise(() => {})
+  if (source.includes("broken suite")) return BROKEN_SUITE
+  if (source.includes("broken runner")) return new Error("no config")
+  if (source.includes("hanging suite")) return new Promise(() => {})
   const [, verdict] = source.match(/([a-z]+)\d* !== /) ?? []
   return VERDICTS[verdict] ?? { passed: true }
 }
@@ -150,8 +172,14 @@ function verdictOn(source) {
 export function reportOfSurvivors(path, source) {
   const name = testMutators[0].name
   const file = normalize(path)
-  return JSON.stringify(reportOfSurvivorsAt(
-    source.split('\n').map((_, i) => ({
-      id: mutationId(file, i + 1, name), file, line: i + 1, name
-    }))))
+  return JSON.stringify(
+    reportOfSurvivorsAt(
+      source.split("\n").map((_, i) => ({
+        id: mutationId(file, i + 1, name),
+        file,
+        line: i + 1,
+        name
+      }))
+    )
+  )
 }

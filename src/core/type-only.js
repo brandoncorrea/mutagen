@@ -16,20 +16,20 @@ export function isDeclarationFile(sourceFile) {
  * TypeScript's own TS too, and each is a type or a signature with no body.
  */
 const NODES_THAT_RUN = new Set([
-  'TSAsExpression',
-  'TSSatisfiesExpression',
-  'TSNonNullExpression',
-  'TSTypeAssertion',
-  'TSInstantiationExpression',
-  'TSEnumDeclaration',
-  'TSEnumBody',
-  'TSEnumMember',
-  'TSModuleDeclaration',
-  'TSModuleBlock',
-  'TSParameterProperty',
-  'TSImportEqualsDeclaration',
-  'TSExternalModuleReference',
-  'TSExportAssignment'
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSNonNullExpression",
+  "TSTypeAssertion",
+  "TSInstantiationExpression",
+  "TSEnumDeclaration",
+  "TSEnumBody",
+  "TSEnumMember",
+  "TSModuleDeclaration",
+  "TSModuleBlock",
+  "TSParameterProperty",
+  "TSImportEqualsDeclaration",
+  "TSExternalModuleReference",
+  "TSExportAssignment"
 ])
 
 /**
@@ -38,18 +38,20 @@ const NODES_THAT_RUN = new Set([
  * `import type` or `export type`, of a whole statement or of one name.
  */
 export function isTypeOnly(node) {
-  return isType(node)
-    || node.declare === true
-    || isAbstractProperty(node)
-    || node.importKind === 'type'
-    || node.exportKind === 'type'
+  return (
+    isType(node) ||
+    node.declare === true ||
+    isAbstractProperty(node) ||
+    node.importKind === "type" ||
+    node.exportKind === "type"
+  )
 }
 
 function isType({ type }) {
-  return type.startsWith('TS') && !NODES_THAT_RUN.has(type)
+  return type.startsWith("TS") && !NODES_THAT_RUN.has(type)
 }
 
 /** An abstract class runs; Babel gives an abstract method a TS type. */
 function isAbstractProperty({ type, abstract }) {
-  return type === 'ClassProperty' && abstract === true
+  return type === "ClassProperty" && abstract === true
 }

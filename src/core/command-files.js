@@ -6,16 +6,20 @@
  */
 
 import {
-  copyFileSync, readFileSync, realpathSync, statSync, writeFileSync
-} from 'node:fs'
-import { dirname, relative, resolve, sep } from 'node:path'
+  copyFileSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync
+} from "node:fs"
+import { dirname, relative, resolve, sep } from "node:path"
 
 /** The way up from the file to the folder that holds the store. */
 const WAY_TO_STORE = /(\.\.[/\\])+(node_modules[/\\])?(?=\.pnpm[/\\])/g
 
 /** Copies the file, with the store it names the one it named before. */
 export function copyCommandFile(from, to) {
-  const text = readFileSync(from, 'utf-8')
+  const text = readFileSync(from, "utf-8")
   const moved = text.replace(WAY_TO_STORE, way => wayFrom(to, from, way))
   if (moved === text) copyFileSync(from, to)
   else writeFileSync(to, moved, { mode: statSync(from).mode })
@@ -24,6 +28,6 @@ export function copyCommandFile(from, to) {
 /** The way from the copied file to where it led from the first, as written. */
 function wayFrom(to, from, way) {
   const folder = resolve(realpathSync.native(dirname(from)), way)
-  const slash = way.includes('\\') ? '\\' : '/'
+  const slash = way.includes("\\") ? "\\" : "/"
   return `${relative(dirname(to), folder)}${sep}`.split(sep).join(slash)
 }

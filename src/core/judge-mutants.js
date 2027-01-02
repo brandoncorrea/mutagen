@@ -22,13 +22,13 @@
  * They are given once the tests have passed on the original on each.
  */
 
-import { judgeMutant } from './judge-mutant.js'
-import { STATUS, isKilled } from './mutation-status.js'
-import { createOriginalChecks } from './original-checks.js'
-import { whyInDoubt, whyNoneIsJudged } from './original-run.js'
-import { emptyOutcomes, recordOutcome } from './outcomes.js'
+import { judgeMutant } from "./judge-mutant.js"
+import { STATUS, isKilled } from "./mutation-status.js"
+import { createOriginalChecks } from "./original-checks.js"
+import { whyInDoubt, whyNoneIsJudged } from "./original-run.js"
+import { emptyOutcomes, recordOutcome } from "./outcomes.js"
 
-const LONGER = '(a longer --preflight-timeout gives more)'
+const LONGER = "(a longer --preflight-timeout gives more)"
 const TIME_UP = `, and the time to judge it again was up ${LONGER}`
 
 /**
@@ -54,7 +54,9 @@ const TIME_UP = `, and the time to judge it again was up ${LONGER}`
  */
 export async function judgeMutants(workers, mutations, options = {}) {
   const work = {
-    queue: mutations.slice().reverse(), outcomes: emptyOutcomes(), options
+    queue: mutations.slice().reverse(),
+    outcomes: emptyOutcomes(),
+    options
   }
   await Promise.all(workers.map(worker => judgeOn(worker, work)))
   return work.outcomes
@@ -99,8 +101,9 @@ async function runMutant(judge, mutation) {
     worker.applyMutation(mutation.source)
     return worker.run()
   }
-  const verdict =
-    await judgeMutant(run, work.options.timeout, () => makeReady(judge))
+  const verdict = await judgeMutant(run, work.options.timeout, () =>
+    makeReady(judge)
+  )
   if (wasStopped(verdict)) judge.hasStoppedSince = true
   return verdict
 }
@@ -139,7 +142,8 @@ async function checkOriginal(judge) {
 
 async function runOriginal(judge) {
   const original = await judge.checks.run({
-    hasStopped: judge.hasStoppedSince, isInDoubt: judge.doubted.length > 0
+    hasStopped: judge.hasStoppedSince,
+    isInDoubt: judge.doubted.length > 0
   })
   judge.hasRunSince = false
   judge.hasStoppedSince = false
@@ -148,17 +152,28 @@ async function runOriginal(judge) {
 
 /** There are no kills to settle meanwhile, so each is judged again but once. */
 async function judgeAgain(judge, kills) {
-  const { checks, work: { options } } = judge
+  const {
+    checks,
+    work: { options }
+  } = judge
   const { failure } = checks
   judge.doubted = kills.map(kill => ({ ...kill, failure }))
   if (!checks.isOutOfTime()) options.onDoubt?.(failure, kills.length)
-  while (judge.doubted.length && !checks.isOutOfTime() && await makeReady(judge)) {
+  while (
+    judge.doubted.length &&
+    !checks.isOutOfTime() &&
+    (await makeReady(judge))
+  ) {
     const [{ mutation }] = judge.doubted
     const verdict = await runMutant(judge, mutation)
-    const hasPassed =
-      !judge.hasGivenUp && (await checkOriginal(judge)).passed
-    settle(judge, { mutation }, hasPassed
-      ? whenOriginalPassed(judge, verdict) : whenItFailed(judge, verdict))
+    const hasPassed = !judge.hasGivenUp && (await checkOriginal(judge)).passed
+    settle(
+      judge,
+      { mutation },
+      hasPassed
+        ? whenOriginalPassed(judge, verdict)
+        : whenItFailed(judge, verdict)
+    )
     judge.doubted.shift()
   }
   if (judge.hasGivenUp || !checks.isOutOfTime()) return
@@ -167,29 +182,41 @@ async function judgeAgain(judge, kills) {
 }
 
 function leaveAsTimeIsUp(judge) {
-  const { checks, doubted, work: { options } } = judge
+  const {
+    checks,
+    doubted,
+    work: { options }
+  } = judge
   if (!doubted.length) return
   options.onTimeUp?.(checks.failure, {
-    inconclusive: doubted.length, failures: checks.failures
+    inconclusive: doubted.length,
+    failures: checks.failures
   })
   leaveInDoubt(judge, TIME_UP)
 }
 
 function leaveInDoubt(judge, ending) {
   for (const { mutation, verdict, failure } of judge.doubted.splice(0))
-    settle(judge, { mutation }, inconclusive(whyNotShown(verdict, failure) + ending))
+    settle(
+      judge,
+      { mutation },
+      inconclusive(whyNotShown(verdict, failure) + ending)
+    )
 }
 
 function whenOriginalPassed({ checks, work: { options } }, verdict) {
   const ms = wasStopped(verdict) && checks.msPastTimeout()
   if (!ms) return verdict
-  return inconclusive(`its run was stopped after ${options.timeout} ms, and the `
-    + `tests take longer on the original source too: ${ms} ms`)
+  return inconclusive(
+    `its run was stopped after ${options.timeout} ms, and the ` +
+      `tests take longer on the original source too: ${ms} ms`
+  )
 }
 
 function whenItFailed({ checks }, verdict) {
   return isKilled(verdict)
-    ? inconclusive(whyNotShown(verdict, checks.failure)) : verdict
+    ? inconclusive(whyNotShown(verdict, checks.failure))
+    : verdict
 }
 
 /** What the run came to is told too where the report would no longer show it. */
@@ -203,16 +230,26 @@ function whyNotShown({ status }, failure) {
  * mutants left are run by none. Runs going on the others end as usual.
  */
 function giveUp(judge) {
-  const { doubted, isOutOfTime, work: { queue, options } } = judge
+  const {
+    doubted,
+    isOutOfTime,
+    work: { queue, options }
+  } = judge
   const notRun = queue.splice(0).reverse()
   if (!doubted.length && !notRun.length) return
   const { failure, failures } = judge.checks
   options.onGivenUp?.(failure, {
-    inconclusive: doubted.length, notRun: notRun.length, failures, isOutOfTime
+    inconclusive: doubted.length,
+    notRun: notRun.length,
+    failures,
+    isOutOfTime
   })
-  leaveInDoubt(judge, isOutOfTime ? TIME_UP : '')
-  const error = `not run: ${whyNoneIsJudged(failure)}` + (isOutOfTime
-    ? `, and the time to judge mutants again was up ${LONGER}` : '')
+  leaveInDoubt(judge, isOutOfTime ? TIME_UP : "")
+  const error =
+    `not run: ${whyNoneIsJudged(failure)}` +
+    (isOutOfTime
+      ? `, and the time to judge mutants again was up ${LONGER}`
+      : "")
   for (const mutation of notRun)
     settle(judge, { mutation }, { status: STATUS.ERROR, error })
 }

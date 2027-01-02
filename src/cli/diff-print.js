@@ -2,14 +2,16 @@
  * Display formatting for mutation diff reports.
  */
 
-import { isAlive, isKilled } from '../core/mutation-status.js'
-import { accountFor } from '../core/run-account.js'
-import { scoreDelta } from './compare-reports.js'
-import { HEADER_SEPARATOR } from './shared.js'
+import { isAlive, isKilled } from "../core/mutation-status.js"
+import { accountFor } from "../core/run-account.js"
+import { scoreDelta } from "./compare-reports.js"
+import { HEADER_SEPARATOR } from "./shared.js"
 
 export function printDiffReport(
   { beforeFile, afterFile, before, after, broken, allBroken, notices },
-  changes, fileDeltas, out
+  changes,
+  fileDeltas,
+  out
 ) {
   out.log(`\n${HEADER_SEPARATOR}`)
   out.log(`MUTATION DIFF`)
@@ -20,10 +22,10 @@ export function printDiffReport(
   printDiffSummary(out, before, after)
   printBroken(out, broken)
   printNotices(out, notices)
-  printCategory(out, '✓ NEWLY KILLED', changes.newlyKilled)
-  printCategory(out, '✗ REGRESSIONS', changes.regressions)
-  printCategory(out, '? NO VERDICT ANY MORE', changes.undecided)
-  printCategory(out, '? NOT COMPARED', changes.notCompared)
+  printCategory(out, "✓ NEWLY KILLED", changes.newlyKilled)
+  printCategory(out, "✗ REGRESSIONS", changes.regressions)
+  printCategory(out, "? NO VERDICT ANY MORE", changes.undecided)
+  printCategory(out, "? NOT COMPARED", changes.notCompared)
   printNewMutants(out, changes.newMutants)
   printRemovedMutants(out, changes.removedMutants)
   printAllBroken(out, allBroken)
@@ -37,26 +39,26 @@ function printDiffSummary(out, before, after) {
   const delta = scoreDelta(bStats.score, aStats.score)
 
   out.log(
-    `Overall: ${formatScore(bStats.score)} → ${formatScore(aStats.score)}`
-    + (delta === null ? '' : ` (${formatSigned(delta)}%)`)
+    `Overall: ${formatScore(bStats.score)} → ${formatScore(aStats.score)}` +
+      (delta === null ? "" : ` (${formatSigned(delta)}%)`)
   )
   out.log(`Mutations: ${bStats.total} → ${aStats.total}`)
   out.log(
-    `Killed: ${bStats.killed} → ${aStats.killed}`
-    + `  |  Survived: ${bStats.survived} → ${aStats.survived}`
+    `Killed: ${bStats.killed} → ${aStats.killed}` +
+      `  |  Survived: ${bStats.survived} → ${aStats.survived}`
   )
 }
 
 function printBroken(out, { before, after }) {
   if (!before && !after) return
-  const [from, to] = [before, after].map(count => count ?? 'not counted')
+  const [from, to] = [before, after].map(count => count ?? "not counted")
   out.log(`Broken: ${from} → ${to} (did not parse, so not run)`)
 }
 
 function printNotices(out, notices) {
   if (!notices.length) return
-  out.log(`\n${notices.join('\n')}`)
-  out.log('Such a kill is not compared with what a later version found.')
+  out.log(`\n${notices.join("\n")}`)
+  out.log("Such a kill is not compared with what a later version found.")
 }
 
 function printCategory(out, label, results) {
@@ -68,12 +70,13 @@ function printCategory(out, label, results) {
 
 function printNewMutants(out, newMutants) {
   if (!newMutants.length) return
-  const { total, killed, survived } =
-    accountFor({ 'new mutants': { mutants: newMutants } })
+  const { total, killed, survived } = accountFor({
+    "new mutants": { mutants: newMutants }
+  })
   const undecided = total - killed - survived
   out.log(
-    `\n+ NEW MUTANTS: ${total} (${killed} killed, ${survived} survived`
-    + (undecided ? `, ${undecided} without a verdict)` : ')')
+    `\n+ NEW MUTANTS: ${total} (${killed} killed, ${survived} survived` +
+      (undecided ? `, ${undecided} without a verdict)` : ")")
   )
   for (const mutant of newMutants)
     if (!isKilled(mutant)) printNewMutant(out, mutant)
@@ -81,7 +84,7 @@ function printNewMutants(out, newMutants) {
 
 function printNewMutant(out, mutant) {
   const { file, line, name } = mutant
-  const verdict = isAlive(mutant) ? 'SURVIVED' : 'NO VERDICT'
+  const verdict = isAlive(mutant) ? "SURVIVED" : "NO VERDICT"
   out.log(`  ${file}:${line} ${name} — ${verdict}`)
 }
 
@@ -92,8 +95,9 @@ function printRemovedMutants(out, removedMutants) {
 
 function printAllBroken(out, allBroken) {
   if (!allBroken.length) return
-  out.log('\n✗ ALL BROKEN: NO MUTANT PARSES, SO NOT TESTED'
-    + ` (${allBroken.length})`)
+  out.log(
+    "\n✗ ALL BROKEN: NO MUTANT PARSES, SO NOT TESTED" + ` (${allBroken.length})`
+  )
   for (const file of allBroken) out.log(`  ${file}`)
 }
 
@@ -101,27 +105,25 @@ function printFileDeltas(out, fileDeltas) {
   if (!fileDeltas.length) return
   fileDeltas.sort((a, b) => b.delta - a.delta)
   out.log(`\nPER-FILE CHANGES:`)
-  for (const delta of fileDeltas)
-    printFileDelta(out, delta)
+  for (const delta of fileDeltas) printFileDelta(out, delta)
 }
 
 function printFileDelta(out, { label, file, after, before, delta }) {
-  if (label === 'NEW')
-    out.log(`  ${file}: NEW (${formatScore(after)})`)
-  else if (label === 'REMOVED')
+  if (label === "NEW") out.log(`  ${file}: NEW (${formatScore(after)})`)
+  else if (label === "REMOVED")
     out.log(`  ${file}: REMOVED (was ${formatScore(before)})`)
   else
     out.log(
-      `  ${file}: ${formatScore(before)} → ${formatScore(after)}`
-      + (delta === null ? '' : ` (${delta.toFixed(1)}%)`)
+      `  ${file}: ${formatScore(before)} → ${formatScore(after)}` +
+        (delta === null ? "" : ` (${delta.toFixed(1)}%)`)
     )
 }
 
 function formatScore(score) {
-  return score === null ? 'no score' : `${score.toFixed(1)}%`
+  return score === null ? "no score" : `${score.toFixed(1)}%`
 }
 
 function formatSigned(value) {
-  const sign = value >= 0 ? '+' : ''
+  const sign = value >= 0 ? "+" : ""
   return `${sign}${value.toFixed(1)}`
 }

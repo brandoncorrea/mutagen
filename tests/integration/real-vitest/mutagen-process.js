@@ -8,11 +8,11 @@
  * mutagen leaves goes with the project.
  */
 
-import { execFileSync, spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { setTimeout as sleep } from 'node:timers/promises'
+import { execFileSync, spawn } from "node:child_process"
+import { once } from "node:events"
+import { setTimeout as sleep } from "node:timers/promises"
 
-const BIN = 'node_modules/@bwawan/mutagen/src/bin/mutagen.js'
+const BIN = "node_modules/@bwawan/mutagen/src/bin/mutagen.js"
 
 /**
  * How long mutagen's own processes have to end once it has exited. A
@@ -41,7 +41,7 @@ const END_POLL_MS = 50
  * mutagen's, and the check leaves it alone, as mutagen's worker tracker
  * does (src/runners/vitest-workers.js).
  */
-const VITEST_WATCHDOG = '/vitest/dist/workers/watchdog.js'
+const VITEST_WATCHDOG = "/vitest/dist/workers/watchdog.js"
 
 /**
  * Resolves, once mutagen has exited, to its exit code, its output, and
@@ -51,16 +51,16 @@ const VITEST_WATCHDOG = '/vitest/dist/workers/watchdog.js'
  * the watchdog kills it (see END_LIMIT_MS).
  */
 export async function runMutagen(project, args) {
-  const child = spawn(process.execPath, ['--no-env-file', BIN, ...args], {
+  const child = spawn(process.execPath, ["--no-env-file", BIN, ...args], {
     cwd: project.root,
-    env: { ...process.env, TMPDIR: project.resolve('..') },
+    env: { ...process.env, TMPDIR: project.resolve("..") },
     detached: true,
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: ["ignore", "pipe", "pipe"]
   })
   project.ownProcessGroup(child.pid)
   const output = collectOutput(child)
   // 'close' comes once mutagen has exited and its output has all been read
-  const [exitCode] = await once(child, 'close')
+  const [exitCode] = await once(child, "close")
   return {
     exitCode,
     ...output(),
@@ -71,8 +71,8 @@ export async function runMutagen(project, args) {
 function collectOutput(child) {
   const stdout = []
   const stderr = []
-  child.stdout.on('data', chunk => stdout.push(chunk))
-  child.stderr.on('data', chunk => stderr.push(chunk))
+  child.stdout.on("data", chunk => stdout.push(chunk))
+  child.stderr.on("data", chunk => stderr.push(chunk))
   return () => ({
     stdout: Buffer.concat(stdout).toString(),
     stderr: Buffer.concat(stderr).toString()
@@ -99,10 +99,9 @@ function hasOwnProcessesIn(group) {
 
 /** The command lines of the processes in the group, as ps lists them. */
 function commandsIn(group) {
-  return execFileSync('ps', ['-A', '-o', 'pgid=,args='], { encoding: 'utf-8' })
-    .split('\n')
+  return execFileSync("ps", ["-A", "-o", "pgid=,args="], { encoding: "utf-8" })
+    .split("\n")
     .map(line => line.trim().match(/^(\d+)\s+(.*)$/))
     .filter(match => match && Number(match[1]) === group)
     .map(([, , command]) => command)
 }
-

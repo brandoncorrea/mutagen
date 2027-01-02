@@ -3,23 +3,23 @@
  * against the parser alone, so that it doesn't go by what the engine takes
  * for a mutant that parses.
  */
-import { globSync, readFileSync } from 'node:fs'
-import { extname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { expect } from 'vitest'
+import { globSync, readFileSync } from "node:fs"
+import { extname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { expect } from "vitest"
 
-import { parse } from '@babel/parser'
+import { parse } from "@babel/parser"
 
-import { generateMutations } from '../../src/core/ast-engine.js'
-import { javascript } from '../../src/core/ast-mutators.js'
+import { generateMutations } from "../../src/core/ast-engine.js"
+import { javascript } from "../../src/core/ast-mutators.js"
 
-const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+const ROOT = fileURLToPath(new URL("../..", import.meta.url))
 
 const PLUGINS = {
-  '.js': ['jsx'],
-  '.jsx': ['jsx'],
-  '.ts': ['typescript'],
-  '.tsx': ['typescript', 'jsx']
+  ".js": ["jsx"],
+  ".jsx": ["jsx"],
+  ".ts": ["typescript"],
+  ".tsx": ["typescript", "jsx"]
 }
 
 /** The project's files that match, by their paths in it. */
@@ -27,11 +27,13 @@ export const projectFiles = pattern => globSync(pattern, { cwd: ROOT })
 
 /** The file's text, its mutants, and those the engine refused. */
 export function mutantsOf(path) {
-  const source = readFileSync(join(ROOT, path), 'utf-8')
+  const source = readFileSync(join(ROOT, path), "utf-8")
   const broken = []
   const mutations = generateMutations(source, javascript, {
     sourceFile: path,
-    onParseError: error => { throw error },
+    onParseError: error => {
+      throw error
+    },
     onBrokenMutant: mutant => broken.push(mutant)
   })
   return { source, mutations, broken }
@@ -49,7 +51,7 @@ export function expectSoundMutants(path) {
 
 function parses({ source }, path) {
   try {
-    parse(source, { sourceType: 'module', plugins: PLUGINS[extname(path)] })
+    parse(source, { sourceType: "module", plugins: PLUGINS[extname(path)] })
     return true
   } catch {
     return false

@@ -3,23 +3,26 @@
  * Tracks file hashes to skip unchanged sources between runs.
  */
 
-import { readFileSync, existsSync } from 'node:fs'
-import { createHash } from 'node:crypto'
-import { resolve } from 'node:path'
+import { readFileSync, existsSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { resolve } from "node:path"
 
-import { isAlive, isKilled } from '../core/mutation-status.js'
-import { readReport } from '../core/read-report.js'
-import { untestedEntry, writeStructuredReportFile } from '../core/report-data.js'
+import { isAlive, isKilled } from "../core/mutation-status.js"
+import { readReport } from "../core/read-report.js"
 import {
-  accountFor, SOURCE_STATUS, sourceStatus
-} from '../core/run-account.js'
-import { hasUnsoundKill } from './earlier-version.js'
+  untestedEntry,
+  writeStructuredReportFile
+} from "../core/report-data.js"
+import { accountFor, SOURCE_STATUS, sourceStatus } from "../core/run-account.js"
+import { hasUnsoundKill } from "./earlier-version.js"
 import {
-  computeDeltas, printAllCachedSummary, printIncrementalHeader,
+  computeDeltas,
+  printAllCachedSummary,
+  printIncrementalHeader,
   printIncrementalSummary
-} from './incremental-report.js'
-import { displayPath } from './shared.js'
-import { printScoreLine } from './summary.js'
+} from "./incremental-report.js"
+import { displayPath } from "./shared.js"
+import { printScoreLine } from "./summary.js"
 
 const HASH_PREFIX_LENGTH = 16
 
@@ -46,7 +49,10 @@ export async function runIncremental(config, jsonOutput, timeout, out) {
   const sources = [...config.sources, ...Object.keys(leftOut)]
   const previous = loadPreviousReport(reportPath, out)
   const classification = classifyAllSources(
-    sources, testSources, previous, leftOut
+    sources,
+    testSources,
+    previous,
+    leftOut
   )
   const { changedSources } = classification
   const cached = cachedEntries(previous, classification)
@@ -58,26 +64,27 @@ export async function runIncremental(config, jsonOutput, timeout, out) {
   const { files: fresh } = changedSources.length
     ? await runBatch(false, timeout, changedSources, {
         onFileComplete: freshSoFar =>
-          jsonOutput !== '-'
-          && writeReport?.(entriesOf(sources, freshSoFar, notRun))
+          jsonOutput !== "-" &&
+          writeReport?.(entriesOf(sources, freshSoFar, notRun))
       })
     : NOTHING_RUN
-  const account =
-    accountFor(entriesOf(sources, fresh, notRun), config.minScore)
+  const account = accountFor(entriesOf(sources, fresh, notRun), config.minScore)
 
   if (writeReport) {
     const { previousReport } = previous
     writeReport(
-      account.files, computeDeltas(previousReport, fresh, classification))
+      account.files,
+      computeDeltas(previousReport, fresh, classification)
+    )
     printScoreLine(out, account, reportPath)
   }
 
   if (changedSources.length || account.leftOut)
     printIncrementalSummary(out, account, {
-      fresh: accountFor(fresh), cached: accountFor(cached)
+      fresh: accountFor(fresh),
+      cached: accountFor(cached)
     })
-  else
-    printAllCachedSummary(out, account)
+  else printAllCachedSummary(out, account)
 
   return account
 }
@@ -93,7 +100,9 @@ function reportWriter(config, jsonOutput, classification) {
   }
   return (files, deltas) =>
     writeStructuredReportFile(config.reportPath, files, {
-      deltas, hashes, minScore: config.minScore
+      deltas,
+      hashes,
+      minScore: config.minScore
     })
 }
 
@@ -102,28 +111,32 @@ function reportWriter(config, jsonOutput, classification) {
  * report has no result of them: no run has shown anything of them.
  */
 function leftOutEntries(entries, classification) {
-  return Object.fromEntries(classification.leftOut.map(path => {
-    const entry = entries[path]
-    return [path, { ...entry, reason: `${entry.reason}, ${NO_RESULT}` }]
-  }))
+  return Object.fromEntries(
+    classification.leftOut.map(path => {
+      const entry = entries[path]
+      return [path, { ...entry, reason: `${entry.reason}, ${NO_RESULT}` }]
+    })
+  )
 }
 
-const NO_RESULT = 'with no result in the last report'
+const NO_RESULT = "with no result in the last report"
 
 /** Names the sources left out that no run has judged, if there are any. */
 export function noteOnUnjudged({ files }) {
-  const paths = Object.keys(files)
-    .filter(path => sourceStatus(files[path]) === SOURCE_STATUS.LEFT_OUT)
+  const paths = Object.keys(files).filter(
+    path => sourceStatus(files[path]) === SOURCE_STATUS.LEFT_OUT
+  )
   if (paths.length)
-    return `Left out ${NO_RESULT}: ${paths.join(', ')}.`
-      + ' This run shows nothing of them.'
-      + ' To judge them, run without --changed.'
+    return (
+      `Left out ${NO_RESULT}: ${paths.join(", ")}.` +
+      " This run shows nothing of them." +
+      " To judge them, run without --changed."
+    )
 }
 
 /** The last report's entries of the sources that don't run again. */
 function cachedEntries({ files }, { unchangedSources }) {
-  return Object.fromEntries(
-    unchangedSources.map(path => [path, files[path]]))
+  return Object.fromEntries(unchangedSources.map(path => [path, files[path]]))
 }
 
 /**
@@ -132,18 +145,26 @@ function cachedEntries({ files }, { unchangedSources }) {
  * written before the run ends says so.
  */
 function entriesOf(sources, fresh, notRun) {
-  return Object.fromEntries(sources.map(displayPath).map(path =>
-    [path, fresh[path] ?? notRun[path] ?? NOT_RUN_ENTRY]))
+  return Object.fromEntries(
+    sources
+      .map(displayPath)
+      .map(path => [path, fresh[path] ?? notRun[path] ?? NOT_RUN_ENTRY])
+  )
 }
 
 const NOT_RUN_ENTRY = untestedEntry(
-  SOURCE_STATUS.NOT_RUN, 'the run ended before it reached this source')
+  SOURCE_STATUS.NOT_RUN,
+  "the run ended before it reached this source"
+)
 
 function classifyAllSources(sources, testSources, previous, leftOut) {
-  const { currentTestHashes, changedTestFiles } =
-    hashTestFiles(testSources, previous.testHashes)
+  const { currentTestHashes, changedTestFiles } = hashTestFiles(
+    testSources,
+    previous.testHashes
+  )
   const testInvalidated = findTestInvalidatedSources(
-    changedTestFiles, previous.files
+    changedTestFiles,
+    previous.files
   )
   const { files } = previous
   const unsound = Object.keys(files).filter(path => hasUnsoundKill(files[path]))
@@ -168,9 +189,9 @@ function classifyAllSources(sources, testSources, previous, leftOut) {
  */
 function rerunReasons({ testInvalidated, unsound, undecided }) {
   const reasons = new Map()
-  for (const source of testInvalidated) reasons.set(source, 'testChanges')
-  for (const source of unsound) reasons.set(source, 'unsoundKills')
-  for (const source of undecided) reasons.set(source, 'noVerdict')
+  for (const source of testInvalidated) reasons.set(source, "testChanges")
+  for (const source of unsound) reasons.set(source, "unsoundKills")
+  for (const source of undecided) reasons.set(source, "noVerdict")
   return reasons
 }
 
@@ -188,14 +209,15 @@ function classifySources(sources, last) {
     rerun: { testChanges: 0, unsoundKills: 0, noVerdict: 0 }
   }
 
-  for (const source of sources)
-    classifySource(classification, source, last)
+  for (const source of sources) classifySource(classification, source, last)
 
   return classification
 }
 
 function classifySource(
-  classification, source, { canLeaveOut, previousHashes, reasons }
+  classification,
+  source,
+  { canLeaveOut, previousHashes, reasons }
 ) {
   const relPath = displayPath(source)
   const hash = hashFile(resolve(source))
@@ -203,10 +225,8 @@ function classifySource(
 
   const isChanged = previousHashes[relPath] !== hash
   const reason = reasons.get(relPath)
-  if (!isChanged && !reason)
-    classification.unchangedSources.push(relPath)
-  else if (canLeaveOut(relPath))
-    classification.leftOut.push(relPath)
+  if (!isChanged && !reason) classification.unchangedSources.push(relPath)
+  else if (canLeaveOut(relPath)) classification.leftOut.push(relPath)
   else {
     classification.changedSources.push(source)
     if (!isChanged) classification.rerun[reason]++
@@ -234,8 +254,9 @@ function hadResult({ files, isUnusable }, path) {
   if (isUnusable) return true
   if (!Object.hasOwn(files, path)) return false
   const { status, skipped, maybeUnparsed } = files[path]
-  return status !== SOURCE_STATUS.LEFT_OUT || skipped > 0
-    || Boolean(maybeUnparsed)
+  return (
+    status !== SOURCE_STATUS.LEFT_OUT || skipped > 0 || Boolean(maybeUnparsed)
+  )
 }
 
 function hashTestFiles(testSources, previousTestHashes) {
@@ -258,9 +279,9 @@ function hashTestFile(result, previousTestHashes, testFile) {
 }
 
 function hashFile(filePath) {
-  return createHash('sha256')
+  return createHash("sha256")
     .update(readFileSync(filePath))
-    .digest('hex')
+    .digest("hex")
     .slice(0, HASH_PREFIX_LENGTH)
 }
 
@@ -288,8 +309,10 @@ function findTestInvalidatedSources(changedTestFiles, previousFiles) {
  * again whatever changed (findUndecidedSources).
  */
 function isInvalidatedMutant(mutant, changedTestAbs) {
-  return mutant.killedBy?.some(testPath => changedTestAbs.has(testPath))
-    || isAlive(mutant)
+  return (
+    mutant.killedBy?.some(testPath => changedTestAbs.has(testPath)) ||
+    isAlive(mutant)
+  )
 }
 
 /**
@@ -310,8 +333,11 @@ function isDecided(entry) {
   // An earlier version gave no status, and wrote a source that it couldn't
   // parse, or whose mutants it left out, as one with nothing to mutate
   if (status === SOURCE_STATUS.NO_MUTANTS) return true
-  return sourceStatus(entry) === SOURCE_STATUS.JUDGED
-    && !skipped && Boolean(mutants?.every(hasVerdict))
+  return (
+    sourceStatus(entry) === SOURCE_STATUS.JUDGED &&
+    !skipped &&
+    Boolean(mutants?.every(hasVerdict))
+  )
 }
 
 const hasVerdict = mutant => isKilled(mutant) || isAlive(mutant)

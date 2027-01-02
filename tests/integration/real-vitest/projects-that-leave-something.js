@@ -15,7 +15,7 @@ const replacing = (name, types, original, replacement) => ({
 
 export default {
   mutators: [
-    ${mutators.join(',\n    ')}
+    ${mutators.join(",\n    ")}
   ],
   include: ['src/**/*.js'],
   createRunner: ${createRunner},
@@ -28,7 +28,7 @@ export default {
  * time, which has no abort() and no preflight, as the Jest runner has none.
  */
 export const RUNNERS = {
-  warm: 'createVitestRunner',
+  warm: "createVitestRunner",
   cold: `(sourceFile, options) =>
     createVitestRunner(sourceFile, { ...options, warm: false })`
 }
@@ -65,9 +65,9 @@ export function withLock(path, work) {
  * run against it leave the lock held, on which the tests of any run after it
  * fail, against the original too.
  */
-export function projectWhoseSurvivorKeepsTheLock({ place, runner = 'warm' }) {
+export function projectWhoseSurvivorKeepsTheLock({ place, runner = "warm" }) {
   return {
-    'mutagen.config.js': configWith({
+    "mutagen.config.js": configWith({
       mutators: [
         "replacing('keeps the lock', ['CallExpression'], 'rmSync(path)', '0')",
         "replacing('a higher limit', ['NumericLiteral'], '10', '11')",
@@ -75,15 +75,18 @@ export function projectWhoseSurvivorKeepsTheLock({ place, runner = 'warm' }) {
       ],
       createRunner: RUNNERS[runner]
     }),
-    'vitest.config.js': 'export default {}\n',
-    'src/lock.js': `${WITH_LOCK}
+    "vitest.config.js": "export default {}\n",
+    "src/lock.js": `${WITH_LOCK}
 export const limit = n => Math.min(n, 10)
 `,
-    'tests/lock.test.js': lockTest(place, `it('does the work', () => {
+    "tests/lock.test.js": lockTest(
+      place,
+      `it('does the work', () => {
   let isDone = false
   subject.withLock(LOCK, () => { isDone = true })
   expect(isDone).toBe(true)
-})`)
+})`
+    )
   }
 }
 
@@ -93,7 +96,7 @@ export const limit = n => Math.min(n, 10)
  */
 export function projectWhoseLoopKeepsTheLock({ place, runner }) {
   return {
-    'mutagen.config.js': configWith({
+    "mutagen.config.js": configWith({
       mutators: [
         "replacing('loops', ['UpdateExpression'], 'n--', 'n')",
         "replacing('a higher limit', ['NumericLiteral'], '10', '11')"
@@ -101,8 +104,8 @@ export function projectWhoseLoopKeepsTheLock({ place, runner }) {
       createRunner: RUNNERS[runner],
       timeout: 4000
     }),
-    'vitest.config.js': 'export default {}\n',
-    'src/lock.js': `${WITH_LOCK}
+    "vitest.config.js": "export default {}\n",
+    "src/lock.js": `${WITH_LOCK}
 export function countDown(from) {
   let n = from
   while (n > 0) n--
@@ -111,11 +114,14 @@ export function countDown(from) {
 
 export const limit = n => Math.min(n, 10)
 `,
-    'tests/lock.test.js': lockTest(place, `it('counts down', () => {
+    "tests/lock.test.js": lockTest(
+      place,
+      `it('counts down', () => {
   let left
   subject.withLock(LOCK, () => { left = subject.countDown(3) })
   expect(left).toBe(0)
-})`)
+})`
+    )
   }
 }
 
@@ -126,7 +132,7 @@ export const limit = n => Math.min(n, 10)
  */
 export function projectWhoseSetupKeepsTheLock() {
   return {
-    'mutagen.config.js': configWith({
+    "mutagen.config.js": configWith({
       mutators: [
         "replacing('keeps the lock', ['CallExpression'], 'free()', '0')",
         "replacing('a higher limit', ['NumericLiteral'], '10', '11')",
@@ -135,8 +141,9 @@ export function projectWhoseSetupKeepsTheLock() {
       createRunner: RUNNERS.warm,
       timeout: 4000
     }),
-    'vitest.config.js': "export default { test: { globalSetup: './setup.js' } }\n",
-    'setup.js': `import { createServer } from 'node:http'
+    "vitest.config.js":
+      "export default { test: { globalSetup: './setup.js' } }\n",
+    "setup.js": `import { createServer } from 'node:http'
 
 let server
 
@@ -155,7 +162,7 @@ export function teardown() {
   server.close()
 }
 `,
-    'src/lock.js': `export async function withLock(take, free) {
+    "src/lock.js": `export async function withLock(take, free) {
   if (await take() === 'held') throw new Error('the lock is held')
   await free()
 }
@@ -168,7 +175,7 @@ export function countDown(from) {
   return n
 }
 `,
-    'tests/lock.test.js': `import { expect, inject, it } from 'vitest'
+    "tests/lock.test.js": `import { expect, inject, it } from 'vitest'
 import { countDown, withLock } from '../src/lock.js'
 
 const ask = async path => (await fetch(inject('lock') + path)).text()
@@ -185,7 +192,7 @@ it('counts down', () => expect(countDown(3)).toBe(0))
  */
 export function projectSlowerThanItsTimeout() {
   return {
-    'mutagen.config.js': configWith({
+    "mutagen.config.js": configWith({
       mutators: [
         "replacing('a lower limit', ['NumericLiteral'], '10', '9')",
         "replacing('a higher limit', ['NumericLiteral'], '10', '11')"
@@ -193,9 +200,9 @@ export function projectSlowerThanItsTimeout() {
       createRunner: RUNNERS.warm,
       timeout: 3000
     }),
-    'vitest.config.js': 'export default {}\n',
-    'src/limit.js': 'export const limit = n => Math.min(n, 10)\n',
-    'tests/limit.test.js': `import { expect, it } from 'vitest'
+    "vitest.config.js": "export default {}\n",
+    "src/limit.js": "export const limit = n => Math.min(n, 10)\n",
+    "tests/limit.test.js": `import { expect, it } from 'vitest'
 import { limit } from '../src/limit.js'
 
 it('lets through what is under the limit', () => expect(limit(10)).toBe(10))
@@ -211,16 +218,16 @@ it('takes its time', () => new Promise(resolve => setTimeout(resolve, 3500)))
  */
 export function projectWhoseTestCachesABuild() {
   return {
-    'mutagen.config.js': configWith({
+    "mutagen.config.js": configWith({
       mutators: [
         "replacing('a higher limit', ['NumericLiteral'], '10', '11')",
         "replacing('a lower limit', ['NumericLiteral'], '10', '9')"
       ],
       createRunner: RUNNERS.warm
     }),
-    'vitest.config.js': 'export default {}\n',
-    'src/limit.js': 'export const limit = n => Math.min(n, 10)\n',
-    'tests/limit.test.js': `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+    "vitest.config.js": "export default {}\n",
+    "src/limit.js": "export const limit = n => Math.min(n, 10)\n",
+    "tests/limit.test.js": `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'

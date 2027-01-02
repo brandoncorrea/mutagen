@@ -6,12 +6,12 @@
  *   createManualRunner({ patterns, sources, createRunner }).main()
  */
 
-import { prepareMutationConfig } from '../core/generate.js'
-import { resolveGlobs } from '../core/resolve-globs.js'
-import { runBatch } from './runner/index.js'
-import { runIncremental } from './incremental.js'
-import { defaultOut, displayPath } from './shared.js'
-import { checkedContext, incrementalConfig, run } from './dispatch.js'
+import { prepareMutationConfig } from "../core/generate.js"
+import { resolveGlobs } from "../core/resolve-globs.js"
+import { runBatch } from "./runner/index.js"
+import { runIncremental } from "./incremental.js"
+import { defaultOut, displayPath } from "./shared.js"
+import { checkedContext, incrementalConfig, run } from "./dispatch.js"
 
 /**
  * Create a manual mutation runner with project-specific config.
@@ -46,8 +46,8 @@ export function createManualRunner(config) {
     skipNodes,
     createRunner,
     copyAnyway,
-    reportDir = 'reports/mutation',
-    reportFile = 'manual-report.json',
+    reportDir = "reports/mutation",
+    reportFile = "manual-report.json",
     timeout: configTimeout,
     preflightTimeout: configPreflightTimeout,
     out = defaultOut()
@@ -75,18 +75,30 @@ export function createManualRunner(config) {
 
   return {
     async runBatch(jsonOutput, timeout, sourcesToRun) {
-      const context = checkedContext(runContext, sourcesToRun
-        ? { sourceFiles: sourcesToRun, jsonOutput }
-        : { allMode: true, jsonOutput })
+      const context = checkedContext(
+        runContext,
+        sourcesToRun
+          ? { sourceFiles: sourcesToRun, jsonOutput }
+          : { allMode: true, jsonOutput }
+      )
       return runBatch(
-        context, jsonOutput, timeout || configTimeout, sourcesToRun)
+        context,
+        jsonOutput,
+        timeout || configTimeout,
+        sourcesToRun
+      )
     },
     async runIncremental(jsonOutput, timeout) {
-      const context =
-        checkedContext(runContext, { incrementalMode: true, jsonOutput })
+      const context = checkedContext(runContext, {
+        incrementalMode: true,
+        jsonOutput
+      })
       return runIncremental(
-        incrementalConfig(context, jsonOutput), jsonOutput,
-        timeout || configTimeout, out)
+        incrementalConfig(context, jsonOutput),
+        jsonOutput,
+        timeout || configTimeout,
+        out
+      )
     },
     run: argv => run(runContext, argv),
     async main() {

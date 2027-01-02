@@ -8,7 +8,7 @@
  * statement of its kind, at its place.
  */
 
-import { nextToken } from './mutators/patches.js'
+import { nextToken } from "./mutators/patches.js"
 
 /** The statements among the nodes, in no order. */
 export function statementsAmong(nodes) {
@@ -21,16 +21,23 @@ function holdsSome({ body, cases, consequent, members }) {
 }
 
 function statementsIn({
-  type, directives, body, cases, consequent, alternate, members
+  type,
+  directives,
+  body,
+  cases,
+  consequent,
+  alternate,
+  members
 }) {
   const held = [directives, body, cases, consequent, alternate, members]
   const listed = held.filter(Array.isArray).flat()
-  const branches = type.endsWith('Statement')
+  const branches = type.endsWith("Statement")
     ? held.filter(each => !Array.isArray(each))
     : []
   return [
     ...listed.filter(isKept).map(statementOf),
-    ...branches.filter(isKept)
+    ...branches
+      .filter(isKept)
       .map(node => ({ ...statementOf(node), isBranch: true }))
   ]
 }
@@ -39,12 +46,12 @@ function statementsIn({
 // is empty, and Babel leaves a gap in the list for `namespace` with a keyword
 // after it
 function isKept(node) {
-  return node && node.type !== 'EmptyStatement'
+  return node && node.type !== "EmptyStatement"
 }
 
 /** A text alone on its line is a directive or not by what is before it. */
 function statementOf({ type, start, end }) {
-  const kind = type === 'Directive' ? 'ExpressionStatement' : type
+  const kind = type === "Directive" ? "ExpressionStatement" : type
   return { kind, start, end }
 }
 
@@ -57,8 +64,10 @@ export function untouchedBy(patch, statements) {
  * is not: what stands before its label is of the case before it.
  */
 function isOutside({ kind, start, end }, patch) {
-  return (end <= patch.start && end < patch.end)
-    || (start >= patch.end && (start > patch.start || kind === 'SwitchCase'))
+  return (
+    (end <= patch.start && end < patch.end) ||
+    (start >= patch.end && (start > patch.start || kind === "SwitchCase"))
+  )
 }
 
 /**
@@ -68,15 +77,18 @@ function isOutside({ kind, start, end }, patch) {
  * may end with more statements than it had.
  */
 export function lostFrom({ patch, text, nodes }, untouched) {
-  const inMutant =
-    new Map(statementsAmong(nodes).map(each => [each.start, each]))
+  const inMutant = new Map(
+    statementsAmong(nodes).map(each => [each.start, each])
+  )
 
   return untouched.filter(({ kind, start, end, isBranch }) => {
     const shift = shiftOf(start, patch)
     const same = inMutant.get(start + shift)
-    return same?.kind !== kind
-      || (same.isBranch && !isBranch)
-      || (kind !== 'SwitchCase' && !endsAt(same.end, end + shift, text))
+    return (
+      same?.kind !== kind ||
+      (same.isBranch && !isBranch) ||
+      (kind !== "SwitchCase" && !endsAt(same.end, end + shift, text))
+    )
   })
 }
 
@@ -100,15 +112,17 @@ function endsAt(actual, end, text) {
  * their order, and so are the lost ones among them.
  */
 export function withSemicolons(patch, { lost, statements, source }) {
-  const isBesideOne = statements.some(({ end }) =>
-    end <= patch.start && nextToken(source, end) >= patch.start)
+  const isBesideOne = statements.some(
+    ({ end }) => end <= patch.start && nextToken(source, end) >= patch.start
+  )
   const before = { ...patch, replacement: `;${patch.replacement}` }
   const ends = endsOfChange(patch, { lost, statements, source })
-  const ended = started => ends.map(end => ({
-    ...patch,
-    end,
-    replacement: `${started.replacement}${source.slice(patch.end, end)};`
-  }))
+  const ended = started =>
+    ends.map(end => ({
+      ...patch,
+      end,
+      replacement: `${started.replacement}${source.slice(patch.end, end)};`
+    }))
   return isBesideOne
     ? [before, ...ended(patch), ...ended(before)]
     : ended(patch)
@@ -119,7 +133,8 @@ export function withSemicolons(patch, { lost, statements, source }) {
  * or with what ends last before what is lost, a statement or the patch.
  */
 function endsOfChange(patch, { lost, statements, source }) {
-  const ends = statements.filter(each => !isOutside(each, patch))
+  const ends = statements
+    .filter(each => !isOutside(each, patch))
     .map(({ end }) => Math.max(end, patch.end))
   const innermost = ends.at(-1) ?? patch.end
   const next = lost.find(({ start }) => start >= patch.end)

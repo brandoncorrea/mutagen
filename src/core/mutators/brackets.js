@@ -16,15 +16,31 @@ const OPTIONAL_CHAIN = 16
 const TIGHTEST = 17
 
 const OPERATORS = {
-  '??': 3, '||': 3, '&&': 4,
-  '|': 5, '^': 6, '&': 7,
-  '==': 8, '!=': 8, '===': 8, '!==': 8,
-  '<': RELATIONAL, '>': RELATIONAL, '<=': RELATIONAL, '>=': RELATIONAL,
-  in: RELATIONAL, instanceof: RELATIONAL,
-  '<<': 10, '>>': 10, '>>>': 10,
-  '+': 11, '-': 11,
-  '*': 12, '/': 12, '%': 12,
-  '**': 13
+  "??": 3,
+  "||": 3,
+  "&&": 4,
+  "|": 5,
+  "^": 6,
+  "&": 7,
+  "==": 8,
+  "!=": 8,
+  "===": 8,
+  "!==": 8,
+  "<": RELATIONAL,
+  ">": RELATIONAL,
+  "<=": RELATIONAL,
+  ">=": RELATIONAL,
+  in: RELATIONAL,
+  instanceof: RELATIONAL,
+  "<<": 10,
+  ">>": 10,
+  ">>>": 10,
+  "+": 11,
+  "-": 11,
+  "*": 12,
+  "/": 12,
+  "%": 12,
+  "**": 13
 }
 
 const EXPRESSIONS = {
@@ -47,19 +63,19 @@ const EXPRESSIONS = {
 }
 
 function isOperation({ type }) {
-  return type === 'BinaryExpression' || type === 'LogicalExpression'
+  return type === "BinaryExpression" || type === "LogicalExpression"
 }
 
 function bindingOf(expression) {
   return isOperation(expression)
     ? OPERATORS[expression.operator]
-    : EXPRESSIONS[expression.type] ?? TIGHTEST
+    : (EXPRESSIONS[expression.type] ?? TIGHTEST)
 }
 
 /** What an operator asks of an operand: `**` groups from the right. */
 function askedByOperator({ operator, left }, operand) {
   const binding = OPERATORS[operator]
-  if (operator === '**') return operand === left ? UPDATE : binding
+  if (operator === "**") return operand === left ? UPDATE : binding
   return operand === left ? binding : binding + 1
 }
 
@@ -77,7 +93,7 @@ function askedAt(node, parent) {
   if (isOperation(parent)) return askedByOperator(parent, node)
   const { object, tag, superClass, callee, test, type } = parent
   if ([callee, object, tag, superClass].includes(node)) return TIGHTEST
-  if (type === 'ConditionalExpression' && test === node) return CONDITION
+  if (type === "ConditionalExpression" && test === node) return CONDITION
   return ASKED_BY_PARENT[type] ?? LOOSE
 }
 
@@ -91,22 +107,24 @@ export function isBracketed({ extra }) {
  */
 export function needsBrackets(expression, node, parent) {
   if (!parent || isBracketed(expression) || isBracketed(node)) return false
-  return bindingOf(expression) < askedAt(node, parent)
-    || mixesNullish(expression, parent)
-    || opensATag(expression, node, parent)
+  return (
+    bindingOf(expression) < askedAt(node, parent) ||
+    mixesNullish(expression, parent) ||
+    opensATag(expression, node, parent)
+  )
 }
 
-const TAGS = new Set(['JSXElement', 'JSXFragment'])
+const TAGS = new Set(["JSXElement", "JSXFragment"])
 
 /** `<a/> < b` reads as two elements side by side. */
 function opensATag({ type }, node, { operator, left }) {
-  return TAGS.has(type) && operator === '<' && left === node
+  return TAGS.has(type) && operator === "<" && left === node
 }
 
 /** `??` beside `&&` or `||` doesn't parse without brackets. */
 function mixesNullish(expression, parent) {
-  const isBoth = [expression, parent]
-    .every(({ type }) => type === 'LogicalExpression')
-  return isBoth
-    && (expression.operator === '??') !== (parent.operator === '??')
+  const isBoth = [expression, parent].every(
+    ({ type }) => type === "LogicalExpression"
+  )
+  return isBoth && (expression.operator === "??") !== (parent.operator === "??")
 }

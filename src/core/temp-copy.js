@@ -6,24 +6,22 @@
  * without touching the original source files (crash-safe).
  */
 
-import {
-  constants, copyFileSync, mkdirSync, realpathSync
-} from 'node:fs'
-import { join, relative } from 'node:path'
+import { constants, copyFileSync, mkdirSync, realpathSync } from "node:fs"
+import { join, relative } from "node:path"
 
-import { copyCommandFile } from './command-files.js'
-import { readCopyAnyway } from './copy-anyway.js'
-import { copyLink } from './copied-links.js'
-import { makeCopyFolder, removeAbandonedCopies } from './copy-folder.js'
-import { createSavedFiles, originIn } from './file-origin.js'
-import { stateOf } from './file-state.js'
-import { KIND } from './folder-entries.js'
-import { askWhatGitIgnores } from './git-ignored.js'
-import { keepFolder, putFolderBack } from './kept-folder.js'
-import { knowFolder } from './own-folder.js'
-import { contentsOf } from './project-contents.js'
-import { removeOrLeave } from './remove-all.js'
-import { whyWithout } from './source-in-copy.js'
+import { copyCommandFile } from "./command-files.js"
+import { readCopyAnyway } from "./copy-anyway.js"
+import { copyLink } from "./copied-links.js"
+import { makeCopyFolder, removeAbandonedCopies } from "./copy-folder.js"
+import { createSavedFiles, originIn } from "./file-origin.js"
+import { stateOf } from "./file-state.js"
+import { KIND } from "./folder-entries.js"
+import { askWhatGitIgnores } from "./git-ignored.js"
+import { keepFolder, putFolderBack } from "./kept-folder.js"
+import { knowFolder } from "./own-folder.js"
+import { contentsOf } from "./project-contents.js"
+import { removeOrLeave } from "./remove-all.js"
+import { whyWithout } from "./source-in-copy.js"
 
 /**
  * copyAnyway, a path or glob pattern from the project's root or a list of
@@ -39,8 +37,10 @@ import { whyWithout } from './source-in-copy.js'
  */
 export function createTempCopy(projectRoot, { copyAnyway } = {}) {
   const { isIgnored, problem } = askWhatGitIgnores(projectRoot)
-  const { entries, leftOut } = contentsOf(
-    projectRoot, { isIgnored, copyAnyway: readCopyAnyway(copyAnyway) })
+  const { entries, leftOut } = contentsOf(projectRoot, {
+    isIgnored,
+    copyAnyway: readCopyAnyway(copyAnyway)
+  })
   removeAbandonedCopies()
   const root = makeRoot()
   const saved = createSavedFiles()
@@ -49,7 +49,8 @@ export function createTempCopy(projectRoot, { copyAnyway } = {}) {
     saved.remove()
   }
   const keeper = orElse(cleanup, () =>
-    createKeeper(root, fill(root, entries, projectRoot), saved))
+    createKeeper(root, fill(root, entries, projectRoot), saved)
+  )
 
   function unresolve(tempPath) {
     return relative(root, tempPath)
@@ -83,11 +84,15 @@ function createKeeper(root, origins, saved) {
     keep(source) {
       checkIsThere()
       const origins = []
-      kept = keepFolder(root, (path, known) => {
-        const origin = (path !== source && known) || saved.save(path)
-        origins.push(origin)
-        return origin
-      }, kept)
+      kept = keepFolder(
+        root,
+        (path, known) => {
+          const origin = (path !== source && known) || saved.save(path)
+          origins.push(origin)
+          return origin
+        },
+        kept
+      )
       saved.keepOnly(origins)
     },
     putBack() {
@@ -126,7 +131,9 @@ function fill(root, entries, projectRoot) {
 }
 
 const MAKE = {
-  [KIND.FOLDER](path, { root }) { mkdirSync(join(root, path)) },
+  [KIND.FOLDER](path, { root }) {
+    mkdirSync(join(root, path))
+  },
   [KIND.FILE](path, { projectRoot, root }) {
     const from = join(projectRoot, path)
     const origin = originIn(from, stateOf(from))

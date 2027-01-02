@@ -15,9 +15,9 @@
  *   await pool.close()
  */
 
-import { closeRunner } from './close-runner.js'
-import { judgeMutants } from './judge-mutants.js'
-import { emptyOutcomes } from './outcomes.js'
+import { closeRunner } from "./close-runner.js"
+import { judgeMutants } from "./judge-mutants.js"
+import { emptyOutcomes } from "./outcomes.js"
 
 // Module-level tracking of active pools for process signal cleanup
 const activePools = new Set()
@@ -33,7 +33,9 @@ function onExit() {
   for (const pool of activePools) {
     pool.closed = true
     for (const runner of pool.runners)
-      try { runner.close() } catch {}
+      try {
+        runner.close()
+      } catch {}
   }
   activePools.clear()
 }
@@ -41,17 +43,17 @@ function onExit() {
 function installSignalHandlers() {
   if (handlersInstalled) return
   handlersInstalled = true
-  process.on('SIGTERM', onSignal)
-  process.on('SIGINT', onSignal)
-  process.on('exit', onExit)
+  process.on("SIGTERM", onSignal)
+  process.on("SIGINT", onSignal)
+  process.on("exit", onExit)
 }
 
 function removeSignalHandlers() {
   if (!handlersInstalled) return
   handlersInstalled = false
-  process.removeListener('SIGTERM', onSignal)
-  process.removeListener('SIGINT', onSignal)
-  process.removeListener('exit', onExit)
+  process.removeListener("SIGTERM", onSignal)
+  process.removeListener("SIGINT", onSignal)
+  process.removeListener("exit", onExit)
 }
 
 function trackPool(pool) {
@@ -61,8 +63,7 @@ function trackPool(pool) {
 
 function untrackPool(pool) {
   activePools.delete(pool)
-  if (!activePools.size)
-    removeSignalHandlers()
+  if (!activePools.size) removeSignalHandlers()
 }
 
 async function cleanupAllPools() {
@@ -109,7 +110,9 @@ export function createPool(poolOptions) {
     },
     async switchFile(sourceFile) {
       pool.sourceFile = sourceFile
-      await Promise.all(pool.runners.map(runner => runner.switchFile(sourceFile)))
+      await Promise.all(
+        pool.runners.map(runner => runner.switchFile(sourceFile))
+      )
     },
     /**
      * Resolves to preflightOf(runner) for each runner, in order: what its
@@ -131,18 +134,23 @@ async function runPool(pool, mutations, poolOptions, runOptions) {
   if (!mutations.length) return emptyOutcomes()
   await ensureRunners(pool, poolOptions)
   const outcomes = await judgeMutants(pool.runners, mutations, runOptions)
-  await Promise.all(pool.runners.filter(runner => !runner.isTrusted())
-    .map(runner => dropRunner(pool, runner)))
+  await Promise.all(
+    pool.runners
+      .filter(runner => !runner.isTrusted())
+      .map(runner => dropRunner(pool, runner))
+  )
   return outcomes
 }
 
 async function preflightRunners(pool, poolOptions, preflightOf) {
   await ensureRunners(pool, poolOptions)
-  return await Promise.all(pool.runners.map(async runner => {
-    const preflight = await preflightOf(runner)
-    if (!preflight.passed) await dropRunner(pool, runner)
-    return preflight
-  }))
+  return await Promise.all(
+    pool.runners.map(async runner => {
+      const preflight = await preflightOf(runner)
+      if (!preflight.passed) await dropRunner(pool, runner)
+      return preflight
+    })
+  )
 }
 
 async function closePool(pool) {
@@ -154,8 +162,9 @@ async function closePool(pool) {
 
 async function ensureRunners(pool, { createRunner, workerCount }) {
   const missing = workerCount - pool.runners.length
-  const runners = Array.from(
-    { length: missing }, () => createRunner(pool.sourceFile))
+  const runners = Array.from({ length: missing }, () =>
+    createRunner(pool.sourceFile)
+  )
   const created = await Promise.all(runners)
   pool.runners.push(...created)
 }

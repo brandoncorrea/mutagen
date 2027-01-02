@@ -29,19 +29,24 @@ export function runnerThatDidNotStart(error) {
  * telling an error never throws another.
  */
 export function textOf(error, told = new Set([error])) {
-  const textsOfNew = errors => errors.flatMap(another => {
-    if (told.has(another)) return []
-    told.add(another)
-    return [textOf(another, told)]
-  })
+  const textsOfNew = errors =>
+    errors.flatMap(another => {
+      if (told.has(another)) return []
+      told.add(another)
+      return [textOf(another, told)]
+    })
   return [
-    unlessUnreadable("an error that can't be read",
-      () => String(error?.stack || error) || "''"),
-    ...unlessUnreadable([], () => textsOfNew(errorsHeldBy(error)))
-      .map(text => `One of its errors:\n${text.replace(/^/gm, '  ')}`),
-    ...unlessUnreadable([], () => textsOfNew(causesOf(error)))
-      .map(text => `Caused by: ${text}`)
-  ].join('\n')
+    unlessUnreadable(
+      "an error that can't be read",
+      () => String(error?.stack || error) || "''"
+    ),
+    ...unlessUnreadable([], () => textsOfNew(errorsHeldBy(error))).map(
+      text => `One of its errors:\n${text.replace(/^/gm, "  ")}`
+    ),
+    ...unlessUnreadable([], () => textsOfNew(causesOf(error))).map(
+      text => `Caused by: ${text}`
+    )
+  ].join("\n")
 }
 
 function errorsHeldBy(error) {
@@ -53,5 +58,9 @@ function causesOf(error) {
 }
 
 function unlessUnreadable(otherwise, read) {
-  try { return read() } catch { return otherwise }
+  try {
+    return read()
+  } catch {
+    return otherwise
+  }
 }

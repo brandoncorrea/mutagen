@@ -1,7 +1,11 @@
 /** Fields of a node that are objects and hold no node, or only comments. */
 const WITHOUT_NODES = new Set([
-  'loc', 'range', 'extra',
-  'leadingComments', 'innerComments', 'trailingComments'
+  "loc",
+  "range",
+  "extra",
+  "leadingComments",
+  "innerComments",
+  "trailingComments"
 ])
 
 export function childrenOf(node) {
@@ -25,12 +29,12 @@ export function nodesIn(node) {
 function forEachChild(node, visit) {
   for (const key of Object.keys(node)) {
     const value = node[key]
-    if (!value || typeof value !== 'object' || WITHOUT_NODES.has(key)) continue
+    if (!value || typeof value !== "object" || WITHOUT_NODES.has(key)) continue
     if (!Array.isArray(value)) visitNode(value, visit)
     else for (const each of value) visitNode(each, visit)
   }
 }
 
 function visitNode(value, visit) {
-  if (typeof value?.type === 'string') visit(value)
+  if (typeof value?.type === "string") visit(value)
 }

@@ -4,7 +4,7 @@
  * leave it out.
  */
 
-import picomatch from 'picomatch'
+import picomatch from "picomatch"
 
 /**
  * names(path) is whether copyAnyway names the entry itself, and
@@ -19,9 +19,12 @@ export function readCopyAnyway(copyAnyway) {
   const startingPoints = patterns.map(pattern => picomatch.scan(pattern).base)
   return {
     names: picomatch(patterns),
-    mayNameIn: path => startingPoints.some(start => start === ''
-      ? !path.split('/').includes('node_modules')
-      : isInOrAt(start, path) || isInOrAt(path, start))
+    mayNameIn: path =>
+      startingPoints.some(start =>
+        start === ""
+          ? !path.split("/").includes("node_modules")
+          : isInOrAt(start, path) || isInOrAt(path, start)
+      )
   }
 }
 
@@ -32,13 +35,17 @@ export function readCopyAnyway(copyAnyway) {
 export function copyAnywayError(value) {
   const patterns = patternsOf(value)
   if (!patterns.every(isPattern))
-    return 'copyAnyway in the config must be a path or glob pattern, or a'
-      + ' list of them.'
+    return (
+      "copyAnyway in the config must be a path or glob pattern, or a" +
+      " list of them."
+    )
   const negation = patterns.findIndex(isNegation)
   if (negation !== -1)
-    return 'copyAnyway in the config names what to copy, but its pattern'
-      + ` ${negation + 1} begins with !, for what not to. Name only the files`
-      + ' to copy.'
+    return (
+      "copyAnyway in the config names what to copy, but its pattern" +
+      ` ${negation + 1} begins with !, for what not to. Name only the files` +
+      " to copy."
+    )
 }
 
 function patternsOf(value) {
@@ -46,7 +53,7 @@ function patternsOf(value) {
 }
 
 function isPattern(value) {
-  return typeof value === 'string' && value !== ''
+  return typeof value === "string" && value !== ""
 }
 
 /**
@@ -60,7 +67,7 @@ function isNegation(pattern) {
 
 /** A folder as .gitignore writes it, dist/, which picomatch finds nowhere. */
 function withoutSlashAtTheEnd(pattern) {
-  return pattern.replace(/\/$/, '')
+  return pattern.replace(/\/$/, "")
 }
 
 function isInOrAt(path, folder) {

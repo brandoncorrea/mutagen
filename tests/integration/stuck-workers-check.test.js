@@ -5,28 +5,32 @@
  * The file here is a plain script, each run of it a worker.
  */
 
-import { execFileSync, spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { execFileSync, spawn } from "node:child_process"
+import { once } from "node:events"
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { createFixtureProject, ON_WINDOWS } from './real-vitest/fixture-project.js'
-import { projectWithAScriptCheckingForStuckWorkers } from './real-vitest/fixtures.js'
-import { REAL_VITEST_TIMEOUT } from './real-vitest/runner-process.js'
+import {
+  createFixtureProject,
+  ON_WINDOWS
+} from "./real-vitest/fixture-project.js"
+import { projectWithAScriptCheckingForStuckWorkers } from "./real-vitest/fixtures.js"
+import { REAL_VITEST_TIMEOUT } from "./real-vitest/runner-process.js"
 
 vi.setConfig({
   testTimeout: REAL_VITEST_TIMEOUT,
   hookTimeout: REAL_VITEST_TIMEOUT
 })
 
-const SCRIPT = 'tests/check.js'
+const SCRIPT = "tests/check.js"
 
-describe.skipIf(ON_WINDOWS)('checkForStuckWorkers', () => {
+describe.skipIf(ON_WINDOWS)("checkForStuckWorkers", () => {
   let project
 
   beforeEach(async () => {
     project = await createFixtureProject(
-      projectWithAScriptCheckingForStuckWorkers())
+      projectWithAScriptCheckingForStuckWorkers()
+    )
   })
 
   afterEach(() => project?.remove())
@@ -40,36 +44,36 @@ describe.skipIf(ON_WINDOWS)('checkForStuckWorkers', () => {
    * process group of its own that the project owns.
    */
   async function startStuckWorker() {
-    const worker = spawn(process.execPath, [SCRIPT, 'loop'], {
+    const worker = spawn(process.execPath, [SCRIPT, "loop"], {
       cwd: project.root,
       detached: true,
-      stdio: ['ignore', 'pipe', 'ignore']
+      stdio: ["ignore", "pipe", "ignore"]
     })
     project.ownProcessGroup(worker.pid)
-    await once(worker.stdout, 'data')
+    await once(worker.stdout, "data")
     return worker
   }
 
-  it('finds a worker stuck in the call still running', async () => {
+  it("finds a worker stuck in the call still running", async () => {
     await startStuckWorker()
 
     runScript()
 
-    expect(project.stuckWorkersFound()).toEqual(['running'])
+    expect(project.stuckWorkersFound()).toEqual(["running"])
   })
 
-  it('finds a worker stuck in the call ended, once it has ended', async () => {
+  it("finds a worker stuck in the call ended, once it has ended", async () => {
     const worker = await startStuckWorker()
-    worker.kill('SIGKILL')
+    worker.kill("SIGKILL")
     // Bun emits 'exit' once it has reaped the process
-    await once(worker, 'exit')
+    await once(worker, "exit")
 
     runScript()
 
-    expect(project.stuckWorkersFound()).toEqual(['ended'])
+    expect(project.stuckWorkersFound()).toEqual(["ended"])
   })
 
-  it('leaves out a worker that ended the call', () => {
+  it("leaves out a worker that ended the call", () => {
     runScript()
 
     runScript()

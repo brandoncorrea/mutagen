@@ -1,5 +1,5 @@
-import { chmodSync, lstatSync, readdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, lstatSync, readdirSync, rmSync } from "node:fs"
+import { join } from "node:path"
 
 const OWNER_MAY_DO_ALL = 0o700
 

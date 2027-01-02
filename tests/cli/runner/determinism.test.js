@@ -6,10 +6,10 @@
  * Uses real pool (not mocked) with mocked fs and deterministic runners.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { resolve } from 'node:path'
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { resolve } from "node:path"
 
-vi.mock('node:fs', async (importOriginal) => {
+vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
   return {
     ...actual,
@@ -20,35 +20,35 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-vi.mock('../../../src/core/temp-copy.js')
+vi.mock("../../../src/core/temp-copy.js")
 
 // NOTE: pool.js is NOT mocked — we use the real pool for determinism verification
 
-import { runSingle, runParallel } from '../../../src/cli/runner/index.js'
-import { prepareMutationConfig } from '../../../src/core/generate.js'
-import { createTempCopy } from '../../../src/core/temp-copy.js'
-import { readFileSync } from 'node:fs'
-import { accountOf, noop, mockFs as _mockFs } from '../helpers.js'
+import { runSingle, runParallel } from "../../../src/cli/runner/index.js"
+import { prepareMutationConfig } from "../../../src/core/generate.js"
+import { createTempCopy } from "../../../src/core/temp-copy.js"
+import { readFileSync } from "node:fs"
+import { accountOf, noop, mockFs as _mockFs } from "../helpers.js"
 
 const mutators = [
   {
-    name: '=== → !==',
-    types: ['BinaryExpression'],
-    test: node => node.operator === '===',
+    name: "=== → !==",
+    types: ["BinaryExpression"],
+    test: node => node.operator === "===",
     mutate: (node, source) => {
-      const idx = source.indexOf('===', node.left.end)
+      const idx = source.indexOf("===", node.left.end)
       if (idx === -1) return null
-      return { start: idx, end: idx + 3, replacement: '!==' }
+      return { start: idx, end: idx + 3, replacement: "!==" }
     }
   },
   {
-    name: '+ → -',
-    types: ['BinaryExpression'],
-    test: node => node.operator === '+',
+    name: "+ → -",
+    types: ["BinaryExpression"],
+    test: node => node.operator === "+",
     mutate: (node, source) => {
-      const idx = source.indexOf('+', node.left.end)
+      const idx = source.indexOf("+", node.left.end)
       if (idx === -1) return null
-      return { start: idx, end: idx + 1, replacement: '-' }
+      return { start: idx, end: idx + 1, replacement: "-" }
     }
   }
 ]
@@ -56,21 +56,23 @@ const mutationConfig = prepareMutationConfig({ mutators })
 
 // Source with multiple mutations to exercise distribution
 const multiSource = [
-  'if (a === b) {',
-  '  const x = a + b',
-  '  if (c === d) {',
-  '    const y = c + d',
-  '  }',
-  '}'
-].join('\n')
+  "if (a === b) {",
+  "  const x = a + b",
+  "  if (c === d) {",
+  "    const y = c + d",
+  "  }",
+  "}"
+].join("\n")
 
-function mockFs(files) { _mockFs(readFileSync, files) }
+function mockFs(files) {
+  _mockFs(readFileSync, files)
+}
 
 function fakeWorktree() {
-  const tempRoot = '/tmp/mutagen-det'
+  const tempRoot = "/tmp/mutagen-det"
   return {
     root: tempRoot,
-    resolve: vi.fn((path) => path.replace(resolve('.'), tempRoot)),
+    resolve: vi.fn(path => path.replace(resolve("."), tempRoot)),
     whyWithout: () => undefined,
     mapPaths: vi.fn(paths => paths),
     checkIsThere: vi.fn(),
@@ -105,7 +107,7 @@ function killedRunnerFactory() {
           preflightDone = true
           return Promise.resolve({ passed: true, killedBy: [] })
         }
-        return Promise.resolve({ passed: false, killedBy: ['spec.js'] })
+        return Promise.resolve({ passed: false, killedBy: ["spec.js"] })
       }),
       close: vi.fn().mockResolvedValue(),
       applyMutation: vi.fn()
@@ -118,20 +120,22 @@ beforeEach(() => {
   createTempCopy.mockImplementation(() => fakeWorktree())
 })
 
-describe('runSingle vs runParallel result determinism', () => {
-  const sourceFile = resolve('src/multi.js')
+describe("runSingle vs runParallel result determinism", () => {
+  const sourceFile = resolve("src/multi.js")
 
-  it('processes the same total number of mutations', async () => {
+  it("processes the same total number of mutations", async () => {
     mockFs({ [sourceFile]: multiSource })
 
     const seqResult = await runSingle({
-      sourceFile, mutationConfig,
+      sourceFile,
+      mutationConfig,
       createRunner: killedRunnerFactory(),
       out: noop
     })
 
     const parResult = await runParallel({
-      sourceFile, mutationConfig,
+      sourceFile,
+      mutationConfig,
       createRunner: killedRunnerFactory(),
       workerCount: 3,
       out: noop
@@ -142,17 +146,19 @@ describe('runSingle vs runParallel result determinism', () => {
     expect(total).toBeGreaterThan(0)
   })
 
-  it('produces the same mutant IDs in both modes', async () => {
+  it("produces the same mutant IDs in both modes", async () => {
     mockFs({ [sourceFile]: multiSource })
 
     const seqResult = await runSingle({
-      sourceFile, mutationConfig,
+      sourceFile,
+      mutationConfig,
       createRunner: killedRunnerFactory(),
       out: noop
     })
 
     const parResult = await runParallel({
-      sourceFile, mutationConfig,
+      sourceFile,
+      mutationConfig,
       createRunner: killedRunnerFactory(),
       workerCount: 2,
       out: noop
@@ -167,12 +173,13 @@ describe('runSingle vs runParallel result determinism', () => {
     expect(seqIds).toEqual(parIds)
   })
 
-  it('produces consistent counts across repeated runs with same worker count', async () => {
+  it("produces consistent counts across repeated runs with same worker count", async () => {
     const results = []
     for (const wc of [2, 2, 2]) {
       mockFs({ [sourceFile]: multiSource })
       const r = await runParallel({
-        sourceFile, mutationConfig,
+        sourceFile,
+        mutationConfig,
         createRunner: killedRunnerFactory(),
         workerCount: wc,
         out: noop
@@ -183,82 +190,99 @@ describe('runSingle vs runParallel result determinism', () => {
     // Same worker count should always produce identical results
     for (let i = 1; i < results.length; i++) {
       expect(accountOf(results[i]).killed).toBe(accountOf(results[0]).killed)
-      expect(accountOf(results[i]).survived).toBe(accountOf(results[0]).survived)
-      expect(accountOf(results[i]).timedOut).toBe(accountOf(results[0]).timedOut)
+      expect(accountOf(results[i]).survived).toBe(
+        accountOf(results[0]).survived
+      )
+      expect(accountOf(results[i]).timedOut).toBe(
+        accountOf(results[0]).timedOut
+      )
       expect(results[i].mutants.length).toBe(results[0].mutants.length)
     }
   })
 
-  it('runSingle produces identical results across multiple runs', async () => {
+  it("runSingle produces identical results across multiple runs", async () => {
     const results = []
     for (let i = 0; i < 3; i++) {
       mockFs({ [sourceFile]: multiSource })
-      results.push(await runSingle({
-        sourceFile, mutationConfig,
-        createRunner: killedRunnerFactory(),
-        out: noop
-      }))
+      results.push(
+        await runSingle({
+          sourceFile,
+          mutationConfig,
+          createRunner: killedRunnerFactory(),
+          out: noop
+        })
+      )
     }
 
     for (let i = 1; i < results.length; i++) {
       expect(accountOf(results[i]).killed).toBe(accountOf(results[0]).killed)
-      expect(accountOf(results[i]).survived).toBe(accountOf(results[0]).survived)
-      expect(accountOf(results[i]).timedOut).toBe(accountOf(results[0]).timedOut)
+      expect(accountOf(results[i]).survived).toBe(
+        accountOf(results[0]).survived
+      )
+      expect(accountOf(results[i]).timedOut).toBe(
+        accountOf(results[0]).timedOut
+      )
     }
   })
 
-  it('runParallel produces identical results across multiple runs', async () => {
+  it("runParallel produces identical results across multiple runs", async () => {
     const results = []
     for (let i = 0; i < 3; i++) {
       mockFs({ [sourceFile]: multiSource })
-      results.push(await runParallel({
-        sourceFile, mutationConfig,
-        createRunner: killedRunnerFactory(),
-        workerCount: 3,
-        out: noop
-      }))
+      results.push(
+        await runParallel({
+          sourceFile,
+          mutationConfig,
+          createRunner: killedRunnerFactory(),
+          workerCount: 3,
+          out: noop
+        })
+      )
     }
 
     for (let i = 1; i < results.length; i++) {
       expect(accountOf(results[i]).killed).toBe(accountOf(results[0]).killed)
-      expect(accountOf(results[i]).survived).toBe(accountOf(results[0]).survived)
-      expect(accountOf(results[i]).timedOut).toBe(accountOf(results[0]).timedOut)
+      expect(accountOf(results[i]).survived).toBe(
+        accountOf(results[0]).survived
+      )
+      expect(accountOf(results[i]).timedOut).toBe(
+        accountOf(results[0]).timedOut
+      )
     }
   })
 
-  it('gives an entry with every field in both modes', async () => {
+  it("gives an entry with every field in both modes", async () => {
     mockFs({ [sourceFile]: multiSource })
 
     const seqResult = await runSingle({
-      sourceFile, mutationConfig,
+      sourceFile,
+      mutationConfig,
       createRunner: killedRunnerFactory(),
       out: noop
     })
 
     const parResult = await runParallel({
-      sourceFile, mutationConfig,
+      sourceFile,
+      mutationConfig,
       createRunner: killedRunnerFactory(),
       workerCount: 2,
       out: noop
     })
 
-    expect(seqResult).toHaveProperty('path')
-    expect(seqResult).toHaveProperty('mutants')
-    expect(parResult).toHaveProperty('path')
-    expect(parResult).toHaveProperty('mutants')
+    expect(seqResult).toHaveProperty("path")
+    expect(seqResult).toHaveProperty("mutants")
+    expect(parResult).toHaveProperty("path")
+    expect(parResult).toHaveProperty("mutants")
     expect(seqResult.path).toBe(parResult.path)
 
-    const mutants = [
-      ...seqResult.mutants,
-      ...parResult.mutants
-    ]
+    const mutants = [...seqResult.mutants, ...parResult.mutants]
 
     // Every mutant has required fields
     for (const mutant of mutants) {
-      expect(mutant).toHaveProperty('id')
-      expect(mutant).toHaveProperty('name')
-      expect(mutant).toHaveProperty('status')
-      expect(mutant).toHaveProperty('line')
+      expect(mutant).toHaveProperty("id")
+      expect(mutant).toHaveProperty("name")
+      expect(mutant).toHaveProperty("status")
+      expect(mutant).toHaveProperty("line")
     }
   })
 })

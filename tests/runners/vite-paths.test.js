@@ -1,17 +1,17 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from "vitest"
 
-import { normalizePath } from 'vite'
+import { normalizePath } from "vite"
 
-import { loadNormalizePath } from '../../src/runners/vite-paths.js'
+import { loadNormalizePath } from "../../src/runners/vite-paths.js"
 
-describe('loadNormalizePath', () => {
+describe("loadNormalizePath", () => {
   let loaded
 
   beforeAll(async () => {
     loaded = await loadNormalizePath()
   })
 
-  it('gives the normalizePath of the Vite that Vitest runs on', () => {
+  it("gives the normalizePath of the Vite that Vitest runs on", () => {
     expect(loaded).toBe(normalizePath)
   })
 })

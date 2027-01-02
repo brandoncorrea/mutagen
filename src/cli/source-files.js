@@ -3,8 +3,8 @@
  * source files, and the path --json writes its report to.
  */
 
-import { statSync, readFileSync } from 'node:fs'
-import { relative } from 'node:path'
+import { statSync, readFileSync } from "node:fs"
+import { relative } from "node:path"
 
 /**
  * The message naming each of the files that is not a file that can be
@@ -16,14 +16,14 @@ export function sourceFilesError(files) {
     return reason ? [`  ${relative(process.cwd(), file)}: ${reason}`] : []
   })
   if (problems.length)
-    return `Cannot run these source files:\n${problems.join('\n')}`
+    return `Cannot run these source files:\n${problems.join("\n")}`
 }
 
 function notAFileReason(file) {
   try {
-    if (!statSync(file).isFile()) return 'not a file'
+    if (!statSync(file).isFile()) return "not a file"
   } catch (error) {
-    return error.code === 'ENOENT' ? 'does not exist' : error.message
+    return error.code === "ENOENT" ? "does not exist" : error.message
   }
 }
 
@@ -37,9 +37,11 @@ function notAFileReason(file) {
 export function jsonReportError(path) {
   const reason = whyNotJson(path)
   if (reason)
-    return `--json would overwrite ${relative(process.cwd(), path)}, ` +
+    return (
+      `--json would overwrite ${relative(process.cwd(), path)}, ` +
       `which is not a report (${reason}). ` +
-      'Put the source files first, or give --json a path of its own.'
+      "Put the source files first, or give --json a path of its own."
+    )
 }
 
 function whyNotJson(path) {
@@ -49,14 +51,14 @@ function whyNotJson(path) {
   } catch {
     return
   }
-  if (stats.isDirectory()) return 'EISDIR'
+  if (stats.isDirectory()) return "EISDIR"
   // Only a file with something in it can be a source file that the report
   // would replace. An empty file, a device and a pipe hold none, and reading
   // a pipe waits for its writer
   if (!stats.isFile() || stats.size === 0) return
   try {
-    JSON.parse(readFileSync(path, 'utf-8'))
+    JSON.parse(readFileSync(path, "utf-8"))
   } catch (error) {
-    return error instanceof SyntaxError ? 'it is not JSON' : error.code
+    return error instanceof SyntaxError ? "it is not JSON" : error.code
   }
 }

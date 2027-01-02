@@ -5,11 +5,11 @@
  * fields and checks of report-shape.js.
  */
 
-import { readFileSync } from 'node:fs'
+import { readFileSync } from "node:fs"
 
-import { untestedEntry } from './report-data.js'
-import { readEntry, readFields } from './report-shape.js'
-import { SOURCE_STATUS, sourceStatus } from './run-account.js'
+import { untestedEntry } from "./report-data.js"
+import { readEntry, readFields } from "./report-shape.js"
+import { SOURCE_STATUS, sourceStatus } from "./run-account.js"
 
 /**
  * The report at the path, or the problem: why there is none to go by. It
@@ -22,32 +22,41 @@ import { SOURCE_STATUS, sourceStatus } from './run-account.js'
 export function readReport(path) {
   let json
   try {
-    json = JSON.parse(readFileSync(path, 'utf-8'))
+    json = JSON.parse(readFileSync(path, "utf-8"))
   } catch (error) {
     return { problem: `could not read ${path}: ${error.message}` }
   }
   const report = readFields(json)
   if (!report) return { problem: `${path} is not a mutagen report` }
-  const files =
-    { ...missingEntries(report), ...soundEntries(report.files) }
+  const files = { ...missingEntries(report), ...soundEntries(report.files) }
   return { report: { ...report, files } }
 }
 
-const MISSING_ENTRY =
-  untestedEntry(SOURCE_STATUS.NOT_RUN, 'the last report has no entry of it')
+const MISSING_ENTRY = untestedEntry(
+  SOURCE_STATUS.NOT_RUN,
+  "the last report has no entry of it"
+)
 
 function missingEntries({ files, sourceHashes = {} }) {
-  return Object.fromEntries(Object.keys(sourceHashes)
-    .filter(path => !Object.hasOwn(files, path))
-    .map(path => [path, MISSING_ENTRY]))
+  return Object.fromEntries(
+    Object.keys(sourceHashes)
+      .filter(path => !Object.hasOwn(files, path))
+      .map(path => [path, MISSING_ENTRY])
+  )
 }
 
-const DAMAGED_ENTRY =
-  untestedEntry(SOURCE_STATUS.NOT_RUN, 'its entry in the last report is damaged')
+const DAMAGED_ENTRY = untestedEntry(
+  SOURCE_STATUS.NOT_RUN,
+  "its entry in the last report is damaged"
+)
 
 function soundEntries(files) {
-  return Object.fromEntries(Object.entries(files)
-    .map(([path, entry]) => [path, soundEntry(entry) ?? DAMAGED_ENTRY]))
+  return Object.fromEntries(
+    Object.entries(files).map(([path, entry]) => [
+      path,
+      soundEntry(entry) ?? DAMAGED_ENTRY
+    ])
+  )
 }
 
 function soundEntry(value) {
@@ -60,8 +69,7 @@ function agreesWithItself(entry) {
   const { mutants, status, total, killed } = entry
   // A report from an earlier version may have its counts alone
   if (!mutants) return !status && killed <= total
-  return (total === undefined || total === mutants.length)
-    && isProven(entry)
+  return (total === undefined || total === mutants.length) && isProven(entry)
 }
 
 /**
@@ -89,14 +97,23 @@ const PROOFS = {
   [SOURCE_STATUS.NOT_PARSED]: ({ parseError }) => parseError,
   // By a retest that found none of its survivors, or by --changed, or by a
   // retest whose report can't tell whether it parsed
-  [SOURCE_STATUS.LEFT_OUT]: entry => entry.skipped
-    || ((entry.unchangedSince || entry.maybeUnparsed) && hasNoResult(entry))
+  [SOURCE_STATUS.LEFT_OUT]: entry =>
+    entry.skipped ||
+    ((entry.unchangedSince || entry.maybeUnparsed) && hasNoResult(entry))
 }
 
 /** Whether nothing in the entry says that a run found something. */
 function hasNoResult(entry) {
   const { mutants, parseError, skipped, ...rest } = entry
   const { brokenMutants, killedBy, failures, unfinished, errors } = rest
-  return !mutants.length && !brokenMutants?.length && !parseError && !skipped
-    && !killedBy && !failures && !unfinished && !errors
+  return (
+    !mutants.length &&
+    !brokenMutants?.length &&
+    !parseError &&
+    !skipped &&
+    !killedBy &&
+    !failures &&
+    !unfinished &&
+    !errors
+  )
 }
