@@ -748,7 +748,8 @@ const runnerThatBreaksDown = () => {
 const runnerThatKills = () => {
   let runs = 0
   return {
-    run: async () => ({ passed: ++runs === 1, killedBy: [] }),
+    // Its second is against the mutant, the others on the original
+    run: async () => ({ passed: ++runs !== 2, killedBy: [] }),
     async close() {}
   }
 }

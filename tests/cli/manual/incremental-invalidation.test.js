@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -16,7 +16,7 @@ vi.mock('../../../src/core/temp-copy.js')
 
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { testMutators, sourceCode, hashOf, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, runnerAfterPreflight } from '../helpers.js'
+import { testMutators, sourceCode, hashOf, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -200,9 +200,9 @@ describe('createManualRunner', () => {
       expect(lines).toContain('Cached:        0')
     })
 
-    it('counts once each, among those with no verdict, a source whose mutants were not run after a restarted runner failed and one whose tests failed on the original before any mutant', async () => {
+    it('counts once each, among those with no verdict, a source whose mutants were not run as the tests no longer passed on the original and one whose tests failed on the original before any mutant', async () => {
       existsSync.mockReturnValue(true)
-      const notRun = 'not run: the runner started again after a timed-out run failed the tests on the original source'
+      const notRun = 'not run: the tests also fail on the original source now'
       mockFs({
         [resolve('src/a.js')]: sourceCode,
         [resolve('src/b.js')]: sourceCode,
@@ -210,17 +210,17 @@ describe('createManualRunner', () => {
         [resolve('test/a.test.js')]: 'test code',
         [reportPath]: JSON.stringify({
           files: {
-            'src/a.js': { brokenMutants: [], mutants: [
+            [join('src', 'a.js')]: { brokenMutants: [], mutants: [
               { status: 'timeout' }, { status: 'error', error: notRun }
             ] },
-            'src/c.js': { brokenMutants: [], mutants: [{ status: 'killed' }] }
+            [join('src', 'c.js')]: { brokenMutants: [], mutants: [{ status: 'killed' }] }
           },
           sourceHashes: {
-            'src/a.js': hashOf(sourceCode),
-            'src/b.js': hashOf(sourceCode),
-            'src/c.js': hashOf(sourceCode)
+            [join('src', 'a.js')]: hashOf(sourceCode),
+            [join('src', 'b.js')]: hashOf(sourceCode),
+            [join('src', 'c.js')]: hashOf(sourceCode)
           },
-          testHashes: { 'test/a.test.js': hashOf('test code') }
+          testHashes: { [join('test', 'a.test.js')]: hashOf('test code') }
         })
       })
       const lines = []

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 
 import { CAUSE } from '../../src/core/failure-cause.js'
-import { isRunLeftGoing, judgeMutant } from '../../src/core/judge-mutant.js'
+import { judgeMutant } from '../../src/core/judge-mutant.js'
 import { STATUS } from '../../src/core/mutation-status.js'
 
 const SURVIVING = { passed: true, killedBy: [], coveredBy: ['a.test.js'] }
@@ -18,6 +18,8 @@ const runGiving = (...results) => {
   for (const result of results) run.mockResolvedValueOnce(result)
   return run
 }
+
+const isReady = async () => true
 
 describe('judgeMutant', () => {
   it('reads a run that passed as a survival', async () => {
@@ -44,7 +46,7 @@ describe('judgeMutant', () => {
   it('runs an inconclusive run once more, and takes the second verdict', async () => {
     const run = runGiving(INCONCLUSIVE, KILLING)
 
-    const verdict = await judgeMutant(run)
+    const verdict = await judgeMutant(run, undefined, isReady)
 
     expect(run).toHaveBeenCalledTimes(2)
     expect(verdict).toEqual({ status: STATUS.KILLED, result: KILLING })
@@ -53,9 +55,32 @@ describe('judgeMutant', () => {
   it('reads a mutant inconclusive when its second run is too', async () => {
     const run = runGiving(INCONCLUSIVE, INCONCLUSIVE)
 
-    const verdict = await judgeMutant(run)
+    const verdict = await judgeMutant(run, undefined, isReady)
 
     expect(run).toHaveBeenCalledTimes(2)
+    expect(verdict).toEqual({ status: STATUS.INCONCLUSIVE, result: INCONCLUSIVE })
+  })
+
+  it('makes the place ready before the second run', async () => {
+    const run = runGiving(INCONCLUSIVE, KILLING)
+    let runsWhenReady
+    const makeReady = async () => {
+      runsWhenReady = run.mock.calls.length
+      return true
+    }
+
+    await judgeMutant(run, undefined, makeReady)
+
+    expect(runsWhenReady).toBe(1)
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads a mutant inconclusive after one run when the place cannot be made ready for another', async () => {
+    const run = runGiving(INCONCLUSIVE, KILLING)
+
+    const verdict = await judgeMutant(run, undefined, async () => false)
+
+    expect(run).toHaveBeenCalledTimes(1)
     expect(verdict).toEqual({ status: STATUS.INCONCLUSIVE, result: INCONCLUSIVE })
   })
 
@@ -119,7 +144,7 @@ describe('judgeMutant', () => {
           return KILLING
         })
 
-      const verdict = await judgeMutant(run, 100)
+      const verdict = await judgeMutant(run, 100, isReady)
 
       expect(verdict.status).toBe(STATUS.KILLED)
     } finally {
@@ -162,21 +187,5 @@ describe('judgeMutant', () => {
     const run = vi.fn().mockRejectedValue('gone')
 
     expect(await judgeMutant(run)).toEqual({ status: STATUS.ERROR, error: 'gone' })
-  })
-})
-
-describe('isRunLeftGoing', () => {
-  it('is so of a run that outlasted the timeout', async () => {
-    const verdict = await judgeMutant(() => new Promise(() => {}), 10)
-
-    expect(isRunLeftGoing(verdict)).toBe(true)
-  })
-
-  it.each([
-    ['whose tests ran out of time', async () => failing(OUT_OF_TIME)],
-    ['that failed', async () => KILLING],
-    ['that threw', async () => { throw new Error('gone') }]
-  ])('is not of a run %s: it has ended', async (_, run) => {
-    expect(isRunLeftGoing(await judgeMutant(run, 1000))).toBe(false)
   })
 })

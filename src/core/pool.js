@@ -3,15 +3,11 @@
  * Distributes mutations across in-process runner instances
  * for concurrent execution.
  *
- * Runner interface:
- *   { applyMutation(source), run(), stopTimedOutRun(), close() }
- * stopTimedOutRun() is called after a run that outlasted the timeout, before
- * the runner's next mutant. It resolves to nothing when the runner can go on,
- * and the runner then runs the run's other mutants, with nothing the
- * stopped run left behind; or to why it can't, as the error of the
- * mutants it leaves: the pool then closes the runner, runs none of the
- * mutants left, which are errors, and makes another runner in its place
- * for the next run.
+ * A runner here is a worker of the project's own copy (cli/runner/worker.js),
+ * with the interface judge-mutants.js has, switchFile(sourceFile) and close(),
+ * and isTrusted(), whether the tests passed on the original when they last
+ * ran there. One on which they didn't is closed as the run ends, and another
+ * made in its place for the next run.
  *
  * Usage:
  *   const pool = createPool({ workerCount: 4, createRunner })
@@ -20,9 +16,8 @@
  */
 
 import { closeRunner } from './close-runner.js'
-import { isRunLeftGoing, judgeMutant } from './judge-mutant.js'
-import { STATUS } from './mutation-status.js'
-import { emptyOutcomes, recordOutcome } from './outcomes.js'
+import { judgeMutants } from './judge-mutants.js'
+import { emptyOutcomes } from './outcomes.js'
 
 // Module-level tracking of active pools for process signal cleanup
 const activePools = new Set()
@@ -88,9 +83,8 @@ export function _resetCleanupState() {
  * Create a worker pool for parallel mutation testing.
  *
  * Uses in-process async concurrency (not worker_threads).
- * Workers are async functions that pull from a shared queue.
- * The queue is safe to share because JS is single-threaded —
- * workers only yield at await, never during queue.pop().
+ * Workers are async functions that pull from a shared queue
+ * (judge-mutants.js).
  *
  * Runners are made on the first preflight, or run with mutations, for
  * the source last given to switchFile; switchFile moves the runners
@@ -133,14 +127,12 @@ export function createPool(poolOptions) {
   }
 }
 
-async function runPool(pool, mutations, poolOptions, runOptions = {}) {
-  const outcomes = emptyOutcomes()
-
-  if (mutations.length) {
-    await ensureRunners(pool, poolOptions)
-    await runMutationsParallel(pool, mutations, outcomes, runOptions)
-  }
-
+async function runPool(pool, mutations, poolOptions, runOptions) {
+  if (!mutations.length) return emptyOutcomes()
+  await ensureRunners(pool, poolOptions)
+  const outcomes = await judgeMutants(pool.runners, mutations, runOptions)
+  await Promise.all(pool.runners.filter(runner => !runner.isTrusted())
+    .map(runner => dropRunner(pool, runner)))
   return outcomes
 }
 
@@ -168,49 +160,8 @@ async function ensureRunners(pool, { createRunner, workerCount }) {
   pool.runners.push(...created)
 }
 
-async function runMutationsParallel(pool, mutations, outcomes, options) {
-  const work = { pool, queue: mutations.slice().reverse(), outcomes, options }
-  const workers = pool.runners.map(runner => processQueue(runner, work))
-  await Promise.all(workers)
-}
-
-// A runner given up on takes every mutant left off the queue, so its loop,
-// and every other runner's, ends with the runs going
-async function processQueue(runner, work) {
-  while (work.queue.length) {
-    const lostBecause = await runOne(runner, work.queue.pop(), work)
-    if (lostBecause) await giveUpOn(runner, lostBecause, work)
-  }
-}
-
-/** Resolves to why the runner can run no more mutants, if it can't. */
-async function runOne(runner, mutation, { outcomes, options }) {
-  runner.applyMutation(mutation.source)
-  const verdict = await judgeMutant(runner.run, options.timeout)
-  const lostBecause =
-    isRunLeftGoing(verdict) && await runner.stopTimedOutRun()
-  record(outcomes, mutation, verdict, options)
-  return lostBecause
-}
-
-/**
- * The mutants left are run by no runner: the runner given up on can't be
- * trusted, and what failed it may fail the others too. Runs going on the
- * others end as usual.
- */
-async function giveUpOn(runner, error, { pool, queue, outcomes, options }) {
-  for (const mutation of queue.splice(0).reverse())
-    record(outcomes, mutation, { status: STATUS.ERROR, error }, options)
-  await dropRunner(pool, runner)
-}
-
 /** Closes the runner, which the pool runs nothing more on. */
 async function dropRunner(pool, runner) {
   pool.runners = pool.runners.filter(other => other !== runner)
   await closeRunner(runner)
-}
-
-function record(outcomes, mutation, verdict, { onResult }) {
-  recordOutcome(outcomes, mutation, verdict)
-  onResult?.({ mutation, status: verdict.status })
 }

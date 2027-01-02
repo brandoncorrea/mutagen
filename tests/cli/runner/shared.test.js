@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PREFLIGHT_LIMIT_MS } from '../../../src/core/preflight-limit.js'
 import {
-  PREFLIGHT_ABORT_MSG, PREFLIGHT_BREAKDOWN_MSG, preflightTimeoutMessage,
+  PREFLIGHT_ABORT_MSG, PREFLIGHT_BREAKDOWN_MSG, mutantReporter,
+  preflightTimeoutMessage,
   runPreflightTests, runPoolPreflightTests
 } from '../../../src/cli/runner/shared.js'
 
@@ -19,11 +20,14 @@ function capture() {
   return { out: { log: () => {}, error: msg => errors.push(msg) }, text: () => errors.join('') }
 }
 
+/** A worker (cli/runner/worker.js) with the parts given. */
+const workerWith = parts => ({ notePass: vi.fn(), ...parts })
+
 describe('runPreflightTests', () => {
   it('passes when the runner says its preflight passed', async () => {
     const { out, text } = capture()
 
-    const result = await runPreflightTests(out, { preflight: { passed: true } })
+    const result = await runPreflightTests(out, workerWith({ preflight: { passed: true } }))
 
     expect(result).toEqual({})
     expect(text()).toBe('')
@@ -33,7 +37,7 @@ describe('runPreflightTests', () => {
     const { out } = capture()
 
     const result = await runPreflightTests(
-      out, { preflight: { passed: true, duration: 412 } })
+      out, workerWith({ preflight: { passed: true, duration: 412 } }))
 
     expect(result).toEqual({ baseline: 412 })
   })
@@ -80,6 +84,25 @@ describe('runPreflightTests', () => {
     )
   })
 
+  it.each([
+    ['of its own', { preflight: { passed: true } }],
+    ['it is run for', { run: async () => ({ passed: true }) }]
+  ])('has the worker note how its copy is once the preflight %s has passed', async (_, parts) => {
+    const worker = workerWith(parts)
+
+    await runPreflightTests(capture().out, worker)
+
+    expect(worker.notePass).toHaveBeenCalledTimes(1)
+  })
+
+  it('has it note nothing when the preflight fails', async () => {
+    const worker = workerWith({ preflight: { passed: false } })
+
+    await runPreflightTests(capture().out, worker)
+
+    expect(worker.notePass).not.toHaveBeenCalled()
+  })
+
   it('says only that the suite fails when the runner names nothing', async () => {
     const { out, text } = capture()
 
@@ -114,9 +137,9 @@ describe('a live preflight', () => {
   async function preflightEndingAfter(ms, limit = PREFLIGHT_LIMIT_MS) {
     vi.useFakeTimers()
     const { out, text } = capture()
-    const runner = {
+    const runner = workerWith({
       run: () => new Promise(resolve => setTimeout(resolve, ms, { passed: true }))
-    }
+    })
     const preflight = runPreflightTests(out, runner, { limit })
     await vi.advanceTimersByTimeAsync(limit)
     return { result: await preflight, text }
@@ -128,7 +151,7 @@ describe('a live preflight', () => {
       .mockReturnValueOnce(1000.2).mockReturnValueOnce(1100.7)
 
     const result = await runPreflightTests(
-      out, { run: async () => ({ passed: true }) })
+      out, workerWith({ run: async () => ({ passed: true }) }))
     now.mockRestore()
 
     expect(result).toEqual({ baseline: 101 })
@@ -140,7 +163,7 @@ describe('a live preflight', () => {
       .mockReturnValueOnce(1000).mockReturnValueOnce(1100)
 
     const result = await runPreflightTests(
-      out, { run: async () => ({ passed: true, duration: 7 }) })
+      out, workerWith({ run: async () => ({ passed: true, duration: 7 }) }))
     now.mockRestore()
 
     expect(result).toEqual({ baseline: 100 })
@@ -149,12 +172,12 @@ describe('a live preflight', () => {
   it('counts in the baseline what the run does before it gives its promise', async () => {
     vi.useFakeTimers()
     const { out } = capture()
-    const runner = {
+    const runner = workerWith({
       run() {
         vi.advanceTimersByTime(30)
         return new Promise(resolve => setTimeout(resolve, 70, { passed: true }))
       }
-    }
+    })
 
     const preflight = runPreflightTests(out, runner)
     await vi.advanceTimersByTimeAsync(70)
@@ -218,7 +241,7 @@ describe('runPoolPreflightTests', () => {
 
   /** A pool of the runners given, as runParallel's pool gives them. */
   const poolOf = runners =>
-    ({ preflight: preflightOf => Promise.all(runners.map(preflightOf)) })
+    ({ preflight: preflightOf => Promise.all(runners.map(workerWith).map(preflightOf)) })
 
   const failingOn = test => ({
     passed: false,
@@ -329,5 +352,54 @@ describe('preflightTimeoutMessage', () => {
       + ' Fix the suite first, or give it longer with --preflight-timeout'
       + ' (or preflightTimeout in the config).\n'
     )
+  })
+})
+
+describe('mutantReporter', () => {
+  const MUTATIONS = [
+    { line: 1, name: 'first', id: 'aa' }, { line: 2, name: 'second', id: 'bb' }
+  ]
+
+  function report(options, results) {
+    const lines = []
+    const marks = []
+    const tell = mutantReporter(
+      { out: { log: line => lines.push(line) }, onProgress: mark => marks.push(mark), ...options },
+      MUTATIONS)
+    for (const [index, status] of results)
+      tell({ mutation: MUTATIONS[index], status })
+    return { lines, marks }
+  }
+
+  it('prints a line for each mutant as its run ends, numbered so, and its mark in the mutants\' order', () => {
+    const { lines, marks } = report({}, [[1, 'survived'], [0, 'killed']])
+
+    expect(lines).toEqual([
+      '[1/2] Line 2: second [bb] ... survived', '[2/2] Line 1: first [aa] ... killed'
+    ])
+    expect(marks).toEqual(['killed', 'survived'])
+  })
+
+  it('tells of a mutant judged again once more, by the number it had', () => {
+    const { lines, marks } = report({}, [[0, 'killed'], [1, 'killed'], [0, 'survived']])
+
+    expect(lines).toEqual([
+      '[1/2] Line 1: first [aa] ... killed',
+      '[2/2] Line 2: second [bb] ... killed',
+      '[1/2] Line 1: first [aa] ... survived'
+    ])
+    expect(marks).toEqual(['killed', 'killed', 'survived'])
+  })
+
+  it('prints only the lines of survivors when told to, with every mark', () => {
+    const { lines, marks } = report(
+      { survivorsOnly: true }, [[0, 'killed'], [1, 'survived']])
+
+    expect(lines).toEqual(['[2/2] Line 2: second [bb] ... survived'])
+    expect(marks).toEqual(['killed', 'survived'])
+  })
+
+  it('needs nobody to give marks to', () => {
+    expect(report({ onProgress: undefined }, [[0, 'killed']]).lines).toHaveLength(1)
   })
 })

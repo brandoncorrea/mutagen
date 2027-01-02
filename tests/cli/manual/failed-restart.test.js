@@ -1,7 +1,7 @@
 /**
- * The exit code of a run in which a runner started again after a
- * timed-out run failed its tests on the original source, so the mutants
- * after it were not run, in each mode that runs mutants.
+ * The exit code of a run in which the tests failed on the original source
+ * after a timed-out run, on every runner started again, so the mutants after
+ * it were not run, in each mode that runs mutants.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
@@ -21,7 +21,9 @@ vi.mock('../../../src/core/temp-copy.js')
 
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, existsSync } from 'node:fs'
-import { testMutators, threeMutantSource, mockFs, fakeWorktree, createTestRunner, LOOPS, runnerWithLoopingRuns } from '../helpers.js'
+import { testMutators, threeMutantSource, mockFs, fakeWorktree, createTestRunner, LOOPS, runnerWithLoopingRuns, stopTheClock } from '../helpers.js'
+
+stopTheClock()
 
 const FAILED_ON_ORIGINAL = { passed: false, killedBy: ['tests/a.test.js'] }
 
@@ -79,7 +81,7 @@ describe.each(MODES)('a run of $mode in which a runner started again after a tim
 
   afterEach(() => warn.mockRestore())
 
-  it('exits 1, though every mutant it ran was killed', async () => {
+  it('exits 1, though no mutant survived', async () => {
     expect(await manual.run([...args, '--timeout', '50'])).toBe(1)
   })
 
@@ -99,7 +101,7 @@ describe.each(MODES)('a run of $mode in which a runner started again after a tim
 
     await manual.run([...args, '--timeout', '50', '--quiet', '--min-score', '0'])
 
-    expect(errors.join('')).toContain(' | 0 survivors | 2 errored | 1 files\n')
+    expect(errors.join('')).toContain(' | 0 survivors | 1 inconclusive | 2 errored | 1 files\n')
   })
 })
 
@@ -145,6 +147,6 @@ describe.each(MODES.filter(({ args }) => args.includes('--all')))('a run of $mod
 
     expect(code).toBe(1)
     expect(errors.join('')).toContain(
-      ' | 0 survivors | 2 errored | 1 aborted (not tested) | ')
+      ' | 0 survivors | 1 inconclusive | 2 errored | 1 aborted (not tested) | ')
   })
 })

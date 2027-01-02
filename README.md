@@ -89,6 +89,13 @@ Breaking changes:
   counts in the score's total, not among the killed, so some scores fall,
   and makes mutagen exit 1. With `--min-score`, the score decides for
   inconclusive mutants, but an errored one still makes mutagen exit 1.
+- A kill counts only if the tests still pass on the original source after
+  it (see [What a kill rests on](#what-a-kill-rests-on)). 0.1 ran them there
+  only before the first mutant, so what one mutant left behind, such as a
+  lock file, could kill every mutant after it, whatever the tests check. If
+  yours leave such things, the score falls to what the tests have earned, or
+  mutants are `inconclusive`: the warning names the tests to mend. A runner's
+  `run()` is now called on the original source after the mutants too.
 - Scores fall a little, with no change in the tests. Some mutators made
   code that doesn't parse, and as every test fails on that, each such mutant
   counted as a kill that no test had earned: 200 of the 4,814 mutants of
@@ -118,9 +125,9 @@ Breaking changes:
   moved is open beside its replacement while that one starts: 0.1 closed
   it first.
 - `--all` runs every source in one copy of the project: 0.1 made a copy
-  for each source. What a source's tests leave in the copy, such as a
-  file a test writes and doesn't remove, is there for the next source's
-  tests. After a run that timed out, which mutagen stops, the source's
+  for each source. What a source's tests leave in the copy when they run on
+  the original, such as a build they cache, is there for the next source's
+  tests; what they leave there when they run on a mutant is not. After a run that timed out, which mutagen stops, the source's
   later mutants, and the sources after it, run in a new copy, on a runner
   created with no `previousRunner`. After a source whose tests failed or
   didn't finish on the original, the next source gets a new copy, and a
@@ -295,14 +302,78 @@ each file it couldn't parse, and of mutants that don't parse.
 
 | Status | Meaning |
 |--------|---------|
-| `killed` | A test failed against the mutant |
-| `timeout` | The run outlasted `--timeout`, or every test that failed only ran out of its own time (its `failures` then name them); counted as killed |
+| `killed` | A test failed against the mutant, and the tests still passed on the original source after it (see [What a kill rests on](#what-a-kill-rests-on)) |
+| `timeout` | The run outlasted `--timeout`, or every test that failed only ran out of its own time (its `failures` then name them), and the tests still passed on the original source after it; counted as killed |
 | `survived` | Every test passed against the mutant |
-| `inconclusive` | Two runs showed neither: no test failed, and a test file did not finish, an error came from outside any test, or no test ran (with the Vitest runner, no test file to run, or test files with only skipped or todo tests; with the Jest runner, a report that could not be read or showed no test run) |
-| `error` | The run threw (the runner broke down), so it showed nothing of the mutant; or the mutant was not run, because a runner created again after a timed-out run failed the tests on the original source, or didn't finish them within the preflight time limit (see [Runner interface](#runner-interface)) |
+| `inconclusive` | Two runs showed neither: no test failed, and a test file did not finish, an error came from outside any test, or no test ran (with the Vitest runner, no test file to run, or test files with only skipped or todo tests; with the Jest runner, a report that could not be read or showed no test run). Or a test failed, or the run was stopped at `--timeout`, but the tests then failed on the original source too, or take longer than that there as well, so that says nothing of the mutant: its `reason` says what its run came to, and why that shows nothing |
+| `error` | The run threw (the runner broke down), so it showed nothing of the mutant; or the mutant was not run, because the tests no longer passed on the original source, in a new copy of the project either, or still failed there as the time to judge mutants again was up |
 
 A runner says a run is inconclusive with `inconclusive: true` (see
 [Runner interface](#runner-interface)); mutagen then runs it once more.
+
+#### What a kill rests on
+
+A test that fails against a mutant catches it only if the test passes without it. So
+the tests pass on the original source before a source's first mutant runs (the
+preflight), and mutagen runs them there again after the last one, and after each run
+that it stops at `--timeout`. The mutants killed in between are kills if they pass. A run
+on the original source has the preflight time limit, however short `--timeout` is: it
+runs every test, where a kill ends at the first that fails.
+
+Before each run mutagen also puts its copy of the project back (see
+[What a run leaves in the copy](#what-a-run-leaves-in-the-copy)), so a mutant finds
+nothing there that another one left. But a run may leave something elsewhere: a file in
+the temp folder, a row in a database, a server on a port. If that fails the tests,
+they fail on the original source too, and what they killed since they last passed there
+may be no kill. Mutagen then warns, names the tests that fail, and judges each of
+those mutants again, once, on a runner created in a new copy of the project, with a run
+on the original source right after each. A mutant after which the tests fail there again
+is `inconclusive`.
+
+What was left is probably still there when mutagen ends, and then fails the next run's
+preflight: remove it, and mend the test that leaves it.
+
+Judging mutants again has a time limit as well, as tests that hang or are slow on the
+original source may take a whole preflight time limit for each. It is two such limits for
+each worker and source: what the runs on the original source take that fail, and all of
+them while mutants are in doubt. Once it is up, those still in doubt are `inconclusive`,
+so one failure by chance can cost kills that were real. If the tests passed on the
+original source when last run there, the other mutants are judged as usual. If they failed,
+mutagen gives up on the source: each mutant not yet run is an `error`. Either way the
+report and a warning say so, and a longer `--preflight-timeout` gives more time. A check
+going as the time is up still ends, in up to three runs, each within the limit of one.
+
+A run stopped at `--timeout` shows nothing if the tests take longer than that on the
+original source too. The mutant is then `inconclusive`, not a `timeout`, though it may
+loop for ever: give the run longer. A busy machine can bring that about, and so can
+`--parallel`, as both make the tests slower. Mutagen goes by the least time the tests took
+there, and times them once more on the same runner before it says so, as a runner's first
+run may be its slowest.
+
+If the tests fail on the original source in the new copy too, no run can show anything.
+Mutagen runs no more mutants of that source, on any worker: those it was to judge again
+are `inconclusive`, and those not yet run are an `error`. It exits 1, and goes on with
+the next source.
+
+That takes one more run of a source's tests on each worker that has a kill to show for
+it, or that goes on to another source, and up to three for each run that is stopped. Such
+a run ends only with the last test, as no test fails. With `--parallel` the workers do it
+at the same time, which a source with few mutants and many tests feels most.
+
+What it can't show:
+
+- something left behind that is gone again by the time the tests run on the original
+- something left outside the copy that fails only the tests against some mutants, and not
+  those against the original: such a mutant is `killed` by it
+- a run that was stopped only because the machine was busy for that while: a mutant that no
+  test catches is then a `timeout`, which counts as killed, if the tests were once quick
+  enough on the original. Give `--timeout` room for that
+- something left in the test runner itself, as by a global setup that keeps a server, when
+  the tests can't run on the original in that runner again. That is so when a run was
+  stopped and the runner has no `abort()`, as the Jest runner, doesn't get it to end, or
+  hangs or breaks down when it runs the tests after that, and when the copy can't be put
+  back. They then run on the original in a new runner, where nothing of it is left, and the
+  mutants killed by it before stay `killed`
 
 ### JSON report schema
 
@@ -409,7 +480,7 @@ A run with a file that is `all-broken`, `not-parsed`, `aborted` or `not-run` doe
 
 `broken` is how many mutants did not parse, of all the files. They were not run, and are in none of the other counts, nor in a file's `mutants`: they are in its `brokenMutants`, each with the `mutator` at fault and, as `error`, the parser's message. The array is there, empty, when there are none; an `aborted`, `not-run` or `left-out` file may have no such array, as it got no mutants.
 
-Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, column, original, mutated, killedBy/coveredBy). `line` and `column`, counting from 1, are where the mutated syntax starts; a survivor has them too. A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them, each with its `cause` when the runner gives it: `error`, a check that failed or an error the code threw, or `time-limit`, a time limit of the test's or of its hook's. A mutant whose every failure is a `time-limit` is a `timeout`, with those failures; it also lists the test files that did not finish in `unfinished`, and the errors outside any test in `errors`, such as one that kept a test waiting. One whose run outlasted `--timeout` has none of these. Either way it counts among the killed. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. Survivors are collected into the top-level `survivors` array for quick access. An entry's `baseline` is how long the source's tests took on the original source (the preflight), in ms: the `duration` of the runner's own `preflight`, or the time mutagen measured when it ran them itself. It is there when known: a runner's `preflight` with no `duration` gives none. `--incremental` keeps it in a cached file's entry. A file mutagen could not parse has an empty `mutants` array and a `parseError` field with the parser's message: it has no mutants, so it is not tested, and has no score. Files that parse have no such field. `--incremental` runs such a file again every time, and warns again. It runs an `aborted` file again every time too. The `deltas` field is only present in incremental mode: `fixes` are the mutants that survived last time and are killed now, and `regressions` the survivors that were killed last time, or not there. Those of a file whose last results are an earlier version's are in `notCompared` instead, as they don't say that a test got weaker (see [Diff mode](#diff-mode)).
+Per-file entries include a `mutants` array with every individual mutant (id, name, status, line, column, original, mutated, killedBy/coveredBy). `line` and `column`, counting from 1, are where the mutated syntax starts; a survivor has them too. A killed mutant lists the tests that failed in `failures`, by file and full name, when the runner names them, each with its `cause` when the runner gives it: `error`, a check that failed or an error the code threw, or `time-limit`, a time limit of the test's or of its hook's. A mutant whose every failure is a `time-limit` is a `timeout`, with those failures; it also lists the test files that did not finish in `unfinished`, and the errors outside any test in `errors`, such as one that kept a test waiting. One whose run outlasted `--timeout` has none of these. Either way it counts among the killed. An inconclusive mutant lists the test files that did not finish in `unfinished` and the errors in `errors`, or has a `reason`, when it was the tests' failing on the original source that left it so; an errored one has its `error`. `total` and `score` count inconclusive and errored mutants as not killed. Survivors are collected into the top-level `survivors` array for quick access. An entry's `baseline` is how long the source's tests took on the original source (the preflight), in ms: the `duration` of the runner's own `preflight`, or the time mutagen measured when it ran them itself. It is there when known: a runner's `preflight` with no `duration` gives none. `--incremental` keeps it in a cached file's entry. A file mutagen could not parse has an empty `mutants` array and a `parseError` field with the parser's message: it has no mutants, so it is not tested, and has no score. Files that parse have no such field. `--incremental` runs such a file again every time, and warns again. It runs an `aborted` file again every time too. The `deltas` field is only present in incremental mode: `fixes` are the mutants that survived last time and are killed now, and `regressions` the survivors that were killed last time, or not there. Those of a file whose last results are an earlier version's are in `notCompared` instead, as they don't say that a test got weaker (see [Diff mode](#diff-mode)).
 
 ## Config file
 
@@ -492,6 +563,21 @@ copy. What they keep there, as Bun and pnpm keep their store, is left out, unles
 The packages themselves are the project's own. A test that writes in the folder of an
 installed package writes in the project's, and so may one that installs packages.
 
+#### What a run leaves in the copy
+
+Once a source's tests have passed on the original, mutagen notes what the copy holds,
+and before each run after that it puts the copy back so: what is new is removed, and
+what has changed or is gone is written again. A file that the tests make when they run
+on the original, such as a build they cache, is then there for every mutant. One that
+they leave when they run on a mutant, such as a lock, is there for none.
+
+This holds for the copy's `node_modules` folders too, but not for the packages in them,
+which are the project's own, nor for anything else outside the copy: mutagen follows no
+link as it puts the copy back, and when a run removed the copy itself, and something else
+is there, such as a link, mutagen leaves that alone. When something can't be put back, such as a file that
+another program holds open on Windows, mutagen warns, once for each worker, and goes on
+in a new copy.
+
 #### Copies left behind
 
 A run that is killed leaves its copy behind. The next run removes it: the name of a copy
@@ -504,8 +590,8 @@ One that can't be removed is left for the run after, and so is every one in a te
 that mutagen may write to but not list. No run stops for that, or speaks of it, so remove
 those yourself. A copy is a folder in the system's temp folder named
 `mutagen-<6 letters or digits>-<process id>-<letters or digits>-<6 letters or digits>`,
-such as `mutagen-a1b2c3-1234-5d6e7f-AbCd12`. A run in progress works in one, or in one for
-each worker: remove a copy only when no mutagen runs, or no process has the id in its name.
+such as `mutagen-a1b2c3-1234-5d6e7f-AbCd12`. A second one beside it holds the files that
+the copy is put back from. A run in progress has those two, or two for each worker: remove a copy only when no mutagen runs, or no process has the id in its name.
 Leave folders with other names alone, as another program may have made them.
 
 ### .env files
@@ -703,11 +789,11 @@ A runner may also have a `preflight` (a result of the tests run on the original 
 
 With `--all`, one runner goes on from source to source, in one copy of the project; with `--all --parallel`, each worker's does, in the worker's copy. For each source after its first, mutagen calls `createRunner` again, for that source, with the runner it has as `previousRunner` in the options, so that whatever `createRunner` builds from the source holds for every source. `createRunner` may move that runner on to the new source and give it back, rather than create another: it then runs as a runner created for the new source would, and has no `preflight` unless it ran one for that source. Any other runner it gives back takes its place, and mutagen then closes the one it had, so the two are open at once while `createRunner` makes the new one. A runner that holds something only one may hold at a time, such as a port or a lock, should move the runner it is given on. Mutagen puts the original of the source a runner leaves back before it calls `createRunner`, so a runner that caches modules should read that source again.
 
-A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is stopped before the next mutant, which gets a run of its own. A runner may have `abort()` for that: it stops the run going, so that the runner can then close at once. Mutagen gives it 15 seconds. Then it closes the runner, whether it has `abort()` or not, and whether `abort()` worked or not. A run stopped part-way may leave in the copy something its tests would have cleaned up, such as a lock file, so mutagen removes the copy once the runner has closed, and creates the runner again for the source, with no `previousRunner`, in a new copy of the project. The source's later mutants run on that runner, which goes on to the next sources as any other. Each worker does this with `--parallel` too, so what a stopped run leaves in a copy reaches no mutant after it, however many workers there are. Each stopped run costs a new copy of the project and a runner started cold (with the warm Vitest runner, a new Vitest, which runs the tests on the original as it starts); a mutant whose run ends in time costs nothing more.
+A run that outlasts `--timeout` makes the mutant a `timeout`, and the run is stopped before the next mutant, which gets a run of its own. A runner may have `abort()` for that: it stops the run going, so that the runner can then close at once. Mutagen gives it 15 seconds, and the run one more to end. If that worked, and other mutants ran on the runner since the tests last passed on the original there, mutagen puts the copy back and calls `run()` once more, on the original source, to learn whether they left something in the runner: so after `abort()` the runner should be able to run the tests again. One that breaks down then, or doesn't finish within the preflight time limit, is taken for one with no `abort()`, with a warning, and isn't asked again for that source: no mutant is in doubt for it, but what one left in the runner goes unseen. Then it closes the runner, whether it has `abort()` or not, and whether `abort()` worked or not. A run stopped part-way may leave in the copy something its tests would have cleaned up, such as a lock file, so mutagen removes the copy once the runner has closed, and creates the runner again for the source, with no `previousRunner`, in a new copy of the project. The source's later mutants run on that runner, which goes on to the next sources as any other. Each worker does this with `--parallel` too, so what a stopped run leaves in a copy reaches no mutant after it, however many workers there are. Each stopped run costs a new copy of the project and a runner started cold (with the warm Vitest runner, a new Vitest, which runs the tests on the original as it starts); a mutant whose run ends in time costs neither.
 
 With `--all`, a source whose tests failed, or didn't finish within the preflight time limit, on the original source has its runner closed as the source ends, and its copy removed: the next source runs in a new copy of the project, on a runner created for it with no `previousRunner`. With `--all --parallel`, if a source's tests fail on the original, or don't finish, on any worker, the source is aborted, and each worker they failed on is closed, and its copy removed: a new worker, with a copy of its own, takes its place for the next source.
 
-A runner created again that ran the tests on the original source as it started (it has a `preflight`, as the warm Vitest runner does) is run on only if they passed. A suite that fails on the original fails on every mutant too, and the mutant that timed out may have left something behind, outside the copy, that fails it, such as a lock file in a folder every copy shares that a test stopped part-way never removed. So if they failed, or didn't finish within the preflight time limit, or if `createRunner` threw, mutagen runs no more mutants of that source, on any worker: each is an `error`, saying why it was not run, and a warning names the tests that failed, or gives the error. Runs already going on other workers end as usual. As with any errored mutant, mutagen then exits 1, `--min-score` or not. With `--all`, the next source is run in a new copy of the project, on a runner created for it with no `previousRunner`; with `--all --parallel`, a new worker, with a copy of the project of its own, takes the place of the one given up on. A runner created again with no `preflight` runs no tests as it starts, and mutagen runs none on the original for it.
+`run()` is called on the original source after the source's mutants too, and after each run that was stopped, as a kill counts only if the tests still pass there (see [What a kill rests on](#what-a-kill-rests-on)). It has the preflight time limit for that, not `--timeout`. After a source's last mutant it isn't called so when none was killed and no other source follows on that runner. A runner created again that ran the tests there as it started (it has a `preflight`, as the warm Vitest runner does) isn't asked to run them once more; one with no `preflight` is, within the preflight time limit. If the tests fail there, don't finish, or the runner breaks down, mutagen closes the runner and creates another, in a new copy of the project, with no `previousRunner`. If it's no better there, mutagen gives up on the source. With `--all`, the next source is then run in a new copy again, on a runner created for it with no `previousRunner`; with `--all --parallel`, a new worker, with a copy of the project of its own, takes the place of the one given up on. Runs already going on other workers end as usual.
 
 `close()` should stop a run still going too. Mutagen gives it 5 seconds and then goes on without it. So it does when `close()` throws. Either way it warns, with the error if there is one, and removes the copy the runner ran in. The mutants the runner ran keep their status, as each was judged by a run that had ended, and an error that `run()` threw stays the reason of its mutant. With `--all`, a runner that takes the place of one that didn't close is closed too, and `createRunner` called again with no `previousRunner`, in a new copy of the project: the one left may still be at work in the old copy, and fail the next source's tests there.
 

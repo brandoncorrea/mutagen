@@ -10,35 +10,26 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createPool } from '../../src/core/pool.js'
 import { TimedOutError } from '../../src/core/timeout.js'
+import { FAILED, PASSED, fakeWorker } from './fake-worker.js'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 /**
- * Build a runner whose outcome is determined by the mutation source content.
- * - source containing 'survive' → passed: true
- * - source containing 'timeout' → throws timeout error
- * - anything else → killed (passed: false)
- *
- * Uses closure for state because pool.js passes runner.run as a bare
- * function reference to withTimeout, losing `this` binding.
+ * A worker whose outcomes are determined by the mutation source content:
+ * - containing 'survive': its tests pass
+ * - containing 'timeout': its run outlasts the limit
+ * - anything else: killed
  */
 function deterministicRunner() {
-  let currentSource = null
-  return {
-    run: vi.fn().mockImplementation(() => {
-      if (currentSource?.includes('survive'))
-        return Promise.resolve({ passed: true, killedBy: [] })
-      if (currentSource?.includes('timeout'))
-        return Promise.reject(new TimedOutError(100))
-      return Promise.resolve({ passed: false, killedBy: ['test.js'] })
-    }),
-    close: vi.fn().mockResolvedValue(),
-    stopTimedOutRun: vi.fn().mockResolvedValue(),
-    applyMutation: vi.fn().mockImplementation(source => {
-      currentSource = source
-    })
-  }
+  const runner = fakeWorker()
+  runner.run.mockImplementation(async () => {
+    const source = runner.applyMutation.mock.lastCall[0]
+    if (source.includes('survive')) return PASSED
+    if (source.includes('timeout')) throw new TimedOutError(100)
+    return FAILED
+  })
+  return runner
 }
 
 function makeMutations(count) {

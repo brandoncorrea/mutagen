@@ -1,52 +1,48 @@
 /**
  * A worker: a temp copy of the project, and a runner in it for one source
  * at a time. It writes each mutant to that source in its copy, and reads
- * the test files a run names back from the copy. After a run that timed
- * out, it goes on in a new copy, on a new runner. When createRunner throws,
- * the worker has a failed preflight, as when the tests fail on the original
- * source, and is only to be closed; so it has when its copy has no file of
- * the source's own to write to. Original source files are never modified.
- * copyAnyway names what of the project is copied though mutagen would leave
- * it out.
+ * the test files a run names back from the copy. It puts the copy back before
+ * each run as it was once the tests had passed on the original, and goes on in
+ * a new copy, on a new runner, when it can't, after a run that had to be
+ * stopped, and when the tests have failed on the original since.
+ *
+ * When createRunner throws, the worker has a failed preflight, as when the
+ * tests fail on the original source, and is only to be closed; so it has when
+ * its copy has no file of the source's own to write to. Original source files
+ * are never modified. copyAnyway names what of the project is copied though
+ * mutagen would leave it out.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 
+import { abortRun } from '../../core/abort-run.js'
 import {
-  runnerOfNoSource, runnerThatDidNotStart
+  preflightBrokenBy, runnerOfNoSource, runnerThatDidNotStart
 } from '../../core/broken-runner.js'
 import { closeRunner } from '../../core/close-runner.js'
+import { runOnOriginal } from '../../core/original-run.js'
 import { inOriginalPaths } from '../../core/outcomes.js'
-import { stopTimedOutRun } from '../../core/stop-timed-out-run.js'
+import { PREFLIGHT_LIMIT_MS } from '../../core/preflight-limit.js'
 import { createTempCopy } from '../../core/temp-copy.js'
-import { giveUpOnRestartedRunner } from './failed-restart.js'
 
 export async function createWorker({ sourceFile, createRunner, copyAnyway }) {
-  const state = { sourceFile, hasGivenUp: false }
-  const startRunner = async moreOptions => {
-    const cannotMutate = state.copy.whyWithout(state.sourceFile)
-    if (cannotMutate) return runnerOfNoSource(cannotMutate)
-    try {
-      return checkedRunner(await createRunner(
-        state.tempSource, { root: state.copy.root, ...moreOptions }))
-    } catch (error) {
-      return runnerThatDidNotStart(error)
-    }
+  const state = {
+    sourceFile,
+    /** Whether the tests passed on the original when last run on it. */
+    isTrusted: true,
+    /** Whether the runner may be asked for a run after its abort(). */
+    canRunAfterAbort: true,
+    /** Whether there is a state to put the copy back to. */
+    isKept: false,
+    /** The mutants' runs here since the tests last passed on the original. */
+    mutantRuns: 0
   }
-  const startInNewCopy = () => {
-    state.copy = createTempCopy(process.cwd(), { copyAnyway })
-    state.tempSource = state.copy.resolve(state.sourceFile)
-    return startRunner()
-  }
-  state.runner = await startInNewCopy()
+  const starts = startsOf(state, { createRunner, copyAnyway })
+  await starts.inNewCopy()
 
-  return {
-    /**
-     * Whether it gave up on the runner it started again after a timed-out
-     * run, as its tests failed, or didn't finish, on the original source:
-     * it is only to be closed.
-     */
-    hasGivenUp: () => state.hasGivenUp,
+  const worker = {
+    /** Whether the tests passed on the original when they last ran there. */
+    isTrusted: () => state.isTrusted,
     /** The runner's own run on the original source, if it ran one. */
     get preflight() {
       const { preflight } = state.runner
@@ -55,34 +51,111 @@ export async function createWorker({ sourceFile, createRunner, copyAnyway }) {
     /** What of the project its copy is without (temp-copy.js). */
     get leftOut() { return state.copy.leftOut },
     get gitProblem() { return state.copy.gitProblem },
-    applyMutation(source) { writeFileSync(state.tempSource, source) },
-    async run() {
-      return inOriginalPaths(await state.runner.run(), state.copy)
+    /** Notes how the copy is now, the tests having passed on the original. */
+    notePass: () => notePass(state),
+    putBack: () => putBack(state),
+    applyMutation(source) {
+      state.copy.checkIsThere()
+      writeFileSync(state.tempSource, source)
     },
-    // The stopped run may have left in the copy what its tests never
-    // cleaned up, such as a lock file: the copy is removed once its runner
-    // has closed, and the runner started again in a new one
-    async stopTimedOutRun() {
-      const { runner, failedPreflight } =
-        await stopTimedOutRun(state.runner, () => {
-          state.copy.cleanup()
-          return startInNewCopy()
-        })
-      state.runner = runner
-      if (failedPreflight) {
-        state.hasGivenUp = true
-        const { sourceFile, copy } = state
-        return giveUpOnRestartedRunner(failedPreflight, { sourceFile, copy })
-      }
+    run() {
+      state.mutantRuns += 1
+      return run(state)
     },
-    async switchFile(newSourceFile) {
-      const starts = { startRunner, startInNewCopy }
-      await switchRunnerToFile(state, starts, newSourceFile)
+    /**
+     * isAfresh says whether the result is of a new copy, on a new runner.
+     * However long a run against a mutant has, this has the preflight's limit:
+     * it runs every test, where a kill ends at the first that fails.
+     */
+    async runOriginal({ preflightTimeout }) {
+      const limit = preflightTimeout ?? PREFLIGHT_LIMIT_MS
+      const inPlace = await canAskHere(state) ? await askHere(limit) : undefined
+      const original = inPlace ?? await startAfresh(limit)
+      state.isTrusted = original.passed
+      state.mutantRuns = 0
+      return { ...original, isAfresh: !inPlace }
     },
+    switchFile: newSourceFile => switchToFile(state, starts, newSourceFile),
     async close() {
+      state.isClosed = true
       await closeRunner(state.runner)
       state.copy.cleanup()
     }
+  }
+
+  const runHere = limit => runOnOriginal({ run: () => run(state) }, limit)
+
+  /** Resolves to nothing when the runner is one that can't run after abort(). */
+  async function askHere(limit) {
+    const original = await runHere(limit)
+    const { timedOut, brokeDown } = original
+    if (!state.isSpent || !(timedOut || brokeDown)) return original
+    state.canRunAfterAbort = false
+    console.warn('Warning: after its abort() stopped a run, the test runner '
+      + (timedOut ? 'did not finish the tests' : 'broke down')
+      + ' on the original source, so mutagen goes on with a new one. What '
+      + 'mutants left in the old one, if anything, is not known.')
+  }
+
+  async function startAfresh(limit) {
+    await closeRunner(state.runner)
+    // As when mutagen is interrupted: nobody would remove another copy
+    if (state.isClosed) return preflightBrokenBy(new Error('the worker closed'))
+    state.copy.cleanup()
+    await starts.inNewCopy()
+    const original = worker.preflight ?? await runHere(limit)
+    if (original.passed) notePass(state)
+    return original
+  }
+
+  return worker
+}
+
+function notePass(state) {
+  state.mutantRuns = 0
+  state.isKept = succeeds(state, () => state.copy.keep(state.tempSource))
+}
+
+/**
+ * Whether the tests can run on the original where the worker is. A run still
+ * going is stopped first. The runner is asked once more after that only if
+ * mutants ran on it before that one: nothing else can tell what they left in it.
+ */
+async function canAskHere(state) {
+  const { runner, runGoing, mutantRuns, canRunAfterAbort } = state
+  if (!runGoing) return putBack(state)
+  await abortRun(runner, runGoing)
+  const canAsk = mutantRuns > 1 && canRunAfterAbort && putBack(state)
+  state.isSpent = true
+  return canAsk
+}
+
+/** The ways to have a runner for the worker's source. */
+function startsOf(state, { createRunner, copyAnyway }) {
+  async function inThisCopy(moreOptions) {
+    state.runner = await runnerFor(state, createRunner, moreOptions)
+  }
+  return {
+    inThisCopy,
+    async inNewCopy() {
+      state.copy = createTempCopy(process.cwd(), { copyAnyway })
+      state.tempSource = state.copy.resolve(state.sourceFile)
+      state.runGoing = undefined
+      /** Whether a run was stopped here, so that no mutant is to run here. */
+      state.isSpent = false
+      await inThisCopy()
+    }
+  }
+}
+
+async function runnerFor({ copy, sourceFile, tempSource }, createRunner, moreOptions) {
+  const cannotMutate = copy.whyWithout(sourceFile)
+  if (cannotMutate) return runnerOfNoSource(cannotMutate)
+  try {
+    return checkedRunner(
+      await createRunner(tempSource, { root: copy.root, ...moreOptions }))
+  } catch (error) {
+    return runnerThatDidNotStart(error)
   }
 }
 
@@ -95,8 +168,40 @@ function checkedRunner(runner) {
     'createRunner gave back no runner, which has a run() and a close()')
 }
 
-function restoreOriginal(state) {
-  writeFileSync(state.tempSource, readFileSync(state.sourceFile, 'utf-8'))
+async function run(state) {
+  const { runner, copy } = state
+  const going = runner.run()
+  state.runGoing = going
+  try {
+    return inOriginalPaths(await going, copy)
+  } finally {
+    if (state.runGoing === going) state.runGoing = undefined
+  }
+}
+
+/**
+ * Puts the copy back for another run, and gives whether one can start here.
+ * What couldn't be put back once isn't tried again.
+ */
+function putBack(state) {
+  const { isTrusted, isSpent, isKept, isClosed, runGoing } = state
+  if (!isTrusted || isSpent || !isKept || isClosed || runGoing) return false
+  state.isKept = succeeds(state, () => state.copy.putBack())
+  return state.isKept
+}
+
+/** Whether the copy could be dealt with. If not, it says why, the first time. */
+function succeeds(state, dealWithCopy) {
+  try {
+    dealWithCopy()
+    return true
+  } catch (error) {
+    if (!state.hasWarned)
+      console.warn('Warning: could not put back what a run changed in the copy '
+        + `of the project, so mutagen goes on in a new one: ${error.message}`)
+    state.hasWarned = true
+    return false
+  }
 }
 
 /**
@@ -107,17 +212,20 @@ function restoreOriginal(state) {
  * may still do something in the copy that fails the tests there, and so kills
  * mutants no test caught: the worker goes on in a new copy.
  */
-async function switchRunnerToFile(
-  state, { startRunner, startInNewCopy }, newSourceFile
-) {
-  restoreOriginal(state)
-  state.sourceFile = newSourceFile
-  state.tempSource = state.copy.resolve(newSourceFile)
+async function switchToFile(state, starts, newSourceFile) {
+  const canStay = putBack(state)
   const previousRunner = state.runner
-  state.runner = await startRunner({ previousRunner })
-  if (state.runner === previousRunner) return
-  if (await closeRunner(previousRunner)) return
-  await closeRunner(state.runner)
+  state.sourceFile = newSourceFile
+  state.isKept = false
+  state.canRunAfterAbort = true
+  if (canStay) {
+    state.tempSource = state.copy.resolve(newSourceFile)
+    await starts.inThisCopy({ previousRunner })
+    if (state.runner === previousRunner) return
+  }
+  const hasClosed = await closeRunner(previousRunner)
+  if (canStay && hasClosed) return
+  if (canStay) await closeRunner(state.runner)
   state.copy.cleanup()
-  state.runner = await startInNewCopy()
+  await starts.inNewCopy()
 }

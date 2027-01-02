@@ -163,4 +163,16 @@ describe('createOrderedBuffer', () => {
     buffer(0, 'a')
     expect(dots).toEqual(['a', 'b', 'c', 'd'])
   })
+
+  it('emits one that comes again after its turn at once, and the rest in order still', () => {
+    const dots = []
+    const buffer = createOrderedBuffer(status => dots.push(status))
+
+    buffer(0, 'a')
+    buffer(2, 'c')
+    buffer(0, 'a again')
+    buffer(1, 'b')
+
+    expect(dots).toEqual(['a', 'a again', 'b', 'c'])
+  })
 })

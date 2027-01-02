@@ -28,7 +28,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
 import {
   testMutators, sourceCode, mockFs as _mockFs, fakeWorktree,
-  createTestRunner, runnerAfterPreflight, outcomes, hashOf, setupPool,
+  createTestRunner, fakeRunner, outcomes, hashOf, setupPool,
   reportOfSurvivorsAt
 } from '../helpers.js'
 
@@ -99,7 +99,7 @@ function runnerFor(sourceFile) {
     return runnerGiving({ passed: false, killedBy: ['tests/fails.test.js'] })
   if (tests === 'hang')
     return { run: vi.fn(() => new Promise(() => {})), close: closed() }
-  return runnerAfterPreflight(vi.fn().mockResolvedValue(RUNS[tests]))
+  return fakeRunner([{ passed: true }, RUNS[tests]])
 }
 
 function runnerGiving(result) {

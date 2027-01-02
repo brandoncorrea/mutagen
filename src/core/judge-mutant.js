@@ -7,9 +7,10 @@ import { STATUS } from './mutation-status.js'
 import { TimedOutError, withTimeout } from './timeout.js'
 
 /**
- * Runs the tests against the mutant in place, each run within the
- * timeout. A run that shows neither a kill nor a survival is run once
- * more, and the mutant is inconclusive only if that run is too. A run in
+ * Runs the tests against the mutant, each run within the timeout. A run that
+ * shows neither a kill nor a survival is run once more, if makeReady(), which
+ * readies the place for another run, resolves to true, and the mutant is
+ * inconclusive only if that run is too. A run in
  * which a test failed is a kill, unless every failure is a time limit of
  * the tests' own: the mutant then timed out, as one whose run outlasts the
  * timeout has. A run that throws is an error, whatever its message says: it
@@ -19,18 +20,10 @@ import { TimedOutError, withTimeout } from './timeout.js'
  * Returns { status, result } for a run that ended, { status, error } for
  * one that threw, and { status } for one that outlasted the timeout.
  */
-export async function judgeMutant(run, timeout) {
+export async function judgeMutant(run, timeout, makeReady) {
   const verdict = await judgeRun(run, timeout)
   if (verdict.status !== STATUS.INCONCLUSIVE) return verdict
-  return judgeRun(run, timeout)
-}
-
-/**
- * Whether the run judged outlasted the timeout, which leaves it going: it
- * is to be stopped before the next.
- */
-export function isRunLeftGoing({ status, result }) {
-  return status === STATUS.TIMEOUT && !result
+  return await makeReady() ? judgeRun(run, timeout) : verdict
 }
 
 async function judgeRun(run, timeout) {

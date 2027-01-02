@@ -38,14 +38,22 @@ src/
       brackets.js               ← when that needs brackets
       positions.js              ← what a node is where it stands
     mutation-status.js
+    judge-mutants.js            ← a source's mutants, each kill held until the tests pass on the original again
     judge-mutant.js             ← a mutant's status, from what failed in its run
+    original-checks.js          ← the runs on the original between the mutants: how long they take, and how long is left
+    original-run.js             ← a run of the tests on the original, and why none is judged when it fails
     failure-cause.js            ← what failed a test: an error, or a time limit
     time-allowance.js           ← how long a run goes on once a test in it reached its limit
     report-data.js
     pool.js
-    stop-timed-out-run.js       ← stops a run that timed out, and starts the runner again
+    abort-run.js                ← stops a run that timed out
     close-runner.js             ← close() within its limit
     temp-copy.js                ← makes a copy of the project, from what the files below say
+    kept-folder.js              ← what a folder holds, and putting it back so
+    file-state.js               ← whether a file was written to, without reading it
+    file-origin.js              ← where a file's content is to be had again
+    own-folder.js               ← knows the copy's folder from what is put in its place
+    remove-all.js               ← removes a folder, read-only ones in it too
     project-contents.js         ← what goes into the copy, and what stays out, with why
     git-ignored.js              ← what git ignores, as git itself says
     copy-anyway.js              ← the config's copyAnyway
@@ -68,6 +76,7 @@ src/
       single.js
       parallel.js
       worker.js                 ← a temp copy, and a runner in it, both new after a stopped run
+      doubted-kills.js          ← the warnings when the tests fail on the original after the mutants
       batch-worker.js           ← --all's one worker, moved on from source to source
   runners/
     vitest.js                   ← the runner: warm and cold modes
@@ -103,7 +112,9 @@ tests/
     samples/                    ← a source each in JavaScript, JSX, TypeScript and TSX; every-mutator.js has something for each mutator to change
     report-data.test.js
     pool.test.js
-    stop-timed-out-run.test.js
+    judge-mutants.test.js       ← which kills stand, and which mutants are judged again
+    fake-worker.js              ← a worker for those two
+    abort-run.test.js
     close-runner.test.js
     git.test.js                 ← which repository git is asked about, in a real hook too
     invented-project.js         ← a project on the real file system
@@ -112,6 +123,12 @@ tests/
     temp-copy-env-files.test.js
     temp-copy-packages.test.js  ← its node_modules
     temp-copy-junctions.test.js ← a copy made without the right to make symbolic links on Windows
+    temp-copy-put-back.test.js  ← the copy put back, and nothing outside it touched
+    kept-folder.test.js         ← what tells that a file was changed
+    kept-folder-links.test.js   ← what kind of link is made anew, which Windows alone minds
+    remove-all.test.js
+    own-folder.test.js
+    file-origin.test.js         ← the folder of saved files
     temp-copy-sources.test.js   ← which sources can be mutated in it
     copy-folder.test.js         ← which copies are removed, and which never
   cli/
@@ -128,6 +145,7 @@ tests/
     runner/
       single.test.js
       parallel.test.js
+      worker.test.js            ← when it is ready for a run, and when it goes on in a new copy
   runners/
     jest.test.js
     vitest-warm.test.js
@@ -151,7 +169,8 @@ tests/
     stuck-workers-check.test.js ← checkForStuckWorkers' own test: what it finds of a worker stuck in a loop
     mutagen-timeout.test.js     ← mutagen's command line on a looping mutant
     mutagen-batch.test.js       ← --all: each source's mutants judged by its own tests, one Vitest moved on or not, a new copy after a stopped run for that source's later mutants and the next source's, and a source failing on the original aborted, alike on a pool of one worker or two
-    mutagen-failed-restart.test.js ← a runner started again failing on the original, on a lock every copy shares
+    left-behind.test.js         ← mutants that leave a lock, in the copy or outside it: none is killed by it; on Windows too
+    mutagen-failed-restart.test.js ← runners started again failing on the original, on a lock every copy shares
     mutagen-member-swap.test.js ← a swap of two spreads, killed by a test that pins the order and surviving one that doesn't
     every-platform.test.js      ← the warm runner, and mutagen's command line, where the harness doesn't run too: on Windows
     installed-command.test.js   ← mutagen as Bun installs it, started by its name: the tests run on Bun, and with which .env files; on Windows too
@@ -281,7 +300,8 @@ const { poolRun } = setupPool(createPool, outcomes({ killed: [mutation] }))
 | `direntsOf(root, files, folders)` | What `readdirSync` gives for a folder with these files, asked for their types |
 | `twoMutantSource` | A source with two mutants: `'if (a === b && c === d) {}'` |
 | `threeMutantSource` | A source with three mutants: `'if (a === b && c === d && e === f) {}'` |
-| `runnerWithLoopingRuns(results)` | A runner whose runs come to `results` in turn, `LOOPS` for one that never ends until the runner's `abort()`; each run waits for the one before it, as one Vitest's do |
+| `runnerWithLoopingRuns(results)` | A runner whose runs come to `results` in turn, `LOOPS` for one that never ends until the runner's `abort()`; each run waits for the one before it, as one Vitest's do. Only for tests that `stopTheClock()`, or use fake timers of their own |
+| `stopTheClock()` | Has the tests of a file or describe go by a clock that only a `LOOPS` run moves on, by a second, so that no run is stopped, or timed, by how fast the machine is. For one worker at a time: a `LOOPS` run moves the clock for the runs beside it too |
 
 ### `tests/cli/memory-project.js`
 

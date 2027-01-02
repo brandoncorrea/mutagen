@@ -26,7 +26,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { mutationId } from '../../../src/core/mutation-id.js'
 import {
   testMutators, sourceCode, mockFs as _mockFs, fakeWorktree,
-  createTestRunner, runnerAfterPreflight, outcomes, hashOf, setupPool,
+  createTestRunner, fakeRunner, outcomes, hashOf, setupPool,
   reportOfSurvivorsAt
 } from '../helpers.js'
 
@@ -71,7 +71,7 @@ async function runMutagen(argv, options = {}) {
 /** A createRunner whose runners give every mutant the verdict given. */
 function runnerGiving(verdict) {
   return vi.fn(async () =>
-    runnerAfterPreflight(vi.fn().mockResolvedValue(RUNS[verdict])))
+    fakeRunner([{ passed: true }, RUNS[verdict]]))
 }
 
 describe.each([

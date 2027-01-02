@@ -44,6 +44,9 @@ function fakeWorktree() {
     resolve: vi.fn((path) => path.replace(resolve('.'), tempRoot)),
     whyWithout: () => undefined,
     mapPaths: vi.fn(paths => paths),
+    checkIsThere: vi.fn(),
+    keep: vi.fn(),
+    putBack: vi.fn(),
     cleanup: vi.fn()
   }
 }
@@ -195,8 +198,9 @@ describe('the command line', () => {
 
     const runner = {
       run: vi.fn()
-        .mockResolvedValueOnce({ passed: true })
-        .mockResolvedValueOnce({ passed: false, killedBy: ['t.test.js'] }),
+        .mockResolvedValue({ passed: true })
+        .mockResolvedValueOnce({ passed: true })  // preflight
+        .mockResolvedValueOnce({ passed: false, killedBy: ['t.test.js'] }),  // mutation killed
       close: vi.fn().mockResolvedValue(undefined)
     }
 
@@ -221,8 +225,9 @@ describe('the command line', () => {
 
     const runner = {
       run: vi.fn()
-        .mockResolvedValueOnce({ passed: true })
-        .mockResolvedValueOnce({ passed: false }),
+        .mockResolvedValue({ passed: true })
+        .mockResolvedValueOnce({ passed: true })  // preflight
+        .mockResolvedValueOnce({ passed: false }),  // mutation killed
       close: vi.fn().mockResolvedValue(undefined)
     }
 
@@ -249,8 +254,9 @@ describe('the command line', () => {
 
     const runner = {
       run: vi.fn()
-        .mockResolvedValueOnce({ passed: true })
-        .mockResolvedValueOnce({ passed: false, killedBy: ['t.test.js'] }),
+        .mockResolvedValue({ passed: true })
+        .mockResolvedValueOnce({ passed: true })  // preflight
+        .mockResolvedValueOnce({ passed: false, killedBy: ['t.test.js'] }),  // mutation killed
       close: vi.fn().mockResolvedValue(undefined)
     }
 
@@ -277,8 +283,9 @@ describe('the command line', () => {
 
     const runner = {
       run: vi.fn()
-        .mockResolvedValueOnce({ passed: true })                          // preflight
-        .mockResolvedValueOnce({ passed: false, killedBy: ['t.test.js'] }), // mutation killed
+        .mockResolvedValue({ passed: true })
+        .mockResolvedValueOnce({ passed: true })  // preflight
+        .mockResolvedValueOnce({ passed: false, killedBy: ['t.test.js'] }),  // mutation killed
       close: vi.fn().mockResolvedValue(undefined)
     }
 

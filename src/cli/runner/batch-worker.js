@@ -1,17 +1,14 @@
 /**
  * The worker --all runs its sources on without --parallel, one after
  * another: one temp copy, and a runner in it that createRunner may move on
- * from source to source (worker.js), which goes on in a new copy after a
- * run it stopped. A source whose tests didn't pass, or didn't finish, on
- * the original may leave in the copy what a test never cleaned up, such
- * as a lock file, and a run of them may still be going; so may one in
- * which the worker gave up on the runner it started again after a stopped
- * run. The worker is closed as such a source ends, and the next source
- * gets a new one, with a copy of its own and a runner made with no
- * previousRunner.
+ * from source to source (worker.js). Where a source's tests didn't pass, or
+ * didn't finish, on the original, something may be left behind that fails the
+ * next source's too, and a run of them may still be going. So the next source
+ * gets a copy of its own and a runner made with no previousRunner: after
+ * mutants, from a new worker, as this one is closed then; before any, from the
+ * worker itself, which goes on only in a copy that they passed in.
  */
 
-import { SOURCE_STATUS } from '../../core/run-account.js'
 import { createWorker } from './worker.js'
 
 export function createBatchWorker({ createRunner, copyAnyway }) {
@@ -26,8 +23,7 @@ export function createBatchWorker({ createRunner, copyAnyway }) {
       else
         worker = await createWorker({ sourceFile, createRunner, copyAnyway })
       const entry = await runOnWorker(worker)
-      const isAborted = entry.status === SOURCE_STATUS.ABORTED
-      if (isAborted || worker.hasGivenUp()) await closeWorker()
+      if (!worker.isTrusted()) await closeWorker()
       return entry
     },
     close: () => closeWorker()

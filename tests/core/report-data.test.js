@@ -179,7 +179,8 @@ describe('toSourceEntry', () => {
         line: 3, name: '&& → ||', original: 'a && b', mutated: 'a || b',
         coveredBy: ['tests/a.test.js'],
         unfinished: ['tests/b.test.js'],
-        errors: ['Error: boom']
+        errors: ['Error: boom'],
+        reason: 'the tests also fail'
       }]
     }
 
@@ -189,8 +190,18 @@ describe('toSourceEntry', () => {
       status: 'inconclusive',
       coveredBy: ['tests/a.test.js'],
       unfinished: ['tests/b.test.js'],
-      errors: ['Error: boom']
+      errors: ['Error: boom'],
+      reason: 'the tests also fail'
     })
+  })
+
+  it('gives a reason only to a mutant that has one', () => {
+    const [mutant] = toSourceEntry('/project/src/foo.js', {
+      killed: [{ line: 3, name: '&& → ||', original: 'a && b', mutated: 'a || b' }],
+      survived: []
+    }).mutants
+
+    expect(mutant).not.toHaveProperty('reason')
   })
 
   it('includes mutations whose run broke down as errors, with the error', () => {

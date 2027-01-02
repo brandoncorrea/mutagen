@@ -24,10 +24,15 @@ function createInstalledProject(options) {
   project.installMutagen()
 }
 
-/** The environments the tests ran in: on the original source, then the mutant. */
-const environments = () =>
-  readFileSync(project.resolve(ENVIRONMENTS_LOG), 'utf-8')
-    .trim().split('\n').map(line => JSON.parse(line))
+/**
+ * Each environment that any run of the tests was in, once, whether on the
+ * original source or on the mutant, which mutagen exits 0 only for if they ran.
+ */
+function environments() {
+  const lines = readFileSync(project.resolve(ENVIRONMENTS_LOG), 'utf-8')
+    .trim().split('\n')
+  return [...new Set(lines)].map(line => JSON.parse(line))
+}
 
 describe('bun mutagen, in a project with .env files', () => {
   // As with Vitest's own command: Bun loads a test's files as a fork starts,
@@ -43,7 +48,7 @@ describe('bun mutagen, in a project with .env files', () => {
 
     expect(exitCode).toBe(0)
     const environment = { isOnBun: true, NODE_ENV: 'test', envFiles }
-    expect(environments()).toEqual([environment, environment])
+    expect(environments()).toEqual([environment])
   })
 
   it('starts Jest in an environment with none of the files', async () => {
@@ -53,6 +58,6 @@ describe('bun mutagen, in a project with .env files', () => {
     const { exitCode } = await project.runBun(['mutagen', '--all'])
 
     expect(exitCode).toBe(0)
-    expect(environments()).toMatchObject([{ envFiles: [] }, { envFiles: [] }])
+    expect(environments()).toMatchObject([{ envFiles: [] }])
   })
 })

@@ -2,11 +2,10 @@
  * Shared helpers for mutation runners.
  */
 
-import { preflightBrokenBy } from '../../core/broken-runner.js'
-import {
-  PREFLIGHT_LIMIT_MS, PREFLIGHT_TIMED_OUT
-} from '../../core/preflight-limit.js'
-import { resolvesWithin } from '../../core/timeout.js'
+import { STATUS } from '../../core/mutation-status.js'
+import { runOnOriginal } from '../../core/original-run.js'
+import { PREFLIGHT_LIMIT_MS } from '../../core/preflight-limit.js'
+import { createOrderedBuffer } from '../progress.js'
 import { HEADER_SEPARATOR } from '../shared.js'
 import { leftOutNote } from './left-out-report.js'
 import { describePreflightFailure } from './preflight-report.js'
@@ -74,11 +73,12 @@ export async function runPoolPreflightTests(
 /**
  * The runner's own preflight, or else a run of the tests on the original,
  * after announce() has said so, with what the runner's copy of the project
- * is without.
+ * is without. When it passes, the copy is noted as it then is.
  */
 async function preflightOf(runner, limit, announce) {
   const preflight =
     runner.preflight ?? await runLivePreflight(runner, limit, announce)
+  if (preflight.passed) runner.notePass()
   const { leftOut, gitProblem } = runner
   return { ...preflight, leftOut, gitProblem }
 }
@@ -125,20 +125,27 @@ function abortMessage({ cannotMutate, brokeDown, timedOut }, limit) {
   return timedOut ? preflightTimeoutMessage(limit) : PREFLIGHT_ABORT_MSG
 }
 
-/**
- * The run, with how long it took in ms. A run still going when the limit
- * passes is left to the runner's close() to stop.
- */
+/** The run, after announce() has said that the tests run on the original. */
 async function runLivePreflight(runner, limit, announce) {
   announce()
-  const started = performance.now()
-  try {
-    const run = runner.run()
-    if (await resolvesWithin(run, limit))
-      return { ...await run, duration: Math.round(performance.now() - started) }
-    return PREFLIGHT_TIMED_OUT
-  } catch (error) {
-    return preflightBrokenBy(error)
+  return runOnOriginal(runner, limit)
+}
+
+/**
+ * Tells of the source's mutants as judgeMutants does (its onResult): a line
+ * for each as it ends, with a number of its own, and its mark, in the mutants'
+ * order. One that is judged again is told of again.
+ */
+export function mutantReporter({ out, survivorsOnly, onProgress }, mutations) {
+  const mark = onProgress && createOrderedBuffer(onProgress)
+  const indexes = new Map(mutations.map((mutation, index) => [mutation, index]))
+  const numbers = new Map()
+  return ({ mutation, status }) => {
+    mark?.(indexes.get(mutation), status)
+    if (!numbers.has(mutation)) numbers.set(mutation, numbers.size + 1)
+    if (survivorsOnly && status !== STATUS.SURVIVED) return
+    reportMutation(out, mutations.length,
+      { number: numbers.get(mutation), ...mutation }, status)
   }
 }
 

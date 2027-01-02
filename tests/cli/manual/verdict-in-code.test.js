@@ -21,7 +21,9 @@ vi.mock('../../../src/core/temp-copy.js')
 
 import * as fs from 'node:fs'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
-import { direntsOf } from '../helpers.js'
+import {
+  LOOPS, direntsOf, runnerWithLoopingRuns, stopTheClock
+} from '../helpers.js'
 import { createMemoryProject, sourceWith } from '../memory-project.js'
 
 const FILES = {
@@ -109,17 +111,14 @@ describe.each(MODES)('%s', (method, flag) => {
 })
 
 describe.each(MODES)('the time %s gives each mutant', (method) => {
+  const TIMEOUT_MS = 50
   const hanging = {
     sources: ['src/killed.js'],
-    timeout: 1,
-    createRunner: async () => {
-      let runs = 0
-      return {
-        run: () => ++runs === 1 ? { passed: true } : new Promise(() => {}),
-        close: async () => {}
-      }
-    }
+    timeout: TIMEOUT_MS,
+    createRunner: async () => runnerWithLoopingRuns([{ passed: true }, LOOPS])
   }
+
+  stopTheClock()
 
   it('is the config\'s when it is given none', async () => {
     const { timedOut } = await project.runner(hanging).manual[method](false)
@@ -130,7 +129,7 @@ describe.each(MODES)('the time %s gives each mutant', (method) => {
   it('is the one it is given', async () => {
     const config = { ...hanging, timeout: 2 ** 30 }
 
-    const { timedOut } = await project.runner(config).manual[method](false, 1)
+    const { timedOut } = await project.runner(config).manual[method](false, TIMEOUT_MS)
 
     expect(timedOut).toBeGreaterThan(0)
   })

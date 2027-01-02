@@ -56,7 +56,7 @@ function writeSurvivors(out, survivors) {
 
 /**
  * Mutants whose runs showed neither a kill nor a survival, with what left
- * them so: the test files that did not finish, and the errors.
+ * them so: the reason, the test files that did not finish, and the errors.
  */
 function writeUndecided(out, mutants) {
   const withStatus = status => mutants.filter(each => each.status === status)
@@ -65,6 +65,7 @@ function writeUndecided(out, mutants) {
     out.log(`\nINCONCLUSIVE MUTATIONS:`)
     for (const mutant of inconclusive) {
       writeMutant(out, mutant)
+      if (mutant.reason) out.log(`  Reason:     ${mutant.reason}`)
       writeList(out, 'Unfinished:', mutant.unfinished)
       writeList(out, 'Errors:    ', mutant.errors)
     }

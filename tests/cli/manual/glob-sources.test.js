@@ -40,8 +40,8 @@ describe('createManualRunner with include/exclude globs', () => {
       [resolve('src/b.js')]: sourceCode
     })
     const runner = fakeRunner([
-      { passed: true }, { passed: false, killedBy: ['t.js'] },
-      { passed: true }, { passed: false, killedBy: ['t.js'] }
+      { passed: true }, { passed: false, killedBy: ['t.js'] }, { passed: true },
+      { passed: true }, { passed: false, killedBy: ['t.js'] }, { passed: true }
     ])
 
     const manual = createTestRunner({

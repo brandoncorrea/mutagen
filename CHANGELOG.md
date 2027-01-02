@@ -79,6 +79,31 @@ Breaking changes:
   every time, changed or not, as neither says anything of the tests.
   Either makes the run exit 1. With `--min-score`, the score decides for
   inconclusive mutants, but an errored one still makes the run exit 1
+- A kill now means that a test failed against the mutant, and that the tests
+  pass on the original source both before it and after it. It used to mean
+  only that a test failed: one mutant that left a lock file behind had every
+  mutant after it read as killed, though no test caught them. Before each
+  run mutagen puts its copy of the project back as the tests left it on the
+  original source, so what a mutant leaves there reaches no other. It runs
+  the tests on the original source again after a source's last mutant, on
+  each worker with a kill to show for it or another source to come, and
+  after each run it stops. Where they fail, something was left behind
+  elsewhere, or the tests are not steady: each mutant killed since they last
+  passed is judged again, once, with a run on the original source right
+  after it, beginning in a new copy of the project. One that still can't be
+  shown is `inconclusive`, and its new field `reason` in the report says
+  why, with the names of the tests. If they fail in a new copy too, the
+  mutants left are not run: each is an `error`. Judging again has a time
+  limit, twice that of the preflight: the mutants still in doubt then are
+  `inconclusive`, and the others are judged as long as the tests pass on the
+  original source. This takes one more run of a source's tests on each
+  worker, which has the preflight time limit. A runner's `run()` is called
+  on the original source after its mutants too, so one that passes on its
+  first call only has every kill read as inconclusive. So it is after a run
+  that its `abort()` stopped, before the runner is closed
+- A mutant whose run was stopped at `--timeout` is `inconclusive`, not a
+  `timeout`, when the tests take longer than that on the original source too.
+  Each mutant that no test caught used to count as killed then
 - Scores fall a little, with no change in the tests, as mutants that don't
   parse no longer count as kills. Every test fails on such a mutant, so each
   one was a kill that no test had earned: 200 of the 4,814 mutants of
@@ -184,8 +209,8 @@ Breaking changes:
   each source after the first, it calls `createRunner` again, with the
   runner it has as `previousRunner`, and closes that runner if
   `createRunner` gives back another. What a source's tests leave in the
-  copy, such as a file a test writes and doesn't remove, is there for the
-  next source's tests. After a source whose tests failed or didn't finish
+  copy when they run on the original, such as a build they cache, is there
+  for the next source's tests. After a source whose tests failed or didn't finish
   on the original, the runner is closed with its copy, and the next source
   gets a copy of its own and a runner created with no `previousRunner`: a
   run of them may have left something behind, such as a lock file, that
@@ -234,8 +259,8 @@ Breaking changes:
   broke down, with the error, goes on with the next source and exits 1. The
   error used to end mutagen, with Node's stack trace, and could leave its
   copy of the project behind. When `createRunner` does so as a runner is
-  started again after a timed-out run, the source's mutants left are errors,
-  as they are when its tests fail then
+  started again, in two new copies one after the other, the source's mutants
+  left are errors, as they are when its tests fail then
 - The project's `.env` files are left out of the copy the tests run in: a
   live key in one was copied to the system's temp folder, where a killed
   run can leave it. Every file or folder named `.env` or `.env.<something>`
@@ -448,16 +473,17 @@ Other changes:
   after it. The source's later mutants, and the sources after it, run
   there. Each stopped run costs a new copy and a runner started cold. The
   Vitest runner's `abort()` cancels the run twice and kills its workers if
-  that doesn't end it. Closing a Vitest runner stops a run still going. A
-  runner created again that ran the tests on the original source as it
-  started (its `preflight`, as the warm Vitest runner's) is run on only if
-  they passed: if they failed, or didn't finish within the preflight time
-  limit, every mutant after it would be killed falsely. Mutagen then runs
-  no more mutants of that source, on any worker: each is an `error`,
-  saying why it was not run, so the run exits 1, `--min-score` or not, and
-  a warning names the tests that failed. With `--all --parallel`, a new
-  worker, with a copy of the project of its own, runs the next sources in
-  its place
+  that doesn't end it. If you write a runner: after `abort()` mutagen may call
+  `run()` once more before `close()`, so it should be able to run then. One
+  that can't is taken for one with no `abort()`, with a warning. Closing a
+  Vitest runner stops a run still going.
+  The tests run on the original source on the runner created again, before
+  any other mutant does, unless it ran them as it started (its `preflight`,
+  as the warm Vitest runner's). If they fail there, in a second new copy
+  too, mutagen gives up on the source, as told above: a mutant not run is
+  an `error`, saying why, so the run exits 1, `--min-score` or not. With
+  `--all --parallel`, a new worker, with a copy of the project of its own,
+  runs the next sources in its place
 - `close()` has 5 seconds in single-file mode too, as it had with
   `--parallel`, so a runner that never finishes closing no longer keeps
   mutagen from ending

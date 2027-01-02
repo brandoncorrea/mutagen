@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -21,7 +21,7 @@ import { TimedOutError } from '../../../src/core/timeout.js'
 import { CLOSE_LIMIT_MS } from '../../../src/core/close-runner.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { accountOf, testMutators, sourceCode, twoMutantSource, threeMutantSource, genericArrowSource, mockFs as _mockFs, noop, LOOPS, runnerWithLoopingRuns } from '../helpers.js'
+import { accountOf, testMutators, sourceCode, twoMutantSource, threeMutantSource, genericArrowSource, mockFs as _mockFs, noop, LOOPS, runnerWithLoopingRuns, stopTheClock } from '../helpers.js'
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })
 
@@ -35,6 +35,9 @@ function fakeWorktree() {
     unresolve: vi.fn((path) => path.startsWith(tempRoot) ? path.replace(tempRoot, resolve('.')) : path),
     mapPaths: vi.fn(paths => paths?.map(path => path.startsWith(tempRoot) ? path.replace(tempRoot, resolve(".")) : path)),
     whyWithout: () => undefined,
+    checkIsThere: vi.fn(),
+    keep: vi.fn(),
+    putBack: vi.fn(),
     cleanup: vi.fn()
   }
 }
@@ -49,6 +52,7 @@ describe('reading the source file', () => {
     mockFs({ [resolve('src/a.ts')]: genericArrowSource })
     const runner = {
       run: vi.fn()
+        .mockResolvedValue({ passed: true })
         .mockResolvedValueOnce({ passed: true })
         .mockResolvedValueOnce({ passed: false }),
       close: vi.fn().mockResolvedValue(undefined)
@@ -70,6 +74,7 @@ describe('worktree-based mutation isolation', () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = {
       run: vi.fn()
+        .mockResolvedValue({ passed: true })
         .mockResolvedValueOnce({ passed: true })
         .mockResolvedValueOnce({ passed: false }),
       close: vi.fn().mockResolvedValue(undefined)
@@ -89,6 +94,7 @@ describe('worktree-based mutation isolation', () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = {
       run: vi.fn()
+        .mockResolvedValue({ passed: true })
         .mockResolvedValueOnce({ passed: true })
         .mockResolvedValueOnce({ passed: false }),
       close: vi.fn().mockResolvedValue(undefined)
@@ -113,6 +119,7 @@ describe('worktree-based mutation isolation', () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = {
       run: vi.fn()
+        .mockResolvedValue({ passed: true })
         .mockResolvedValueOnce({ passed: true })
         .mockResolvedValueOnce({ passed: false }),
       close: vi.fn().mockResolvedValue(undefined)
@@ -136,6 +143,7 @@ describe('worktree-based mutation isolation', () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = {
       run: vi.fn()
+        .mockResolvedValue({ passed: true })
         .mockResolvedValueOnce({ passed: true })
         .mockResolvedValueOnce({ passed: false }),
       close: vi.fn().mockResolvedValue(undefined)
@@ -301,6 +309,7 @@ describe('runSingle', () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = {
       run: vi.fn()
+        .mockResolvedValue({ passed: true })
         .mockResolvedValueOnce({ passed: true })
         .mockRejectedValueOnce(new TimedOutError(5000)),
       close: vi.fn().mockResolvedValue(undefined)
@@ -320,6 +329,7 @@ describe('runSingle', () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = {
       run: vi.fn()
+        .mockResolvedValue({ passed: true })
         .mockResolvedValueOnce({ passed: true })
         .mockRejectedValueOnce(new TimedOutError(5000)),
       close: vi.fn().mockResolvedValue(undefined)
@@ -388,8 +398,10 @@ describe('runSingle', () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = {
       run: vi.fn()
+        .mockResolvedValue({ passed: true })
         .mockResolvedValueOnce({ passed: true })
-        .mockResolvedValue({ passed: false, inconclusive: true, killedBy: [] }),
+        .mockResolvedValueOnce({ passed: false, inconclusive: true, killedBy: [] })
+        .mockResolvedValueOnce({ passed: false, inconclusive: true, killedBy: [] }),
       close: vi.fn().mockResolvedValue(undefined)
     }
 
@@ -400,6 +412,8 @@ describe('runSingle', () => {
       out: noop
     })
 
+    // On the original, and twice against the mutant. None was killed, and no
+    // source comes after, so it ends there
     expect(runner.run).toHaveBeenCalledTimes(3)
     expect(accountOf(result)).toMatchObject({ killed: 0, survived: 0, inconclusive: 1 })
   })
@@ -409,8 +423,9 @@ describe('runSingle', () => {
     const inCopy = path => `/tmp/mutagen-test/${path}`
     const runner = {
       run: vi.fn()
+        .mockResolvedValue({ passed: true })
         .mockResolvedValueOnce({ passed: true })
-        .mockResolvedValue({
+        .mockResolvedValueOnce({
           passed: false,
           killedBy: [inCopy('test/a.test.js')],
           failures: [{ file: inCopy('test/a.test.js'), test: 'adds', errors: [] }]
@@ -456,7 +471,9 @@ describe('runSingle', () => {
   it('skips live preflight when runner has preflight.passed = true', async () => {
     mockFs({ [resolve('src/a.js')]: sourceCode })
     const runner = {
-      run: vi.fn().mockResolvedValue({ passed: false, killedBy: ['t.js'] }),
+      run: vi.fn()
+        .mockResolvedValueOnce({ passed: false, killedBy: ['t.js'] })
+        .mockResolvedValue({ passed: true }),
       close: vi.fn().mockResolvedValue(undefined),
       preflight: { passed: true }
     }
@@ -468,8 +485,8 @@ describe('runSingle', () => {
       out: noop
     })
 
-    // run() is called only for mutations, not preflight
-    expect(runner.run).toHaveBeenCalledTimes(1)
+    // For the mutant, and on the original after it, but not before
+    expect(runner.run).toHaveBeenCalledTimes(2)
     expect(accountOf(result).killed).toBe(1)
   })
 
@@ -498,6 +515,8 @@ describe('runSingle', () => {
 describe('a run that times out', () => {
   const TIMEOUT_MS = 50
 
+  stopTheClock()
+
   function runWith(runner, createRunner = vi.fn().mockResolvedValue(runner)) {
     mockFs({ [resolve('src/a.js')]: twoMutantSource })
     return runSingle({
@@ -521,6 +540,7 @@ describe('a run that times out', () => {
     const runner = runnerWithLoopingRuns([
       { passed: true },
       LOOPS,
+      { passed: true },
       { passed: false, killedBy: ['t.js'] }
     ])
 
@@ -547,7 +567,8 @@ describe('a run that times out', () => {
 
   it('restarts a runner with no abort(), so the next mutant runs on a fresh one', async () => {
     const stuck = withoutAbort(runnerWithLoopingRuns([{ passed: true }, LOOPS]))
-    const fresh = runnerWithLoopingRuns([{ passed: false, killedBy: ['t.js'] }])
+    const fresh = runnerWithLoopingRuns(
+      [{ passed: true }, { passed: false, killedBy: ['t.js'] }])
     const createRunner = vi.fn()
       .mockResolvedValueOnce(stuck)
       .mockResolvedValueOnce(fresh)
@@ -560,7 +581,8 @@ describe('a run that times out', () => {
 
   it('closes the runner it went on with once the run ends', async () => {
     const stuck = withoutAbort(runnerWithLoopingRuns([{ passed: true }, LOOPS]))
-    const fresh = runnerWithLoopingRuns([{ passed: false, killedBy: ['t.js'] }])
+    const fresh = runnerWithLoopingRuns(
+      [{ passed: true }, { passed: false, killedBy: ['t.js'] }])
     const createRunner = vi.fn()
       .mockResolvedValueOnce(stuck)
       .mockResolvedValueOnce(fresh)
@@ -583,6 +605,11 @@ describe('a run that times out', () => {
 
   describe('when the runner started again ran the tests on the original source as it started', () => {
     const FAILED_ON_ORIGINAL = { passed: false, killedBy: ['tests/a.test.js'] }
+    const TEST_FILE = join('tests', 'a.test.js')
+    const SOURCE = join('src', 'a.js')
+    const WHY = `the tests also fail on the original source now: ${TEST_FILE}`
+    const IN_DOUBT =
+      `the tests also failed on the original source after its run: ${TEST_FILE}`
 
     let warn
 
@@ -592,20 +619,20 @@ describe('a run that times out', () => {
 
     afterEach(() => warn.mockRestore())
 
-    /** A runner that kills every mutant, and ran its tests as it started. */
-    const restartedRunner = preflight => ({
-      preflight,
-      run: vi.fn().mockResolvedValue(FAILED_ON_ORIGINAL),
-      close: vi.fn().mockResolvedValue(undefined)
-    })
+    /** A runner that ran its tests as it started, and gives these results. */
+    const startedRunner = (preflight, results = []) =>
+      ({ ...runnerWithLoopingRuns(results), preflight })
 
-    /** Runs a source whose first mutant loops, on a runner with no abort(). */
-    function runRestartingOn(restarted, source = threeMutantSource) {
+    /**
+     * Runs a source whose first mutant loops, on a runner with no abort(),
+     * and goes on with those given.
+     */
+    function runGoingOnWith(runners, source = threeMutantSource) {
       mockFs({ [resolve('src/a.js')]: source })
-      const stuck = withoutAbort(runnerWithLoopingRuns([{ passed: true }, LOOPS]))
       const createRunner = vi.fn()
-        .mockResolvedValueOnce(stuck)
-        .mockResolvedValueOnce(restarted)
+        .mockResolvedValueOnce(
+          withoutAbort(runnerWithLoopingRuns([{ passed: true }, LOOPS])))
+      for (const runner of runners) createRunner.mockResolvedValueOnce(runner)
       return runSingle({
         sourceFile: resolve('src/a.js'),
         mutationConfig,
@@ -615,17 +642,35 @@ describe('a run that times out', () => {
       })
     }
 
-    it('runs none of the mutants after it when they failed: each is an error, not a kill', async () => {
-      const restarted = restartedRunner(FAILED_ON_ORIGINAL)
+    const failingTwice = (preflight = FAILED_ON_ORIGINAL) =>
+      [startedRunner(preflight), startedRunner(preflight)]
 
-      const result = await runRestartingOn(restarted)
+    it('runs no mutant when they failed, there and in another copy: the one that looped is inconclusive, and the rest errors, saying why', async () => {
+      const runners = failingTwice()
 
-      expect(statusesOf(result)).toEqual(['error', 'error', 'timeout'])
-      expect(restarted.run).not.toHaveBeenCalled()
+      const result = await runGoingOnWith(runners)
+
+      expect(result.mutants).toEqual([
+        expect.objectContaining({ line: 1, status: 'inconclusive', reason: `its run timed out, but ${IN_DOUBT}` }),
+        expect.objectContaining({ status: 'error', error: `not run: ${WHY}` }),
+        expect.objectContaining({ status: 'error', error: `not run: ${WHY}` })
+      ])
+      for (const runner of runners) {
+        expect(runner.run).not.toHaveBeenCalled()
+        expect(runner.close).toHaveBeenCalled()
+      }
     })
 
-    it('warns once that it runs no more mutants of the source, naming the failing tests by their paths in the project', async () => {
-      const restarted = restartedRunner({
+    it('says so when they did not finish in time', async () => {
+      const result = await runGoingOnWith(
+        failingTwice({ passed: false, timedOut: true }))
+
+      expect(result.mutants[1].error).toBe(
+        'not run: the tests also do not finish on the original source now')
+    })
+
+    it('warns that it judges the mutant again, and then that it runs no more, naming the failing tests by their paths in the project', async () => {
+      await runGoingOnWith(failingTwice({
         passed: false,
         killedBy: ['/tmp/mutagen-test/tests/a.test.js'],
         failures: [{
@@ -633,73 +678,39 @@ describe('a run that times out', () => {
           test: 'adds',
           errors: ['Error: a.lock is held']
         }]
-      })
+      }))
 
-      await runRestartingOn(restarted)
-
-      expect(warn.mock.calls).toEqual([[
-        'Warning: the runner started again after a timed-out run failed the '
-        + 'tests on the original source, so no more mutants of src/a.js are '
-        + 'run: those left are errors.\n'
-        + 'Failing tests:\n'
-        + '  tests/a.test.js › adds\n'
+      const details = '\nFailing tests:\n'
+        + `  ${TEST_FILE} › adds\n`
         + '    Error: a.lock is held'
-      ]])
+      expect(warn.mock.calls).toEqual([
+        ['Warning: the tests also fail on the original source now. That may be '
+          + `what killed a mutant of ${SOURCE}, so it is judged again, if there is time.${details}`],
+        ['Warning: the tests also fail on the original source now, in a new '
+          + `copy of the project too, so no more mutants of ${SOURCE} are run: `
+          + '1 inconclusive, 2 not run. If a run left something behind outside '
+          + 'the copy, it is probably still there, and will stop the next run '
+          + `before its first mutant.${details}`]
+      ])
     })
 
-    it('says why each mutant after it was not run', async () => {
-      const result = await runRestartingOn(restartedRunner(FAILED_ON_ORIGINAL))
+    it('judges the one that looped again when they pass in another copy', async () => {
+      const result = await runGoingOnWith([
+        startedRunner(FAILED_ON_ORIGINAL),
+        startedRunner({ passed: true, duration: 1 })
+      ], sourceCode)
 
-      const errors = result.mutants
-        .filter(({ status }) => status === 'error')
-        .map(({ error }) => error)
-      expect(errors).toEqual(Array(2).fill(
-        'not run: the runner started again after a timed-out run failed the '
-        + 'tests on the original source'))
-    })
-
-    it('runs none of the mutants after it when they did not finish in time, saying so', async () => {
-      const restarted = restartedRunner({ passed: false, timedOut: true })
-
-      const result = await runRestartingOn(restarted)
-
-      const errors = result.mutants
-        .filter(({ status }) => status === 'error')
-        .map(({ error }) => error)
-      expect(errors).toEqual(Array(2).fill(
-        'not run: the runner started again after a timed-out run did not '
-        + 'finish the tests on the original source within the preflight time '
-        + 'limit'))
-      expect(restarted.run).not.toHaveBeenCalled()
-      expect(warn).toHaveBeenCalledWith(
-        'Warning: the runner started again after a timed-out run did not '
-        + 'finish the tests on the original source within the preflight time '
-        + 'limit, so no more mutants of src/a.js are run: those left are '
-        + 'errors.')
-    })
-
-    it('closes it once the run ends, having run nothing on it, when they failed', async () => {
-      const restarted = restartedRunner(FAILED_ON_ORIGINAL)
-
-      await runRestartingOn(restarted)
-
-      expect(restarted.close).toHaveBeenCalled()
-    })
-
-    it('leaves no mutant unjudged when it was started again on the last mutant: only warns', async () => {
-      const result = await runRestartingOn(
-        restartedRunner(FAILED_ON_ORIGINAL), sourceCode)
-
-      expect(statusesOf(result)).toEqual(['timeout'])
-      expect(warn).toHaveBeenCalledTimes(1)
+      expect(statusesOf(result)).toEqual(['survived'])
     })
 
     it('goes on judging the mutants after it on that runner when they passed', async () => {
-      const restarted = restartedRunner({ passed: true, killedBy: [] })
+      const KILLS = { passed: false, killedBy: ['t.js'] }
 
-      const result = await runRestartingOn(restarted)
+      const result = await runGoingOnWith(
+        [startedRunner({ passed: true, duration: 1 }, [KILLS, KILLS])])
 
       expect(statusesOf(result)).toEqual(['killed', 'killed', 'timeout'])
+      expect(warn).not.toHaveBeenCalled()
     })
   })
 })

@@ -8,15 +8,14 @@ import { readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
 import { assignMutationIds } from '../../core/mutation-id.js'
-import { STATUS } from '../../core/mutation-status.js'
 import { createPool } from '../../core/pool.js'
 import { toAbortedEntry, toSourceEntry } from '../../core/report-data.js'
-import { createOrderedBuffer } from '../progress.js'
 import { printRunReport } from '../report.js'
 import { DEFAULT_WORKER_COUNT } from '../shared.js'
+import { warningsOfDoubt } from './doubted-kills.js'
 import { generateMutationsOrWarn } from './generate-or-warn.js'
 import {
-  runPoolPreflightTests, reportMutation, printBanner
+  mutantReporter, runPoolPreflightTests, printBanner
 } from './shared.js'
 import { createWorker } from './worker.js'
 
@@ -38,6 +37,7 @@ export function createWorkerPool({
  * Runs the source's mutants on the pool given, or else on one of its own,
  * once the tests have passed on the original on each of the pool's
  * workers. Resolves to the source's entry in the report, as runSingle does.
+ * isLastSource says whether no other source runs on the pool given after.
  */
 export async function runParallel(options) {
   const {
@@ -57,7 +57,7 @@ export async function runParallel(options) {
 async function runOnNewPool(options) {
   const pool = createWorkerPool(options)
   try {
-    return await runOnPool(pool, options)
+    return await runOnPool(pool, { ...options, isLastSource: true })
   } finally {
     await pool.close()
   }
@@ -90,31 +90,18 @@ async function runOnPool(pool, options) {
   })
 }
 
-async function runPool(
-  pool, mutations,
-  {
-    sourceFile, timeout, survivorsOnly, out, onProgress, parseError,
+async function runPool(pool, mutations, options) {
+  const {
+    sourceFile, timeout, preflightTimeout, isLastSource, out, parseError,
     brokenMutants, baseline
-  }
-) {
-  let completed = 0
-  const total = mutations.length
-  const orderedEmit = onProgress
-    ? createOrderedBuffer(onProgress)
-    : null
-  const progressIndex = orderedEmit
-    ? new Map(mutations.map((mutation, index) => [mutation, index]))
-    : null
-
-  function onResult({ mutation, status }) {
-    completed++
-    if (progressIndex)
-      orderedEmit(progressIndex.get(mutation), status)
-    if (!survivorsOnly || status === STATUS.SURVIVED)
-      reportMutation(out, total, { number: completed, ...mutation }, status)
-  }
-
-  const outcomes = await pool.run(mutations, { timeout, onResult })
+  } = options
+  const outcomes = await pool.run(mutations, {
+    timeout,
+    preflightTimeout,
+    isLastSource,
+    onResult: mutantReporter(options, mutations),
+    ...warningsOfDoubt(sourceFile)
+  })
 
   const entry = toSourceEntry(sourceFile, outcomes, {
     parseError, brokenMutants, baseline

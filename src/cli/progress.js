@@ -23,10 +23,12 @@ export function createProgressReporter(files, { write } = {}) {
   }
 }
 
+/** Gives each dot in turn, and one that comes again, after its turn, at once. */
 export function createOrderedBuffer(onDot) {
   const buffer = new Map()
   let cursor = 0
   return function (index, status) {
+    if (index < cursor) return onDot(status)
     buffer.set(index, status)
     while (buffer.has(cursor)) {
       onDot(buffer.get(cursor))

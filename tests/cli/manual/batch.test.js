@@ -15,10 +15,9 @@ vi.mock('node:fs', async (importOriginal) => {
 vi.mock('../../../src/core/temp-copy.js')
 
 import { createTempCopy } from '../../../src/core/temp-copy.js'
-import { TimedOutError } from '../../../src/core/timeout.js'
 import { mutationId } from '../../../src/core/mutation-id.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
+import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, LOOPS, runnerWithLoopingRuns, stopTheClock } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -32,6 +31,8 @@ beforeEach(() => {
 
 describe('createManualRunner', () => {
   describe('runBatch', () => {
+    stopTheClock()
+
     it('counts killed mutations', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
       const runner = fakeRunner([
@@ -177,9 +178,7 @@ describe('createManualRunner', () => {
 
     it('counts timeouts as killed', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
-      const runner = fakeRunner([{ passed: true }])
-      runner.run.mockResolvedValueOnce({ passed: true }) // preflight
-        .mockRejectedValue(new TimedOutError(100))
+      const runner = runnerWithLoopingRuns([{ passed: true }, LOOPS])
 
       const manual = createTestRunner({
         mutators: testMutators, sources: ['src/a.js'],

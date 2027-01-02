@@ -22,7 +22,7 @@ vi.mock('../../../src/core/temp-copy.js')
 
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, fakeWorktree, createTestRunner, LOOPS, runnerWithLoopingRuns } from '../helpers.js'
+import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, fakeWorktree, createTestRunner, LOOPS, runnerWithLoopingRuns, stopTheClock } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -93,6 +93,40 @@ describe('--all --parallel, once it ends', () => {
   })
 })
 
+describe('--parallel, after the mutants of a source, none of which is killed', () => {
+  it.each([
+    ['and it is the last', ['src/b.js'], 2],
+    ['and another follows', ['src/b.js', 'src/a.js'], 3]
+  ])('runs the tests on its original again only for the next source: %s', async (_, sources, runs) => {
+    mockFs({ [FIRST]: sourceCode, [NEXT]: sourceCode })
+    const made = []
+    const manual = createTestRunner({
+      mutators: testMutators,
+      sources,
+      createRunner: async () => {
+        made.push(fakeRunner([]))
+        return made.at(-1)
+      }
+    })
+
+    await manual.run(['--all', '--parallel', '1'])
+
+    expect(made[0].run).toHaveBeenCalledTimes(runs)
+  })
+
+  it('doesn\'t for a run of one source', async () => {
+    mockFs({ [FIRST]: sourceCode })
+    const runner = fakeRunner([])
+    const manual = createTestRunner({
+      mutators: testMutators, sources: ['src/a.js'], createRunner: async () => runner
+    })
+
+    await manual.run(['src/a.js', '--parallel', '1'])
+
+    expect(runner.run).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('--all --parallel, when a worker\'s tests fail on the original', () => {
   let createRunner
 
@@ -133,6 +167,8 @@ describe.each([
   const LIMIT_MS = 50
   let createRunner
   let wentOnWith
+
+  stopTheClock()
 
   beforeEach(async () => {
     mockFs({ [FIRST]: sourceCode, [NEXT]: 'if (x === y) {}' })

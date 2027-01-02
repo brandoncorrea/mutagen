@@ -66,7 +66,9 @@ const MUTATION = {
 }
 
 // A status this version doesn't know is no damage: run-account.js counts it
-const mutant = { ...MUTATION, ...EVIDENCE, status: text, error: text }
+const mutant = {
+  ...MUTATION, ...EVIDENCE, status: text, reason: text, error: text
+}
 
 /** A mutant that didn't parse, so that it was not run. */
 const brokenMutant = {

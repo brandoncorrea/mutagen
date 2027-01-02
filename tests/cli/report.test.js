@@ -98,6 +98,14 @@ describe('printRunReport', () => {
     expect(output).not.toContain('Test:')
   })
 
+  it('says why a mutation is inconclusive, when the tests failed on the original', () => {
+    const output = printed({ mutants: [{
+      ...mutant, status: 'inconclusive', reason: 'the tests also fail'
+    }] })
+
+    expect(output).toContain('  Mutated:  a - b\n  Reason:     the tests also fail\n')
+  })
+
   it('lists inconclusive mutations, with the test files that did not finish and the errors', () => {
     const output = printed({ mutants: [{
       ...mutant, status: 'inconclusive',

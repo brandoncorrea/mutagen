@@ -18,7 +18,7 @@ import { existsSync } from 'node:fs'
 import { HEADER_SEPARATOR } from '../../../src/cli/shared.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import {
-  sourceCode, fakeRunner, fakeWorktree, runnerWithLoopingRuns, LOOPS
+  sourceCode, fakeRunner, fakeWorktree, runnerWithLoopingRuns, stopTheClock, LOOPS
 } from '../helpers.js'
 import { REPORT, retest, survivor } from './retest-helpers.js'
 
@@ -62,6 +62,8 @@ describe('each retested mutant', () => {
 })
 
 describe('the retest summary', () => {
+  stopTheClock()
+
   it('sets its counts between rules, and ends with a blank line', async () => {
     const { lines } = await retest(report, sources)
 

@@ -203,6 +203,7 @@ const FIELDS = {
     coveredBy: [['a.test.js'], NO_TEXTS],
     failures: [
       [{ file: 'a.test.js', test: 'adds', cause: 'error' }], NO_OBJECTS],
+    reason: ['the tests also fail on the original', NO_TEXT],
     unfinished: [['b.test.js'], NO_TEXTS],
     errors: [['it broke'], NO_TEXTS],
     error: ['it broke down', NO_TEXT]

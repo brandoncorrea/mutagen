@@ -1,4 +1,4 @@
-import { vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -47,14 +47,33 @@ export function runnerAfterPreflight(run) {
   return { run, close: vi.fn().mockResolvedValue(undefined) }
 }
 
-/** A result for runnerWithLoopingRuns: a run that never ends by itself. */
+/**
+ * Has the tests of this file or describe go by a clock that only a LOOPS run
+ * moves on, whatever time the machine takes. To be called before any
+ * beforeEach that runs mutagen.
+ */
+export function stopTheClock() {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+}
+
+/**
+ * A result for runnerWithLoopingRuns: a run that never ends by itself. It is
+ * only for tests that stopTheClock(), or use fake timers of their own.
+ */
 export const LOOPS = Symbol('loops')
+
+/** How far a LOOPS run moves the clock: a limit of more than that isn't met. */
+const LOOP_MS = 1000
 
 /**
  * A runner whose runs go one after another, as a warm Vitest's do: each
  * starts once the one before has ended. Its runs end with the results
  * given, in order, then pass; a LOOPS run never ends by itself, as one
- * stuck in an endless loop, and abort() ends it, inconclusive.
+ * stuck in an endless loop, and abort() ends it, inconclusive. The limits that
+ * it outlasts are met as it starts, before anything else goes on, so no run but
+ * a LOOPS one takes any time. That holds for one worker at a time: with more, it
+ * moves the clock for the runs beside it too.
  */
 export function runnerWithLoopingRuns(results) {
   const queued = [...results]
@@ -62,6 +81,7 @@ export function runnerWithLoopingRuns(results) {
   let endLoop = () => {}
   const loop = () => new Promise(resolve => {
     endLoop = () => resolve({ passed: false, inconclusive: true })
+    vi.advanceTimersByTime(LOOP_MS)
   })
   return {
     run: vi.fn(() => {
@@ -86,6 +106,7 @@ export function mockFs(readFileSync, files) {
 export function fakePoolRunner(results = []) {
   let callCount = 0
   return {
+    notePass: vi.fn(),
     run: vi.fn().mockImplementation(() =>
       Promise.resolve(results[callCount++] || { passed: true })),
     close: vi.fn().mockResolvedValue(undefined),
@@ -114,12 +135,20 @@ export function capture() {
   return { out: { log: msg => lines.push(msg), error: () => {} }, lines }
 }
 
+/** The path in a copy with that root, as this system writes paths. */
+export function pathInCopy(root, path) {
+  return resolve(path).replace(resolve('.'), root)
+}
+
 export function fakeWorktree(tempRoot = '/tmp/mutagen-test') {
   return {
     root: tempRoot,
     resolve: vi.fn(path => path.replace(resolve('.'), tempRoot)),
     whyWithout: () => undefined,
     mapPaths: vi.fn(paths => paths),
+    checkIsThere: vi.fn(),
+    keep: vi.fn(),
+    putBack: vi.fn(),
     cleanup: vi.fn()
   }
 }

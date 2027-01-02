@@ -17,7 +17,7 @@ vi.mock('../../../src/core/temp-copy.js')
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { TimedOutError } from '../../../src/core/timeout.js'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner } from '../helpers.js'
+import { testMutators, sourceCode, fakeRunner, mockFs as _mockFs, noop, fakeWorktree, createTestRunner, LOOPS, runnerWithLoopingRuns, stopTheClock } from '../helpers.js'
 
 function mockFs(files) { _mockFs(readFileSync, files) }
 
@@ -31,6 +31,8 @@ beforeEach(() => {
 
 describe('createManualRunner', () => {
   describe('runSingle (via runBatch)', () => {
+    stopTheClock()
+
     it('numbers mutation progress starting at 1', async () => {
       const multiSource = 'if (a === b && c === d) {}'
       mockFs({ [resolve('src/a.js')]: multiSource })
@@ -138,6 +140,7 @@ describe('createManualRunner', () => {
       mockFs({ [resolve('src/a.js')]: multiSource })
       const runner = {
         run: vi.fn()
+          .mockResolvedValue({ passed: true })  // on the original, after them
           .mockResolvedValueOnce({ passed: true })  // preflight
           .mockResolvedValueOnce({ passed: false, killedBy: ['t.js'] })  // killed
           .mockRejectedValueOnce(new TimedOutError(10)),  // timedOut
@@ -155,15 +158,9 @@ describe('createManualRunner', () => {
       expect(result.survived).toBe(0)
     })
 
-    it('applies real timeout to slow runner', async () => {
+    it('stops a run at the timeout it is given, and counts the mutant as timed out', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })
-      const runner = {
-        run: vi.fn()
-          .mockResolvedValueOnce({ passed: true }) // preflight
-          .mockImplementationOnce(() => new Promise(resolve =>
-            setTimeout(() => resolve({ passed: true }), 500))),
-        close: vi.fn().mockResolvedValue(undefined)
-      }
+      const runner = runnerWithLoopingRuns([{ passed: true }, LOOPS])
 
       const manual = createTestRunner({
         mutators: testMutators, sources: ['src/a.js'],
@@ -173,7 +170,7 @@ describe('createManualRunner', () => {
 
       expect(result.timedOut).toBe(1)
       expect(result.survived).toBe(0)
-    }, 5000)
+    })
 
     it('does not time out when runner resolves before timeout', async () => {
       mockFs({ [resolve('src/a.js')]: sourceCode })

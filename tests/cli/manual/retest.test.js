@@ -105,7 +105,8 @@ describe('createManualRunner --retest', () => {
     })
     await manual.run(['--retest', 'reports/latest.json'])
 
-    expect(runner.run).toHaveBeenCalledTimes(2)
+    // On the original before the mutant and after it
+    expect(runner.run).toHaveBeenCalledTimes(3)
   })
 
   it('exits 1 when survivors still survive', async () => {

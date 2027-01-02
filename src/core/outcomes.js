@@ -43,8 +43,8 @@ const RECORDS = {
   },
   [STATUS.INCONCLUSIVE]: {
     list: 'inconclusive',
-    details: ({ coveredBy, unfinished, errors }) =>
-      ({ coveredBy, unfinished, errors })
+    details: ({ coveredBy, unfinished, errors, reason }) =>
+      ({ coveredBy, unfinished, errors, reason })
   },
   [STATUS.ERROR]: { list: 'errored', details: (_, error) => ({ error }) }
 }

@@ -86,6 +86,16 @@ describe('recordOutcome', () => {
     }])
   })
 
+  it('files a mutant inconclusive for how the tests did on the original with that reason', () => {
+    const outcomes = emptyOutcomes()
+
+    recordOutcome(outcomes, mutation,
+      { status: STATUS.INCONCLUSIVE, result: { reason: 'the tests also fail' } })
+
+    expect(outcomes.inconclusive)
+      .toEqual([{ ...mutation, reason: 'the tests also fail' }])
+  })
+
   it('files an error with its message', () => {
     const outcomes = emptyOutcomes()
 

@@ -72,9 +72,10 @@ async function runFiles(filesToRun, options) {
 
   try {
     for (const fileToRun of filesToRun) {
+      const isLastSource = fileToRun === filesToRun.at(-1)
       const { path, ...entry } = await runFile(
         resolve(fileToRun), options,
-        { reporter, workerCount, pool, worker, noteLeftOut }
+        { reporter, workerCount, pool, worker, noteLeftOut, isLastSource }
       )
       files[path] = entry
       options.onFileComplete?.(files)
@@ -93,7 +94,7 @@ async function runFile(
     mutationConfig, createRunner, timeout, preflightTimeout, parallel,
     survivorsOnly, out
   },
-  { reporter, workerCount, pool, worker, noteLeftOut }
+  { reporter, workerCount, pool, worker, noteLeftOut, isLastSource }
 ) {
   reporter.startFile(sourceFile)
   const runOptions = {
@@ -103,6 +104,7 @@ async function runFile(
     timeout,
     preflightTimeout,
     noteLeftOut,
+    isLastSource,
     survivorsOnly,
     out,
     onProgress: reporter.dot

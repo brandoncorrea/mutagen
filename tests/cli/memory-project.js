@@ -84,11 +84,15 @@ function memoryCopy(disk, name) {
   const root = resolve('..', name)
   const inCopy = path => path.replace(resolve('.'), root)
   for (const [path, text] of [...disk]) disk.set(inCopy(path), text)
+  let kept
   return {
     root,
     resolve: inCopy,
     whyWithout: () => undefined,
     mapPaths: (paths = []) => paths,
+    checkIsThere() {},
+    keep(source) { kept = { source, text: disk.get(resolve(source)) } },
+    putBack() { disk.set(resolve(kept.source), kept.text) },
     cleanup() {}
   }
 }

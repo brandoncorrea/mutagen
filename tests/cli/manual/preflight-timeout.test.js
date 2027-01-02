@@ -202,6 +202,7 @@ describe('the preflight limit given to the runner', () => {
     const createRunner = runnerFactory()
     const worker = await (await workerFactoryOf(createRunner))(resolve('src/a.js'))
     const previousRunner = await createRunner.mock.results.at(-1).value
+    worker.notePass()
 
     await worker.switchFile(resolve('src/b.js'))
 

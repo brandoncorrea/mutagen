@@ -1,9 +1,9 @@
 /**
  * Mutagen's command line on a project whose looping mutant leaves the
  * tests failing on the original source, in every copy of the project,
- * with the Vitest runner on real Vitest: the runner mutagen starts again
- * after the timed-out run fails its preflight, and no mutant of that
- * source is judged on it.
+ * with the Vitest runner on real Vitest: the runners mutagen starts again
+ * after the timed-out run fail their preflight, so nothing shows what the
+ * mutant did, and no other mutant of that source is judged on them.
  */
 
 import { readFileSync } from 'node:fs'
@@ -20,10 +20,12 @@ vi.setConfig({
   hookTimeout: REAL_VITEST_TIMEOUT
 })
 
-const NOT_RUN = 'not run: the runner started again after a timed-out run '
-  + 'failed the tests on the original source'
+const IN_DOUBT = 'its run timed out, but the tests also failed on the original '
+  + 'source after its run: tests/count.test.js'
+const NOT_RUN = 'not run: the tests also fail on the original source now: '
+  + 'tests/count.test.js'
 
-describe.skipIf(ON_WINDOWS)('mutagen on one source, a runner started again after a timed-out run failing its tests on the original', () => {
+describe.skipIf(ON_WINDOWS)('mutagen on one source, runners started again after a timed-out run failing their tests on the original', () => {
   let project
   let run
 
@@ -35,8 +37,8 @@ describe.skipIf(ON_WINDOWS)('mutagen on one source, a runner started again after
 
   afterAll(() => project?.remove())
 
-  it('runs no mutant after it, and says each is an error', () => {
-    expect(run.stdout).toMatch(/Line 3: -- → \+\+.* \.\.\. timeout/)
+  it('leaves the mutant that looped inconclusive, runs none after it, and says each is an error', () => {
+    expect(run.stdout).toMatch(/Line 3: -- → \+\+.* \.\.\. inconclusive/)
     expect(run.stdout).toMatch(/Line 7: \* → \/.* \.\.\. error/)
     expect(run.stdout).toMatch(/Line 9: \+ → -.* \.\.\. error/)
   })
@@ -55,7 +57,7 @@ const BATCH_MODES = [
   { mode: 'a pool of one worker', args: ['--parallel', '1'] }
 ]
 
-describe.skipIf(ON_WINDOWS).each(BATCH_MODES)('mutagen --all, a runner started again after a timed-out run failing its tests on the original, in $mode', ({ args }) => {
+describe.skipIf(ON_WINDOWS).each(BATCH_MODES)('mutagen --all, runners started again after a timed-out run failing their tests on the original, in $mode', ({ args }) => {
   let project
   let run
 
@@ -74,9 +76,9 @@ describe.skipIf(ON_WINDOWS).each(BATCH_MODES)('mutagen --all, a runner started a
   const statusesOf = source => Object.fromEntries(
     mutantsOf(source).map(({ name, status }) => [name, status]))
 
-  it('judges no mutant of that source after it: each is an error, with why', () => {
+  it('leaves that mutant inconclusive, and judges none of that source after it: each is an error, with why', () => {
     expect(mutantsOf('src/count.js')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: '-- → ++', status: 'timeout' }),
+      expect.objectContaining({ name: '-- → ++', status: 'inconclusive', reason: IN_DOUBT }),
       expect.objectContaining({ name: '* → /', status: 'error', error: NOT_RUN }),
       expect.objectContaining({ name: '+ → -', status: 'error', error: NOT_RUN })
     ]))

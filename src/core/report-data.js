@@ -157,7 +157,7 @@ function toSurvivor(file, mutant) {
 }
 
 function toMutant(relPath, mutation, status) {
-  const { line, column, name, original, mutated, error } = mutation
+  const { line, column, name, original, mutated, error, reason } = mutation
   return {
     id: mutationId(relPath, line, name),
     name,
@@ -167,6 +167,7 @@ function toMutant(relPath, mutation, status) {
     original,
     mutated,
     ...evidenceOf(mutation),
+    ...(reason && { reason }),
     ...(error && { error })
   }
 }

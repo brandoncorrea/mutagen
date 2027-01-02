@@ -24,8 +24,8 @@ import { LEFT_OUT_AS } from '../../../src/core/project-contents.js'
 import { createTempCopy } from '../../../src/core/temp-copy.js'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import {
-  createTestRunner, fakeWorktree, LOOPS, mockFs, reportOfSurvivorsAt,
-  runnerWithLoopingRuns, sourceCode, testMutators
+  createTestRunner, fakeRunner, fakeWorktree, LOOPS, mockFs, reportOfSurvivorsAt,
+  runnerWithLoopingRuns, sourceCode, stopTheClock, testMutators
 } from '../helpers.js'
 import { PREFLIGHT_BREAKDOWN_MSG } from '../../../src/cli/runner/shared.js'
 import { REPORT, survivor } from './retest-helpers.js'
@@ -71,9 +71,7 @@ async function mutagen(argv, { createRunner, ...config } = {}) {
     mutators: testMutators,
     sources: ['src/a.js', 'src/b.js'],
     createRunner: createRunner ?? (async () => ({
-      preflight: { passed: true },
-      run: async () => KILLED,
-      close: async () => {}
+      ...fakeRunner([KILLED]), preflight: { passed: true }
     })),
     out: { log: text => logs.push(text), error: text => errors.push(text) },
     ...config
@@ -223,6 +221,8 @@ describe.each([
 })
 
 describe('what is left out of the copy', () => {
+  stopTheClock()
+
   it('is named when mutagen runs the preflight itself and it fails', async () => {
     const { errors } = await mutagen(['src/a.js'], {
       createRunner: async () => ({
