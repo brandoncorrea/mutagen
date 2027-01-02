@@ -3,8 +3,9 @@
  * the config has copied all the same, and what is said of the rest.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
 import { normalize, resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -19,10 +20,12 @@ vi.mock("node:fs", async importOriginal => {
 
 vi.mock("../../../src/core/temp-copy.js")
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+
+import { PREFLIGHT_BREAKDOWN_MSG } from "../../../src/cli/runner/shared.js"
 import { copyAnywayError } from "../../../src/core/copy-anyway.js"
 import { LEFT_OUT_AS } from "../../../src/core/project-contents.js"
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import {
   createTestRunner,
   fakeRunner,
@@ -35,7 +38,6 @@ import {
   stopTheClock,
   testMutators
 } from "../helpers.js"
-import { PREFLIGHT_BREAKDOWN_MSG } from "../../../src/cli/runner/shared.js"
 import { REPORT, survivor } from "./retest-helpers.js"
 
 // Two files that are there: mutagen checks several before it runs any
@@ -130,8 +132,9 @@ describe.each(MODES)("in %s mode", (_mode, argv) => {
     await mutagen(argv, { copyAnyway })
 
     expect(createTempCopy).toHaveBeenCalled()
-    for (const args of createTempCopy.mock.calls)
+    for (const args of createTempCopy.mock.calls) {
       expect(args).toEqual([process.cwd(), { copyAnyway }])
+    }
   })
 
   it("names what is left out when the tests fail on the original source", async () => {

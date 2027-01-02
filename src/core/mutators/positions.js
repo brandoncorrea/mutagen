@@ -17,8 +17,9 @@ const TYPE_CASTS = new Set([
 export function isTarget(node, ancestors = []) {
   const parent = ancestors.at(-1)
   if (!parent) return false
-  if (TYPE_CASTS.has(parent.type) || isValueOfProperty(node, parent))
+  if (TYPE_CASTS.has(parent.type) || isValueOfProperty(node, parent)) {
     return isTarget(parent, ancestors.slice(0, -1))
+  }
   return (
     TARGET_HOLDERS.has(parent.type) ||
     parent.operator === "delete" ||

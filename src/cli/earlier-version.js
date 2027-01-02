@@ -38,10 +38,11 @@ export function isUnsoundBeside(mutant, entry, otherEntry) {
 }
 
 export function noticeOfUnsoundKills({ files }, name = "The last report") {
-  if (Object.values(files).some(hasUnsoundKill))
+  if (Object.values(files).some(hasUnsoundKill)) {
     return (
       `${name} has results of an earlier version, which counted` +
       " a mutant that does not parse as killed, so its score may be too" +
       " high. A new run settles it: --all, or --incremental on that report."
     )
+  }
 }

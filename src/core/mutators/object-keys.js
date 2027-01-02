@@ -36,11 +36,13 @@ function keysOf(member) {
 function spreadKeys(value) {
   if (TYPE_ASSERTIONS.has(value.type)) return spreadKeys(value.expression)
   if (value.type === "NullLiteral") return []
-  if (value.type === "ObjectExpression")
+  if (value.type === "ObjectExpression") {
     return allKnown(value.properties.map(keysOf))
+  }
   if (value.operator === "&&") return spreadKeys(value.right)
-  if (value.type === "ConditionalExpression")
+  if (value.type === "ConditionalExpression") {
     return allKnown([value.consequent, value.alternate].map(spreadKeys))
+  }
 }
 
 const TYPE_ASSERTIONS = new Set([

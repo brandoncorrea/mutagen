@@ -1,7 +1,8 @@
 /** mutagen a.js b.js --parallel: both files run on one pool. */
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -17,19 +18,20 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/pool.js")
 vi.mock("../../../src/core/temp-copy.js")
 
+import { existsSync, readFileSync } from "node:fs"
+
 import { createPool } from "../../../src/core/pool.js"
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, existsSync } from "node:fs"
 import {
-  testMutators,
-  sourceCode,
-  fakeRunner,
-  killedMutation,
-  setupPool as _setupPool,
-  mockFs as _mockFs,
-  fakeWorktree,
   createTestRunner,
-  outcomes
+  fakeRunner,
+  fakeWorktree,
+  killedMutation,
+  mockFs as _mockFs,
+  outcomes,
+  setupPool as _setupPool,
+  sourceCode,
+  testMutators
 } from "../helpers.js"
 
 const A = "package.json"

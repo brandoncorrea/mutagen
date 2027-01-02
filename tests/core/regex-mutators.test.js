@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
+
 import { regexMutations } from "../../src/core/mutators/regex.js"
 
 function find(name) {
@@ -41,8 +42,9 @@ describe("regex mutators", () => {
     })
 
     it("all mutators target RegExpLiteral", () => {
-      for (const mutation of regexMutations)
+      for (const mutation of regexMutations) {
         expect(mutation.types).toContain("RegExpLiteral")
+      }
     })
   })
 

@@ -2,21 +2,23 @@
  * Tests for core/temp-copy.js — temp project copy for mutation isolation.
  */
 
-import { describe, it, expect, afterEach, beforeEach, vi } from "vitest"
 import { spawnSync } from "node:child_process"
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
-  writeFileSync,
-  mkdirSync,
   realpathSync,
-  symlinkSync
+  rmSync,
+  symlinkSync,
+  writeFileSync
 } from "node:fs"
-import { basename, join } from "node:path"
-import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
+import { basename, join } from "node:path"
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createTempCopy } from "../../src/core/temp-copy.js"
 import { createInventedProject } from "./invented-project.js"
@@ -177,7 +179,7 @@ describe("createTempCopy", () => {
     cleanups.push(() => rmSync(project, { recursive: true, force: true }))
 
     const wt = createTempCopy(project)
-    const root = wt.root
+    const { root } = wt
 
     expect(existsSync(root)).toBe(true)
     wt.cleanup()

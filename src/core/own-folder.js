@@ -17,8 +17,9 @@ export function knowFolder(path) {
   const known = folderAt(path)
   return () => {
     const now = folderAt(path)
-    if (!now || MARKS.some(mark => now[mark] !== known[mark]))
+    if (!now || MARKS.some(mark => now[mark] !== known[mark])) {
       throw new Error(`${path} is not where it was`)
+    }
   }
 }
 

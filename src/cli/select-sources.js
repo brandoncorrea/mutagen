@@ -3,8 +3,8 @@
  * leaves out.
  */
 
-import { GitError } from "../core/git.js"
 import { gitUnchanged } from "../core/git-changed.js"
+import { GitError } from "../core/git.js"
 import { unchangedEntry } from "../core/report-data.js"
 import { displayPath } from "./shared.js"
 
@@ -41,8 +41,9 @@ function leaveOutUnchanged(sources, base) {
 }
 
 function noSourcesError({ include, exclude, cwd = process.cwd() }) {
-  if (!include?.length)
+  if (!include?.length) {
     return "No source files: the config has neither sources nor include."
+  }
   const but = exclude?.length
     ? ` and is not in exclude (${listed(exclude)})`
     : ""
@@ -54,11 +55,12 @@ function noSourcesError({ include, exclude, cwd = process.cwd() }) {
 
 /** The error for patterns that match no file, or undefined. */
 function unmatchedError({ unmatched, cwd = process.cwd() }) {
-  if (unmatched.length)
+  if (unmatched.length) {
     return (
       `No file in ${cwd} matches ${listed(unmatched)}, in include.` +
       " The files it was for would go untested: correct or remove it."
     )
+  }
 }
 
 const listed = patterns => [patterns].flat().join(", ")

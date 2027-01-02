@@ -30,14 +30,16 @@ export function diffReports(beforeFile, afterFile, out, jsonOutput = false) {
   ].filter(Boolean)
   const reports = { before, after, ...known, notices }
 
-  if (jsonOutput) printJsonDiff(reports, changes, fileDeltas, out)
-  else
+  if (jsonOutput) {
+    printJsonDiff(reports, changes, fileDeltas, out)
+  } else {
     printDiffReport(
       { beforeFile, afterFile, ...reports },
       changes,
       fileDeltas,
       out
     )
+  }
 
   return {
     newlyKilled: changes.newlyKilled.length,
@@ -59,12 +61,13 @@ function printJsonDiff(
   const afterScore = reportScore(after)
 
   const fileDeltaMap = {}
-  for (const delta of fileDeltas)
+  for (const delta of fileDeltas) {
     fileDeltaMap[delta.file] = {
       before: delta.before ?? null,
       after: delta.after ?? null,
       delta: delta.delta
     }
+  }
 
   out.log(
     JSON.stringify(

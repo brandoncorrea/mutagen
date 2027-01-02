@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
+
 import * as publicApi from "../src/index.js"
 
 describe("public API (index.js)", () => {

@@ -3,7 +3,7 @@
  * the user's own settings and which files it tracks.
  */
 
-import { GitError, git, listed } from "./git.js"
+import { git, GitError, listed } from "./git.js"
 
 /** Without optional locks, git doesn't write to the repository's index. */
 const LIST_IGNORED = [

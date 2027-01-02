@@ -1,7 +1,8 @@
 /** --json - writes the report to stdout, whatever file is named - on disk. */
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -17,15 +18,16 @@ vi.mock("node:fs", async importOriginal => {
 
 vi.mock("../../../src/core/temp-copy.js")
 
+import { existsSync, readFileSync } from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, existsSync } from "node:fs"
 import {
-  testMutators,
-  sourceCode,
+  createTestRunner,
   fakeRunner,
-  mockFs,
   fakeWorktree,
-  createTestRunner
+  mockFs,
+  sourceCode,
+  testMutators
 } from "../helpers.js"
 
 beforeEach(() => {

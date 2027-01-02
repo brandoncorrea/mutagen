@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest"
-import { find, callWithMethod, staticCall } from "./ast-mutators-helpers.js"
+import { describe, expect, it } from "vitest"
+
+import { callWithMethod, find, staticCall } from "./ast-mutators-helpers.js"
 
 describe("ast-mutators: methods", () => {
   describe("method expressions", () => {

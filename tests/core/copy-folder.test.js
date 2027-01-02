@@ -11,11 +11,11 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
-  readlinkSync,
   rmSync,
   symlinkSync,
   writeFileSync

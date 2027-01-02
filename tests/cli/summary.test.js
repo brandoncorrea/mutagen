@@ -1,12 +1,12 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
-import { accountFor } from "../../src/core/run-account.js"
 import {
   formatProgressSummary,
   formatQuietSummary,
   printScoreAndNotes,
   printScoreLine
 } from "../../src/cli/summary.js"
+import { accountFor } from "../../src/core/run-account.js"
 import { capture, mutantsWith } from "./helpers.js"
 
 const judged = counts => ({ mutants: mutantsWith(counts) })

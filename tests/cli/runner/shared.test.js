@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { PREFLIGHT_LIMIT_MS } from "../../../src/core/preflight-limit.js"
 import {
+  mutantReporter,
   PREFLIGHT_ABORT_MSG,
   PREFLIGHT_BREAKDOWN_MSG,
-  mutantReporter,
   preflightTimeoutMessage,
-  runPreflightTests,
-  runPoolPreflightTests
+  runPoolPreflightTests,
+  runPreflightTests
 } from "../../../src/cli/runner/shared.js"
+import { PREFLIGHT_LIMIT_MS } from "../../../src/core/preflight-limit.js"
 
 describe("shared constants", () => {
   it("exports PREFLIGHT_ABORT_MSG constant", () => {
@@ -78,16 +78,15 @@ describe("runPreflightTests", () => {
       aborted: { reason: "its tests did not pass on the original source" }
     })
     expect(text()).toBe(
-      PREFLIGHT_ABORT_MSG +
-        "\nFailing tests:\n" +
-        "  tests/a.test.js › adds\n" +
-        "    AssertionError: no\n" +
-        "  tests/b.test.js\n" +
-        "    SyntaxError: bad\n" +
-        "\nTest files that did not finish:\n" +
-        "  tests/c.test.js\n" +
-        "\nErrors outside any test:\n" +
-        "  Error: boom\n"
+      `${PREFLIGHT_ABORT_MSG}\nFailing tests:\n` +
+        `  tests/a.test.js › adds\n` +
+        `    AssertionError: no\n` +
+        `  tests/b.test.js\n` +
+        `    SyntaxError: bad\n` +
+        `\nTest files that did not finish:\n` +
+        `  tests/c.test.js\n` +
+        `\nErrors outside any test:\n` +
+        `  Error: boom\n`
     )
   })
 
@@ -103,7 +102,7 @@ describe("runPreflightTests", () => {
     await runPreflightTests(out, runner)
 
     expect(text()).toBe(
-      PREFLIGHT_ABORT_MSG + "\nFailing test files:\n" + "  tests/a.test.js\n"
+      `${PREFLIGHT_ABORT_MSG}\nFailing test files:\n` + `  tests/a.test.js\n`
     )
   })
 
@@ -392,7 +391,7 @@ describe("runPoolPreflightTests", () => {
       aborted: { reason: "its tests did not pass on the original source" }
     })
     expect(text()).toBe(
-      PREFLIGHT_ABORT_MSG + "\nFailing tests:\n  tests/a.test.js › adds\n"
+      `${PREFLIGHT_ABORT_MSG}\nFailing tests:\n  tests/a.test.js › adds\n`
     )
   })
 
@@ -452,8 +451,9 @@ describe("mutantReporter", () => {
       },
       MUTATIONS
     )
-    for (const [index, status] of results)
+    for (const [index, status] of results) {
       tell({ mutation: MUTATIONS[index], status })
+    }
     return { lines, marks }
   }
 

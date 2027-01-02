@@ -2,7 +2,7 @@
  * The JSON report names every source a run was asked for, with what became
  * of it, and a source that went untested fails the run.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -19,6 +19,7 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 
 import * as fs from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import {
   createMemoryProject,

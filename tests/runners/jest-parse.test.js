@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs"
-import { describe, it, expect } from "vitest"
+
+import { describe, expect, it } from "vitest"
+
 import { parseJestOutput } from "../../src/runners/jest-parse.js"
 
 describe("parseJestOutput", () => {
@@ -303,15 +305,15 @@ describe("parseJestOutput", () => {
     })
 
     it("keeps a stderr of 4000 characters whole", () => {
-      const stderr = "x" + "y".repeat(3999)
+      const stderr = `x${"y".repeat(3999)}`
 
       expect(parseJestOutput("", stderr).errors[1]).toBe(stderr)
     })
 
     it("keeps only the last 4000 characters of a longer stderr, as each inconclusive mutant keeps them", () => {
-      const stderr = "x" + "y".repeat(4000)
+      const stderr = `x${"y".repeat(4000)}`
 
-      expect(parseJestOutput("", stderr).errors[1]).toBe("…" + "y".repeat(4000))
+      expect(parseJestOutput("", stderr).errors[1]).toBe(`…${"y".repeat(4000)}`)
     })
 
     it.each([

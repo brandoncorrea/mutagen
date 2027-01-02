@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest"
 import { resolve } from "node:path"
+
+import { describe, expect, it } from "vitest"
 
 import { parseArgs } from "../../src/cli/args.js"
 
@@ -98,8 +99,9 @@ describe("nothing on the command line is ignored", () => {
       ["--incremental"],
       ["--retest", "r.json"],
       ["--diff", "a.json", "b.json"]
-    ])
+    ]) {
       expect(parseArgs([...args, "--typo"]).error).toContain("--typo")
+    }
   })
 
   it("names every unknown flag", () => {

@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -23,10 +24,11 @@ vi.mock("../../src/cli/manual.js", async importOriginal => {
   }
 })
 
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+
 import { run } from "../../src/cli/main.js"
 import { createManualRunner } from "../../src/cli/manual.js"
 import { createTempCopy } from "../../src/core/temp-copy.js"
-import { readFileSync, existsSync, readdirSync } from "node:fs"
 import { direntsOf, testMutators } from "./helpers.js"
 
 // Pre-warm vitest module cache so pathToFileURL dynamic imports are fast

@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
 import { generateMutations } from "../../src/core/ast-engine.js"
 
 /** A mutator that puts each of the texts in the place of every identifier. */

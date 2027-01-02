@@ -3,8 +3,8 @@
  * Tracks file hashes to skip unchanged sources between runs.
  */
 
-import { readFileSync, existsSync } from "node:fs"
 import { createHash } from "node:crypto"
+import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
 import { isAlive, isKilled } from "../core/mutation-status.js"
@@ -79,12 +79,14 @@ export async function runIncremental(config, jsonOutput, timeout, out) {
     printScoreLine(out, account, reportPath)
   }
 
-  if (changedSources.length || account.leftOut)
+  if (changedSources.length || account.leftOut) {
     printIncrementalSummary(out, account, {
       fresh: accountFor(fresh),
       cached: accountFor(cached)
     })
-  else printAllCachedSummary(out, account)
+  } else {
+    printAllCachedSummary(out, account)
+  }
 
   return account
 }
@@ -126,12 +128,13 @@ export function noteOnUnjudged({ files }) {
   const paths = Object.keys(files).filter(
     path => sourceStatus(files[path]) === SOURCE_STATUS.LEFT_OUT
   )
-  if (paths.length)
+  if (paths.length) {
     return (
       `Left out ${NO_RESULT}: ${paths.join(", ")}.` +
       " This run shows nothing of them." +
       " To judge them, run without --changed."
     )
+  }
 }
 
 /** The last report's entries of the sources that don't run again. */
@@ -225,9 +228,11 @@ function classifySource(
 
   const isChanged = previousHashes[relPath] !== hash
   const reason = reasons.get(relPath)
-  if (!isChanged && !reason) classification.unchangedSources.push(relPath)
-  else if (canLeaveOut(relPath)) classification.leftOut.push(relPath)
-  else {
+  if (!isChanged && !reason) {
+    classification.unchangedSources.push(relPath)
+  } else if (canLeaveOut(relPath)) {
+    classification.leftOut.push(relPath)
+  } else {
     classification.changedSources.push(source)
     if (!isChanged) classification.rerun[reason]++
   }
@@ -264,8 +269,9 @@ function hashTestFiles(testSources, previousTestHashes) {
     currentTestHashes: {},
     changedTestFiles: []
   }
-  for (const testFile of testSources)
+  for (const testFile of testSources) {
     hashTestFile(result, previousTestHashes, testFile)
+  }
   return result
 }
 
@@ -274,8 +280,9 @@ function hashTestFile(result, previousTestHashes, testFile) {
   const relPath = displayPath(testFile)
   const hash = hashFile(absPath)
   result.currentTestHashes[relPath] = hash
-  if (previousTestHashes[relPath] !== hash)
+  if (previousTestHashes[relPath] !== hash) {
     result.changedTestFiles.push(relPath)
+  }
 }
 
 function hashFile(filePath) {

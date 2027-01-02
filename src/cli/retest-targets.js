@@ -23,8 +23,9 @@ export function loadRetestTargets({ files, survivors }) {
   }
   for (const survivor of survivors) add(survivor.file, survivor)
   // Those the list lacks, if any: a file's own mutants have them too
-  for (const [file, { mutants = [] }] of Object.entries(files))
+  for (const [file, { mutants = [] }] of Object.entries(files)) {
     for (const mutant of mutants.filter(isAlive)) add(file, mutant)
+  }
   return survivorIdsByFile
 }
 
@@ -91,8 +92,9 @@ export function unvouchedIn({ files }, survivorIdsByFile, unjudged) {
 }
 
 function isUnvouched(entry) {
-  if (entry.status === SOURCE_STATUS.LEFT_OUT)
+  if (entry.status === SOURCE_STATUS.LEFT_OUT) {
     return Boolean(entry.maybeUnparsed)
+  }
   return !entry.status && sourceStatus(entry) === SOURCE_STATUS.NO_MUTANTS
 }
 
@@ -107,8 +109,9 @@ const UNVOUCHED = {
 /** The retested files' entries, with what the report left unjudged. */
 export function withUnjudged(retested, unjudged) {
   const files = { ...retested }
-  for (const [file, part] of Object.entries(unjudged))
+  for (const [file, part] of Object.entries(unjudged)) {
     files[file] = joined(retested[file] ?? notRetested(part), part)
+  }
   return files
 }
 

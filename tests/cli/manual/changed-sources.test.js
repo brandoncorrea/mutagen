@@ -2,7 +2,7 @@
  * Which of the config's sources a run of all of them takes: those --changed
  * leaves out, and a config with none, or with nothing to mutate them with.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -24,9 +24,10 @@ vi.mock("../../../src/core/git-changed.js", async importOriginal => ({
 }))
 
 import * as fs from "node:fs"
-import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { GitError } from "../../../src/core/git.js"
+
 import { gitUnchanged } from "../../../src/core/git-changed.js"
+import { GitError } from "../../../src/core/git.js"
+import { createTempCopy } from "../../../src/core/temp-copy.js"
 import { direntsOf } from "../helpers.js"
 import {
   createMemoryProject,

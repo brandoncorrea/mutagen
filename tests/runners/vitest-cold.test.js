@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("vitest/node", () => ({ createVitest: vi.fn(), version: "5.1.2" }))
 vi.mock("../../src/runners/vite-paths.js", () => ({

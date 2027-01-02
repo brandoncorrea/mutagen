@@ -25,7 +25,8 @@ export function identityOf(file, { id, line = 0, name }) {
 }
 
 export function assignMutationIds(mutations, filePath) {
-  for (const mutation of mutations)
+  for (const mutation of mutations) {
     mutation.id = mutationId(filePath, mutation.line, mutation.name)
+  }
   return mutations
 }

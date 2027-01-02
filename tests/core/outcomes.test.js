@@ -1,11 +1,11 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
+import { STATUS } from "../../src/core/mutation-status.js"
 import {
   emptyOutcomes,
   inOriginalPaths,
   recordOutcome
 } from "../../src/core/outcomes.js"
-import { STATUS } from "../../src/core/mutation-status.js"
 
 const mutation = { line: 3, name: "arithmetic" }
 const copy = {

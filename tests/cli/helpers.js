@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, vi } from "vitest"
 import { createHash } from "node:crypto"
 import { basename, dirname, join, resolve } from "node:path"
+
+import { afterEach, beforeEach, vi } from "vitest"
 
 import { createManualRunner as _createManualRunner } from "../../src/cli/manual.js"
 import { emptyOutcomes } from "../../src/core/outcomes.js"
@@ -220,8 +221,9 @@ export function setupPool(createPool, results = outcomes()) {
 /** The report of a run in which each of these mutants survived, alone. */
 export function reportOfSurvivorsAt(survivors) {
   const files = {}
-  for (const { file } of survivors)
+  for (const { file } of survivors) {
     files[file] = { killed: 0, total: (files[file]?.total ?? 0) + 1 }
+  }
   return { files, survivors }
 }
 

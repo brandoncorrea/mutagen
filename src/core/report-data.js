@@ -7,11 +7,11 @@
  * Reading a report back → core/read-report.js, by core/report-shape.js
  */
 
-import { writeFileSync, mkdirSync } from "node:fs"
-import { resolve, relative, dirname } from "node:path"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { dirname, relative, resolve } from "node:path"
 
 import { mutationId } from "./mutation-id.js"
-import { STATUS, isAlive } from "./mutation-status.js"
+import { isAlive, STATUS } from "./mutation-status.js"
 import { accountFor, SOURCE_STATUS, sourceStatus } from "./run-account.js"
 
 /** The status a mutant filed in each list of a run's outcomes has. */

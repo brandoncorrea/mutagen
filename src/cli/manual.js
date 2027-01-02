@@ -8,10 +8,10 @@
 
 import { prepareMutationConfig } from "../core/generate.js"
 import { resolveGlobs } from "../core/resolve-globs.js"
-import { runBatch } from "./runner/index.js"
-import { runIncremental } from "./incremental.js"
-import { defaultOut, displayPath } from "./shared.js"
 import { checkedContext, incrementalConfig, run } from "./dispatch.js"
+import { runIncremental } from "./incremental.js"
+import { runBatch } from "./runner/index.js"
+import { defaultOut, displayPath } from "./shared.js"
 
 /**
  * Create a manual mutation runner with project-specific config.
@@ -118,8 +118,9 @@ function resolveTestSources({ testSources, testInclude, testExclude, cwd }) {
 
 /** The files listed, each once, or else those that match the patterns. */
 function resolveSources({ sources, include, exclude, cwd }) {
-  if (!sources?.length && include)
+  if (!sources?.length && include) {
     return resolveGlobs({ include, exclude, cwd })
+  }
   const byPath = new Map(sources?.map(file => [displayPath(file), file]))
   return { files: [...byPath.values()], unmatched: [] }
 }

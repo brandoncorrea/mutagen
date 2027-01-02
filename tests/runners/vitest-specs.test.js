@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("vitest/node", () => ({ createVitest: vi.fn(), version: "5.1.2" }))
 vi.mock("../../src/runners/vite-paths.js", () => ({
@@ -308,11 +308,12 @@ describe("createVitestRunner", () => {
           "test/engine.slow.test.js": "pending",
           [INDIRECT]: "pending"
         })
-        for (const message of ["in tier 1", "in tier 2"])
+        for (const message of ["in tier 1", "in tier 2"]) {
           mock.runTestSpecifications.mockImplementationOnce(async specs => {
             endTestModules(mock, specs)
             return runResult([{ name: "Error", message }])
           })
+        }
 
         expect(await runner.run()).toMatchObject({
           failures: [failureOf(DIRECT, "time-limit")],

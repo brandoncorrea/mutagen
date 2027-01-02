@@ -43,11 +43,12 @@ export function createSavedFiles() {
     keepOnly(origins) {
       checkFolder?.()
       const inUse = new Set(origins.map(origin => origin?.path))
-      for (const saved of paths)
+      for (const saved of paths) {
         if (!inUse.has(saved)) {
           removeOrLeave(saved)
           paths.delete(saved)
         }
+      }
     },
     remove() {
       if (folder) removeOrLeave(folder)
@@ -57,8 +58,9 @@ export function createSavedFiles() {
 
 export function writeFrom(origin, path) {
   if (!origin) throw new Error(`${path} could not be read to be kept`)
-  if (!origin.isIntact())
+  if (!origin.isIntact()) {
     throw new Error(`${origin.path} has changed since it was copied`)
+  }
   copyFileSync(origin.path, path, constants.COPYFILE_FICLONE)
 }
 

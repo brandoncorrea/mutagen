@@ -62,11 +62,13 @@ const retestMessage =
   " [--parallel [N]] [--quiet]"
 
 export function parseArgs(argv) {
-  if (argv.includes("--help") || argv.includes("-h"))
+  if (argv.includes("--help") || argv.includes("-h")) {
     return { help: usageMessage }
+  }
   const { positionals, unknown, repeated } = scanArgs(argv)
-  if (unknown.length)
+  if (unknown.length) {
     return { error: `Unknown option: ${unknown.join(", ")}\n\n${usageMessage}` }
+  }
   if (repeated) return { error: `${repeated} is given more than once` }
   return argv.includes("--incremental")
     ? incrementalOptions(argv, positionals)
@@ -136,8 +138,9 @@ function isFlagLike(arg) {
 
 /** The error for files a mode has no use for, or undefined. */
 function unusedFilesError(mode, positionals) {
-  if (positionals.length)
+  if (positionals.length) {
     return { error: `${mode} does not take these files: ${named(positionals)}` }
+  }
 }
 
 /** The arguments as they were given, a blank one in quotes, to be seen. */
@@ -235,8 +238,9 @@ function retestOptions(argv, positionals) {
 }
 
 function sourceFileOptions(argv, files) {
-  if (hasFlag(argv, "--changed"))
+  if (hasFlag(argv, "--changed")) {
     return { error: "--changed needs --all or --incremental" }
+  }
   if (!files.length) return { error: usageMessage }
   const sourceFiles = files.map(file => resolve(file))
   const duplicate = firstDuplicate(sourceFiles)
@@ -245,8 +249,9 @@ function sourceFileOptions(argv, files) {
   if (targetLine?.error) return targetLine
   const common = commonOptions(argv)
   if (common.error) return common
-  if (sourceFiles.length > 1 && targetLine !== undefined)
+  if (sourceFiles.length > 1 && targetLine !== undefined) {
     return { error: "--line needs one file, not several" }
+  }
   return {
     ...common,
     sourceFiles,
@@ -270,10 +275,11 @@ function parseParallelValue(args, idx) {
   const next = args[idx + 1]
   if (isFlagLike(next)) return true
   const value = Number(next)
-  if (!Number.isInteger(value) || value < 1 || value > MAX_PARALLEL)
+  if (!Number.isInteger(value) || value < 1 || value > MAX_PARALLEL) {
     return {
       error: `--parallel takes a whole number from 1 to ${MAX_PARALLEL}`
     }
+  }
   return value
 }
 
@@ -292,10 +298,11 @@ function parseNumericFlag(args, flag, { positive } = {}) {
 function parsePreflightTimeout(args) {
   const flag = "--preflight-timeout"
   const value = parseNumericFlag(args, flag, { positive: true })
-  if (value > MAX_PREFLIGHT_TIMEOUT_MS)
+  if (value > MAX_PREFLIGHT_TIMEOUT_MS) {
     return {
       error: `${flag} maximum is ${MAX_PREFLIGHT_TIMEOUT_MS} milliseconds`
     }
+  }
   return value
 }
 

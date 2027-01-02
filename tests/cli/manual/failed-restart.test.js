@@ -4,8 +4,9 @@
  * it were not run, in each mode that runs mutants.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { resolve } from "node:path"
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -20,17 +21,18 @@ vi.mock("node:fs", async importOriginal => {
 
 vi.mock("../../../src/core/temp-copy.js")
 
+import { existsSync, readFileSync } from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, existsSync } from "node:fs"
 import {
-  testMutators,
-  threeMutantSource,
-  mockFs,
-  fakeWorktree,
   createTestRunner,
+  fakeWorktree,
   LOOPS,
+  mockFs,
   runnerWithLoopingRuns,
-  stopTheClock
+  stopTheClock,
+  testMutators,
+  threeMutantSource
 } from "../helpers.js"
 
 stopTheClock()

@@ -64,8 +64,9 @@ describe("a copy of a project", () => {
 
   it("holds each file as it is, with the right to run it", () => {
     project.write({ "bin/run.sh": "#!/bin/sh\n" })
-    if (!ON_WINDOWS)
+    if (!ON_WINDOWS) {
       execFileSync("chmod", ["755", join(project.root, "bin/run.sh")])
+    }
 
     makeCopy()
 

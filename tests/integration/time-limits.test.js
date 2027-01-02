@@ -14,9 +14,9 @@ import {
   createProjectAnywhere
 } from "./real-vitest/anywhere.js"
 import {
-  SLOW_AND_WRONG,
   projectWhoseRunnerThrows,
-  projectWithTimeLimits
+  projectWithTimeLimits,
+  SLOW_AND_WRONG
 } from "./real-vitest/fixtures.js"
 import { RUNNER_MODES } from "./real-vitest/runner-process.js"
 

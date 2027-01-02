@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
+
 import {
-  createProgressReporter,
-  createOrderedBuffer
+  createOrderedBuffer,
+  createProgressReporter
 } from "../../src/cli/progress.js"
 import { STATUS } from "../../src/core/mutation-status.js"
 

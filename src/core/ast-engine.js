@@ -95,8 +95,9 @@ function createMutationList(source, ast, { sourceFile, onBrokenMutant }) {
 function patchOf(mutator, path, source) {
   const node = path.at(-1)
   const around = () => [source, path.at(-2) ?? null, path.slice(0, -1)]
-  if (!mutator.test || mutator.test(node, ...around()))
+  if (!mutator.test || mutator.test(node, ...around())) {
     return mutator.mutate(node, ...around())
+  }
 }
 
 function changeAt({ start, loc }, source, patch) {
@@ -140,8 +141,9 @@ function collectSkipRanges(ast, skipNodes) {
   if (!skipNodes?.length) return []
   const ranges = []
   walk(ast.program, [], node => {
-    if (skipNodes.some(pattern => matchesPattern(node, pattern)))
+    if (skipNodes.some(pattern => matchesPattern(node, pattern))) {
       ranges.push([node.start, node.end])
+    }
   })
   return ranges
 }
@@ -171,8 +173,9 @@ export function matchesPattern(node, pattern) {
 
 function matchesValue(nodeVal, patternVal) {
   if (nodeVal === undefined || nodeVal === null) return
-  if (typeof patternVal === "string")
+  if (typeof patternVal === "string") {
     return matchesStringPattern(nodeVal, patternVal)
+  }
   if (isObject(patternVal)) return matchesPattern(nodeVal, patternVal)
   return nodeVal === patternVal
 }

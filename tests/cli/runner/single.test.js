@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { join, resolve } from "node:path"
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -14,25 +15,26 @@ vi.mock("node:fs", async importOriginal => {
 
 vi.mock("../../../src/core/temp-copy.js")
 
+import { readFileSync, writeFileSync } from "node:fs"
+
 import { runSingle } from "../../../src/cli/runner/index.js"
 import { reportMutation } from "../../../src/cli/runner/shared.js"
-import { prepareMutationConfig } from "../../../src/core/generate.js"
-import { TimedOutError } from "../../../src/core/timeout.js"
 import { CLOSE_LIMIT_MS } from "../../../src/core/close-runner.js"
+import { prepareMutationConfig } from "../../../src/core/generate.js"
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, writeFileSync } from "node:fs"
+import { TimedOutError } from "../../../src/core/timeout.js"
 import {
   accountOf,
-  testMutators,
-  sourceCode,
-  twoMutantSource,
-  threeMutantSource,
   genericArrowSource,
+  LOOPS,
   mockFs as _mockFs,
   noop,
-  LOOPS,
   runnerWithLoopingRuns,
-  stopTheClock
+  sourceCode,
+  stopTheClock,
+  testMutators,
+  threeMutantSource,
+  twoMutantSource
 } from "../helpers.js"
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })

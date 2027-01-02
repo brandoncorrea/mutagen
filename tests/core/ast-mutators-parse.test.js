@@ -3,7 +3,7 @@
  * made, on samples in JavaScript, TypeScript, TSX and JSX. Mutagen's own
  * sources are held to the same in tests/integration/own-mutants.test.js.
  */
-import { it, expect } from "vitest"
+import { expect, it } from "vitest"
 
 import { javascript } from "../../src/core/ast-mutators.js"
 import {

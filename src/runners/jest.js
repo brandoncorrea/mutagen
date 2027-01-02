@@ -11,6 +11,7 @@
  */
 
 import { spawn } from "node:child_process"
+
 import { parseJestOutput } from "./jest-parse.js"
 
 const MAX_BUFFER = 10 * 1024 * 1024 // 10 MB

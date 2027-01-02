@@ -26,8 +26,9 @@ export function createRunWatch() {
   return {
     reporter: {
       onTestCaseResult(testCase) {
-        if (testCase.result().state === "failed")
+        if (testCase.result().state === "failed") {
           stopFor(run, causeOfTest(testCase))
+        }
       },
       onTestSuiteResult(testSuite) {
         if (hasOwnErrors(testSuite)) stopFor(run, causeOfSuite(testSuite))
@@ -39,8 +40,9 @@ export function createRunWatch() {
       onTestModuleEnd(testModule) {
         run.ended.push(testModule)
         if (testModule.state() !== "failed") return
-        for (const { cause } of failuresIn(testModule).failures)
+        for (const { cause } of failuresIn(testModule).failures) {
           stopFor(run, cause)
+        }
       }
     },
     /**

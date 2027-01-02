@@ -27,8 +27,9 @@ export function createModuleCache(vitest, normalizePath) {
       const heldPaths = moduleGraphsOf(vitest)
         .flatMap(graph => [...graph.fileToModulesMap.keys()])
         .filter(held => realPathOfHeld(held) === vitePath)
-      for (const path of new Set([vitePath, ...heldPaths]))
+      for (const path of new Set([vitePath, ...heldPaths])) {
         vitest.invalidateFile(path)
+      }
     },
     /**
      * Forgets every module the projects' Vite servers hold, so modules of

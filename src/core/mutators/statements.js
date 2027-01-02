@@ -110,8 +110,9 @@ export const blockStatements = [
       argument.type !== "ArrayExpression",
     mutate: ({ start, argument }, source) => {
       const end = start + "return".length
-      if (!needsBrackets(argument, argument, { type: "UnaryExpression" }))
+      if (!needsBrackets(argument, argument, { type: "UnaryExpression" })) {
         return { start, end, replacement: "void" }
+      }
       const beforeArgument = source.slice(end, argument.start)
       const value = source.slice(argument.start, argument.end)
       return {
@@ -275,8 +276,9 @@ export const forInOfSwap = [
     mutate: ({ left, right }, source) => {
       const start = nextToken(source, left.end)
       const end = start + "in".length
-      if (!needsBrackets(right, right, { type: "ForOfStatement" }))
+      if (!needsBrackets(right, right, { type: "ForOfStatement" })) {
         return { start, end, replacement: "of" }
+      }
       const between = source.slice(end, right.start)
       const value = source.slice(right.start, right.end)
       return { start, end: right.end, replacement: `of${between}(${value})` }

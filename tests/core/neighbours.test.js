@@ -5,7 +5,7 @@
  * it gets a semicolon, and where that doesn't part them, the mutant is
  * another than its name says, and is told of.
  */
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { generateMutations } from "../../src/core/ast-engine.js"
 import { mutantsBy } from "./ast-mutators-helpers.js"

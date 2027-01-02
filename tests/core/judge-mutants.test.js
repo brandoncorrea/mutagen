@@ -5,12 +5,12 @@ import { judgeMutants } from "../../src/core/judge-mutants.js"
 import { PREFLIGHT_LIMIT_MS } from "../../src/core/preflight-limit.js"
 import {
   FAILED,
+  fakeWorker,
   INCONCLUSIVE,
   LOOPS,
-  PASSED,
-  fakeWorker,
   mutationsNamed,
   namesIn,
+  PASSED,
   spoiling
 } from "./fake-worker.js"
 

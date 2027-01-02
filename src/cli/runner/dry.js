@@ -22,8 +22,9 @@ export function dryRun(sourceFile, mutationConfig, targetLine, out) {
   out.log(`   Found ${mutations.length} mutation(s)\n`)
 
   const byLine = mutationsByLine(mutations)
-  for (const [line, entries] of Object.entries(byLine))
+  for (const [line, entries] of Object.entries(byLine)) {
     out.log(`  L${line}: ${entries.map(formatEntry).join(", ")}`)
+  }
 
   out.log(`\n  Total: ${mutations.length} mutations`)
   return mutations.length

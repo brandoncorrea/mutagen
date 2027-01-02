@@ -32,8 +32,9 @@ export function differenceOf(source, { start, end, replacement }) {
   while (from < length && at(from) === source[from]) from++
   const most = length - from
   let shared = Math.min(source.length - end, most)
-  while (shared < most && at(length - 1 - shared) === source.at(-1 - shared))
+  while (shared < most && at(length - 1 - shared) === source.at(-1 - shared)) {
     shared++
+  }
 
   const changed = Array.from({ length: length - shared - from }, (_, offset) =>
     at(from + offset)

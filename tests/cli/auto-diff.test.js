@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { autoDiffSummary } from "../../src/cli/auto-diff.js"
 import { mutationId } from "../../src/core/mutation-id.js"
@@ -18,16 +18,20 @@ function makeReport(files, survivors = []) {
 
 function reportWithSurvivors(files) {
   const survivors = []
-  for (const [file, { mutants }] of Object.entries(files))
-    if (mutants)
-      for (const mutant of mutants)
-        if (mutant.status === "survived" && mutant.id)
+  for (const [file, { mutants }] of Object.entries(files)) {
+    if (mutants) {
+      for (const mutant of mutants) {
+        if (mutant.status === "survived" && mutant.id) {
           survivors.push({
             id: mutant.id,
             file,
             line: mutant.line,
             name: mutant.name
           })
+        }
+      }
+    }
+  }
   return makeReport(files, survivors)
 }
 

@@ -40,8 +40,9 @@ export function failuresIn(testModule, { isCut = false } = {}) {
         )
       )
   ]
-  if (!failed.length)
+  if (!failed.length) {
     failed.push(failure(file, undefined, [], causeOf(false, isCut)))
+  }
   return {
     failures: failed.filter(({ cause }) => cause !== AFTERMATH),
     aftermath: failed

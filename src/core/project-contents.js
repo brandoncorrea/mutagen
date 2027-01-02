@@ -9,7 +9,7 @@ import { join } from "node:path"
 
 import { isCopyFolder } from "./copy-folder.js"
 import { isEnvFile } from "./env-files.js"
-import { KIND, entriesIn } from "./folder-entries.js"
+import { entriesIn, KIND } from "./folder-entries.js"
 import { installedItems, isInstalled } from "./installed-packages.js"
 
 export const LEFT_OUT_AS = {
@@ -52,13 +52,15 @@ function itemsIn(project, folder) {
 
 function itemsOf(project, folder, entry) {
   const { path, kind } = entry
-  if (isNodeModules(project, entry) && !folder.reason)
+  if (isNodeModules(project, entry) && !folder.reason) {
     return itemsInNodeModules(project, path)
+  }
   const isNamed = folder.isNamed || project.copyAnyway.names(path)
   const reason = whyLeftOut(project, folder, { ...entry, isNamed })
   if (reason) return itemsNamedIn(project, { path, kind, reason })
-  if (kind === KIND.FOLDER)
+  if (kind === KIND.FOLDER) {
     return [{ path, kind }, ...itemsIn(project, { path, isNamed })]
+  }
   return [{ path, kind }]
 }
 
@@ -94,13 +96,15 @@ function whyLeftOut(project, folder, { name, path, kind, isNamed }) {
   if (!kind) return LEFT_OUT_AS.NO_FILE
   if (isCopyFolder(name)) return LEFT_OUT_AS.COPY
   // Naming the folder it is in is not enough for what may hold live keys
-  if (isEnvFile(name) && !project.copyAnyway.names(path))
+  if (isEnvFile(name) && !project.copyAnyway.names(path)) {
     return LEFT_OUT_AS.KEYS
+  }
   if (isNamed) return
   if (folder.reason) return folder.reason
   if (project.isIgnored(path)) return LEFT_OUT_AS.IGNORED
-  if (kind === KIND.FOLDER && existsSync(join(project.root, path, ".git")))
+  if (kind === KIND.FOLDER && existsSync(join(project.root, path, ".git"))) {
     return LEFT_OUT_AS.CHECKOUT
+  }
 }
 
 /** What copyAnyway names in a folder that is left out, or else that folder. */

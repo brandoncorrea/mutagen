@@ -121,8 +121,9 @@ describe("the environment git is asked in", () => {
     ],
     ["git -c", () => ({ GIT_CONFIG_PARAMETERS: "'invented.setting=kept'" })]
   ])("has the settings given for this one command, by %s", (_, environment) => {
-    for (const [name, value] of Object.entries(environment()))
+    for (const [name, value] of Object.entries(environment())) {
       vi.stubEnv(name, value)
+    }
 
     expect(git(project.root, ["config", "invented.setting"])).toBe("kept\n")
   })

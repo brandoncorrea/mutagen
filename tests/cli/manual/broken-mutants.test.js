@@ -3,7 +3,7 @@
  * of the tests: every one of them fails on it. It isn't run, is in no
  * score, and is told of by its mutator's name, in every mode.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -20,6 +20,7 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 
 import * as fs from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import { testMutators } from "../helpers.js"
 import { createMemoryProject, sourceWith } from "../memory-project.js"
@@ -396,8 +397,9 @@ describe("a report of an earlier version, which counted such a mutant as killed"
     await project.run(hashed, config(...names))
     editReport(report => {
       delete report.broken
-      for (const entry of Object.values(report.files))
+      for (const entry of Object.values(report.files)) {
         delete entry.brokenMutants
+      }
     })
   }
 
@@ -410,8 +412,9 @@ describe("a report of an earlier version, which counted such a mutant as killed"
   /** Gives every mutant that status, as the earlier version may have. */
   function countAllAs(status) {
     editReport(report => {
-      for (const { mutants } of Object.values(report.files))
+      for (const { mutants } of Object.values(report.files)) {
         for (const mutant of mutants) mutant.status = status
+      }
     })
   }
 

@@ -9,8 +9,8 @@ import {
   chmodSync,
   existsSync,
   lstatSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   symlinkSync,
   writeFileSync
@@ -247,8 +247,9 @@ describe("the copy's node_modules", () => {
       "node_modules/lib/index.js",
       "node_modules/@org/tool/deep/index.js",
       "packages/a/index.js"
-    ])
+    ]) {
       expect(existsSync(join(project.root, file))).toBe(true)
+    }
   })
 })
 

@@ -14,17 +14,17 @@ import {
 } from "./real-vitest/fixture-project.js"
 import {
   MATH_MUTANTS,
-  ORIGINAL_MATH,
-  ORIGINAL_TOTAL,
-  TOTAL_ADDING_BY_ITSELF,
-  TOTAL_STARTING_AT_ONE,
   mathProject,
   mathProjectBailingOnFirstFailure,
   mathProjectCallingAndNotWaiting,
   mathProjectNotWatchingSources,
   mathProjectWithIndirectTests,
   mathProjectWithOnly,
-  mathProjectWithTwoMathTests
+  mathProjectWithTwoMathTests,
+  ORIGINAL_MATH,
+  ORIGINAL_TOTAL,
+  TOTAL_ADDING_BY_ITSELF,
+  TOTAL_STARTING_AT_ONE
 } from "./real-vitest/fixtures.js"
 import {
   REAL_VITEST_TIMEOUT,

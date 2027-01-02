@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
-import { writeFileSync, mkdirSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -12,12 +13,12 @@ vi.mock("node:fs", async importOriginal => {
   }
 })
 
-import { mutationId, assignMutationIds } from "../../src/core/mutation-id.js"
+import { assignMutationIds, mutationId } from "../../src/core/mutation-id.js"
 import {
+  buildStructuredReport,
   toAbortedEntry,
   toSourceEntry,
-  writeStructuredReportFile,
-  buildStructuredReport
+  writeStructuredReportFile
 } from "../../src/core/report-data.js"
 
 describe("mutationId", () => {
@@ -362,7 +363,7 @@ describe("toSourceEntry", () => {
   })
 
   it("produces a relative path", () => {
-    const output = toSourceEntry(process.cwd() + "/src/foo.js", {
+    const output = toSourceEntry(`${process.cwd()}/src/foo.js`, {
       killed: [],
       survived: []
     })
@@ -783,7 +784,7 @@ describe("a file that does not parse, in a report", () => {
 
 describe("toAbortedEntry", () => {
   it("has why the source was aborted, and its failing tests by file and name", () => {
-    const entry = toAbortedEntry(process.cwd() + "/src/foo.js", {
+    const entry = toAbortedEntry(`${process.cwd()}/src/foo.js`, {
       passed: false,
       reason: "its tests did not pass on the original source",
       killedBy: ["tests/a.test.js"],

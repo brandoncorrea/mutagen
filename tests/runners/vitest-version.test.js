@@ -13,11 +13,11 @@ vi.mock("../../src/runners/vite-paths.js", () => ({
   loadNormalizePath: async () => path => path
 }))
 
-import { createVitestRunner } from "../../src/runners/vitest.js"
 import {
   OLDEST_VITEST,
   refuseOlderVitest
 } from "../../src/runners/vitest-version.js"
+import { createVitestRunner } from "../../src/runners/vitest.js"
 import {
   createMockVitest,
   createVitest,

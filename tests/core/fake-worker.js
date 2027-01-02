@@ -48,8 +48,9 @@ export function fakeWorker({
     done,
     isTrusted: () => isTrusted,
     putBack: vi.fn(() => {
-      if (worker.putBack.mock.calls.length > MOST_ASKS)
+      if (worker.putBack.mock.calls.length > MOST_ASKS) {
         throw new Error(`the worker was asked more than ${MOST_ASKS} times`)
+      }
       return canPutBack && isTrusted && !isSpoilt && !isRunGoing
     }),
     notePass: vi.fn(),

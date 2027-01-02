@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { CAUSE } from "../../src/core/failure-cause.js"
 import { judgeMutant } from "../../src/core/judge-mutant.js"

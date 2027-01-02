@@ -14,7 +14,7 @@ import { printRunReport } from "../report.js"
 import { DEFAULT_WORKER_COUNT } from "../shared.js"
 import { warningsOfDoubt } from "./doubted-kills.js"
 import { generateMutationsOrWarn } from "./generate-or-warn.js"
-import { mutantReporter, runPoolPreflightTests, printBanner } from "./shared.js"
+import { mutantReporter, printBanner, runPoolPreflightTests } from "./shared.js"
 import { createWorker } from "./worker.js"
 
 /**

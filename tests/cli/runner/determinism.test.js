@@ -6,8 +6,9 @@
  * Uses real pool (not mocked) with mocked fs and deterministic runners.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -24,11 +25,12 @@ vi.mock("../../../src/core/temp-copy.js")
 
 // NOTE: pool.js is NOT mocked — we use the real pool for determinism verification
 
-import { runSingle, runParallel } from "../../../src/cli/runner/index.js"
+import { readFileSync } from "node:fs"
+
+import { runParallel, runSingle } from "../../../src/cli/runner/index.js"
 import { prepareMutationConfig } from "../../../src/core/generate.js"
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync } from "node:fs"
-import { accountOf, noop, mockFs as _mockFs } from "../helpers.js"
+import { accountOf, mockFs as _mockFs, noop } from "../helpers.js"
 
 const mutators = [
   {

@@ -3,7 +3,7 @@
  * score, wherever it is said: the JSON report, the --quiet and --progress
  * lines, the plain summary and --min-score, in every mode.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -20,6 +20,7 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 
 import * as fs from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import {
   createMemoryProject,

@@ -24,83 +24,78 @@
  */
 
 import {
-  equalityOperators,
-  looseEqualityOperators,
-  logicalOperators,
+  arrayMethodSwaps,
+  jsonMethodSwaps,
+  mapSetMethodSwaps,
+  mathMethodSwaps,
+  methodExpressions,
+  miscMethodMutations,
+  objectMethodSwaps,
+  objectMutationRemovals,
+  promiseChainMutations,
+  promiseMethodSwaps,
+  stringMethodMutations,
+  stringMethodSwaps,
+  typeConversions
+} from "./mutators/methods.js"
+import { objectMemberSwaps } from "./mutators/objects.js"
+import {
   arithmeticOperators,
-  updateOperators,
   assignmentMutations,
+  bitwiseNotRemoval,
   bitwiseOperators,
+  equalityOperators,
+  inOperatorNegation,
+  instanceofNegation,
+  logicalOperators,
+  logicalShortCircuit,
+  looseEqualityOperators,
+  negationRemoval,
   nullishCoalescing,
   optionalChaining,
-  negationRemoval,
-  unaryMinusRemoval,
-  voidRemoval,
-  bitwiseNotRemoval,
-  instanceofNegation,
   typeofRemoval,
-  inOperatorNegation,
-  logicalShortCircuit
+  unaryMinusRemoval,
+  updateOperators,
+  voidRemoval
 } from "./mutators/operators.js"
-
+import { regexMutations } from "./mutators/regex.js"
 import {
-  methodExpressions,
-  stringMethodSwaps,
-  mathMethodSwaps,
-  arrayMethodSwaps,
-  objectMethodSwaps,
-  stringMethodMutations,
-  typeConversions,
-  promiseMethodSwaps,
-  objectMutationRemovals,
-  jsonMethodSwaps,
-  promiseChainMutations,
-  mapSetMethodSwaps,
-  miscMethodMutations
-} from "./mutators/methods.js"
-
-import {
+  arrowShortCircuit,
+  asyncMutations,
+  blockStatements,
+  breakRemoval,
+  catchBlockEmptying,
   conditionalExpressions,
   conditionalNegation,
-  blockStatements,
-  asyncMutations,
-  throwRemoval,
-  defaultParameterRemoval,
-  newKeywordRemoval,
-  arrowShortCircuit,
-  breakRemoval,
   continueRemoval,
-  catchBlockEmptying,
-  finallyRemoval,
-  emptyReturnRemoval,
-  forInOfSwap,
-  yieldRemoval,
+  defaultParameterRemoval,
   deleteRemoval,
-  staticKeywordRemoval,
-  errorTypeSwap,
-  ifBlockEmptying,
   elseBlockRemoval,
+  emptyReturnRemoval,
+  errorTypeSwap,
+  finallyRemoval,
+  forInOfSwap,
+  ifBlockEmptying,
   loopBodyEmptying,
-  switchMutations
+  newKeywordRemoval,
+  staticKeywordRemoval,
+  switchMutations,
+  throwRemoval,
+  yieldRemoval
 } from "./mutators/statements.js"
-
 import {
   booleanLiterals,
-  stringLiterals,
-  fallbackRemovals,
-  numericBoundary,
-  spreadRemoval,
-  propertyAccessMutations,
-  nullUndefinedSwap,
   emptyArrayMutation,
-  templateLiteralMutation,
+  fallbackRemovals,
+  nullUndefinedSwap,
+  numericBoundary,
+  numericOffByOne,
+  propertyAccessMutations,
+  spreadRemoval,
+  stringLiterals,
   stringLiteralsAnyContext,
-  numericOffByOne
+  templateLiteralMutation
 } from "./mutators/values.js"
-
-import { regexMutations } from "./mutators/regex.js"
-
-import { objectMemberSwaps } from "./mutators/objects.js"
 
 export const javascript = [
   ...equalityOperators,

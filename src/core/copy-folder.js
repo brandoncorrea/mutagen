@@ -45,11 +45,12 @@ export function isCopyFolder(name) {
  */
 export function removeAbandonedCopies() {
   const folder = tmpdir()
-  for (const name of namesIn(folder).filter(isMadeByOneThatHasGone))
+  for (const name of namesIn(folder).filter(isMadeByOneThatHasGone)) {
     try {
       const copy = join(folder, name)
       if (isOwnFolder(copy)) rmSync(copy, { recursive: true, force: true })
     } catch {}
+  }
 }
 
 /** None of a folder that may be written to but not listed. */

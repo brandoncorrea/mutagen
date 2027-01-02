@@ -4,7 +4,7 @@
  */
 
 import { identityOf } from "../core/mutation-id.js"
-import { isKilled, isAlive } from "../core/mutation-status.js"
+import { isAlive, isKilled } from "../core/mutation-status.js"
 import { isOfEarlierVersion } from "./earlier-version.js"
 import { HEADER_SEPARATOR } from "./shared.js"
 import { printScoreAndNotes } from "./summary.js"
@@ -34,8 +34,9 @@ export function printIncrementalHeader(out, sources, classification) {
   out.log(`Changed/new:   ${changedSources.length}${rerunNotes(rerun)}`)
   out.log(`Cached:        ${unchangedSources.length}`)
   if (leftOut.length) out.log(`Left out:      ${leftOut.length}`)
-  if (changedTestFiles.length)
+  if (changedTestFiles.length) {
     out.log(`Changed tests: ${changedTestFiles.length}`)
+  }
 }
 
 /** Why sources that did not change are run again, if any are. */
@@ -108,9 +109,12 @@ function changeOf(previous, mutant, fallen) {
 
 function buildMutantIndex(report) {
   const index = new Map()
-  for (const [filePath, fileData] of Object.entries(report.files))
-    if (fileData.mutants)
-      for (const mutant of fileData.mutants)
+  for (const [filePath, fileData] of Object.entries(report.files)) {
+    if (fileData.mutants) {
+      for (const mutant of fileData.mutants) {
         index.set(identityOf(filePath, mutant), mutant)
+      }
+    }
+  }
   return index
 }

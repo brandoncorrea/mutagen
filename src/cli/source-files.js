@@ -3,7 +3,7 @@
  * source files, and the path --json writes its report to.
  */
 
-import { statSync, readFileSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
 import { relative } from "node:path"
 
 /**
@@ -15,8 +15,9 @@ export function sourceFilesError(files) {
     const reason = notAFileReason(file)
     return reason ? [`  ${relative(process.cwd(), file)}: ${reason}`] : []
   })
-  if (problems.length)
+  if (problems.length) {
     return `Cannot run these source files:\n${problems.join("\n")}`
+  }
 }
 
 function notAFileReason(file) {
@@ -36,12 +37,13 @@ function notAFileReason(file) {
  */
 export function jsonReportError(path) {
   const reason = whyNotJson(path)
-  if (reason)
+  if (reason) {
     return (
       `--json would overwrite ${relative(process.cwd(), path)}, ` +
       `which is not a report (${reason}). ` +
       "Put the source files first, or give --json a path of its own."
     )
+  }
 }
 
 function whyNotJson(path) {

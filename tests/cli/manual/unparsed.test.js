@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -14,16 +15,17 @@ vi.mock("node:fs", async importOriginal => {
 
 vi.mock("../../../src/core/temp-copy.js")
 
-import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
+
 import { mutationId } from "../../../src/core/mutation-id.js"
+import { createTempCopy } from "../../../src/core/temp-copy.js"
 import {
-  testMutators,
-  fakeRunner,
-  mockFs as _mockFs,
-  fakeWorktree,
   createTestRunner,
-  reportOfSurvivorsAt
+  fakeRunner,
+  fakeWorktree,
+  mockFs as _mockFs,
+  reportOfSurvivorsAt,
+  testMutators
 } from "../helpers.js"
 
 function mockFs(files) {

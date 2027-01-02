@@ -3,7 +3,7 @@
  * Whatever it is, such a run may show no more than the sources earn, which
  * is worked out here from the verdicts written in them.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -24,6 +24,7 @@ vi.mock("../../../src/core/git-changed.js", async importOriginal => ({
 }))
 
 import * as fs from "node:fs"
+
 import { gitUnchanged } from "../../../src/core/git-changed.js"
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import { createMemoryProject, sourceWith } from "../memory-project.js"

@@ -28,8 +28,9 @@ export async function testSpecsOf(vitest, { testFilter, testFiles, root }) {
  */
 export async function relatedSpecsOf(vitest, sourceFile, specs, selection) {
   if (!sourceFile) return specs
-  if (selection.relatedTests)
+  if (selection.relatedTests) {
     return specsTheHookNames(sourceFile, specs, selection)
+  }
   const related = await findRelatedSpecs(vitest, sourceFile, selection)
   const relatedSpecs = specs.filter(spec => related.some(isSameSpec(spec)))
   return relatedSpecs.length ? relatedSpecs : specs
@@ -44,8 +45,9 @@ export async function relatedSpecsOf(vitest, sourceFile, specs, selection) {
 async function specsTheHookNames(sourceFile, specs, { relatedTests, root }) {
   const source = pathFromRoot(root, sourceFile)
   const testFiles = await relatedTests(source)
-  if (!Array.isArray(testFiles))
+  if (!Array.isArray(testFiles)) {
     throw new Error(`relatedTests gave no list of test files for ${source}`)
+  }
   return specsOfTestFiles(specs, testFiles, root)
 }
 
@@ -80,8 +82,9 @@ function specsOfTestFiles(specs, testFiles, root = ".") {
   const chosen = specs.filter(spec => paths.has(realPathOf(spec.moduleId)))
   const found = new Set(chosen.map(spec => realPathOf(spec.moduleId)))
   const missing = testFiles.filter(file => !found.has(pathOf(file)))
-  if (missing.length)
+  if (missing.length) {
     throw new Error(`Not test files the runner runs: ${missing.join(", ")}`)
+  }
   return chosen
 }
 

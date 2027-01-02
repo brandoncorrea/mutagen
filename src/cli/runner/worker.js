@@ -212,11 +212,12 @@ function succeeds(state, dealWithCopy) {
     dealWithCopy()
     return true
   } catch (error) {
-    if (!state.hasWarned)
+    if (!state.hasWarned) {
       console.warn(
         "Warning: could not put back what a run changed in the copy " +
           `of the project, so mutagen goes on in a new one: ${error.message}`
       )
+    }
     state.hasWarned = true
     return false
   }

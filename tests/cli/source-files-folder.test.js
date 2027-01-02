@@ -1,7 +1,8 @@
 /** The paths that are not a file with JSON in it: a folder, a pipe, a file that cannot be read. */
 
-import { describe, it, expect, vi } from "vitest"
 import { resolve } from "node:path"
+
+import { describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => ({
   ...(await importOriginal()),
@@ -15,7 +16,8 @@ vi.mock("node:fs", async importOriginal => ({
   })
 }))
 
-import { statSync, readFileSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
+
 import { jsonReportError } from "../../src/cli/source-files.js"
 
 describe("jsonReportError, for a folder of size 0", () => {

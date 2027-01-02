@@ -31,8 +31,9 @@ export function trackWorkers() {
   return {
     startedBy: start => startingWorkers.run(workers, start),
     kill() {
-      for (const worker of workers)
+      for (const worker of workers) {
         if (!isVitestWatchdog(worker)) worker.kill("SIGKILL")
+      }
     }
   }
 }

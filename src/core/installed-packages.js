@@ -4,7 +4,7 @@
  * and the commands in .bin.
  */
 
-import { KIND, entriesIn } from "./folder-entries.js"
+import { entriesIn, KIND } from "./folder-entries.js"
 
 const COMMANDS = ".bin"
 
@@ -16,8 +16,9 @@ export function isInstalled({ name }) {
 export function installedItems(root, { name, path, kind }) {
   if (kind === KIND.FILE) return [{ path, kind }]
   const isScope = name.startsWith("@")
-  if (kind !== KIND.FOLDER || !(isScope || name === COMMANDS))
+  if (kind !== KIND.FOLDER || !(isScope || name === COMMANDS)) {
     return [link({ path })]
+  }
   const items = entriesIn(root, path).map(isScope ? link : command)
   return [{ path, kind }, ...items]
 }

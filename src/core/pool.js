@@ -32,10 +32,11 @@ async function onSignal(signal) {
 function onExit() {
   for (const pool of activePools) {
     pool.closed = true
-    for (const runner of pool.runners)
+    for (const runner of pool.runners) {
       try {
         runner.close()
       } catch {}
+    }
   }
   activePools.clear()
 }

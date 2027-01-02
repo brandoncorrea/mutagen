@@ -15,8 +15,9 @@ import { describeBroken } from "../broken-mutants.js"
 export function generateMutationsOrWarn(out, source, config, options) {
   const { sourceFile } = options
   const path = relative(process.cwd(), sourceFile)
-  if (isDeclarationFile(sourceFile))
+  if (isDeclarationFile(sourceFile)) {
     out.log(`${path} holds only types, which get no mutants: it is left out.`)
+  }
   let parseError
   const brokenMutants = []
   const mutations = generateMutations(source, config, {

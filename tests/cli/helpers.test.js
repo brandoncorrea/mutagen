@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest"
-import { fakeRunner, fakePoolRunner } from "./helpers.js"
+import { describe, expect, it } from "vitest"
+
+import { fakePoolRunner, fakeRunner } from "./helpers.js"
 
 describe("fakeRunner", () => {
   it("returns results in order by call count, not by mutating an array", async () => {

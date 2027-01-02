@@ -1,5 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
 import { computeDeltas } from "../../../src/cli/incremental-report.js"
 import { mutationId } from "../../../src/core/mutation-id.js"
 
@@ -16,16 +18,17 @@ vi.mock("node:fs", async importOriginal => {
 
 vi.mock("../../../src/core/temp-copy.js")
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, writeFileSync, existsSync } from "node:fs"
 import {
-  testMutators,
-  sourceCode,
-  hashOf,
+  createTestRunner,
   fakeRunner,
-  mockFs as _mockFs,
   fakeWorktree,
-  createTestRunner
+  hashOf,
+  mockFs as _mockFs,
+  sourceCode,
+  testMutators
 } from "../helpers.js"
 
 function mockFs(files) {

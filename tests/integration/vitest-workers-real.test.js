@@ -20,9 +20,11 @@ describe("trackWorkers on real processes", () => {
   const started = []
 
   afterEach(() => {
-    for (const child of started.splice(0))
-      if (child.exitCode === null && child.signalCode === null)
+    for (const child of started.splice(0)) {
+      if (child.exitCode === null && child.signalCode === null) {
         child.kill("SIGKILL")
+      }
+    }
   })
 
   /** Resolves to the signal that ended the process, or null if it didn't. */

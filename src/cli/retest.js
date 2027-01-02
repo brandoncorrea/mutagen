@@ -23,13 +23,13 @@ import {
   withUnjudged
 } from "./retest-targets.js"
 import { generateMutationsOrWarn } from "./runner/generate-or-warn.js"
-import { runSingle, runParallel } from "./runner/index.js"
+import { runParallel, runSingle } from "./runner/index.js"
 import { leftOutNote } from "./runner/left-out-report.js"
 import {
   displayPath,
+  HEADER_SEPARATOR,
   isString,
-  parallelWorkerCount,
-  HEADER_SEPARATOR
+  parallelWorkerCount
 } from "./shared.js"
 import { printScoreAndNotes, printScoreLine } from "./summary.js"
 
@@ -73,11 +73,12 @@ export async function runRetest(runContext, parsed) {
   const notice = [noticeOfUnvouched(unvouched), noticeOfUnsoundKills(report)]
     .filter(Boolean)
     .join("\n")
-  if (!survivorIdsByFile.size && !Object.keys(unjudged).length)
+  if (!survivorIdsByFile.size && !Object.keys(unjudged).length) {
     return {
       nothingToDo: "No survivors in report — nothing to retest.",
       note: notice
     }
+  }
 
   printRetestHeader(out, reportPath, survivorIdsByFile)
 
@@ -122,16 +123,18 @@ function printRetestHeader(out, reportPath, survivorIdsByFile) {
 
 function countSurvivors(survivorIdsByFile) {
   let count = 0
-  for (const survivorIds of survivorIdsByFile.values())
+  for (const survivorIds of survivorIdsByFile.values()) {
     count += survivorIds.size
+  }
   return count
 }
 
 /** Each file's entry in the report, by path. */
 async function retestFiles(survivorIdsByFile, options) {
   const files = {}
-  for (const [file, survivorIds] of survivorIdsByFile)
+  for (const [file, survivorIds] of survivorIdsByFile) {
     files[file] = await retestOneFile(file, survivorIds, options)
+  }
   return files
 }
 
@@ -193,11 +196,12 @@ function loadRetestMutations(file, survivorIds, { mutationConfig, out }) {
     survivorIds
   )
 
-  if (skipped)
+  if (skipped) {
     out.log(
       `  ${file}: ${skipped} survivor(s) not found where they were` +
         ` (line shifted or code changed)`
     )
+  }
 
   if (!matched.length) {
     const isAllBroken = !allMutations.length && brokenMutants.length
@@ -252,10 +256,11 @@ function printRetestSummary(out, account, retested) {
   printScoreAndNotes(out, account)
   out.log(HEADER_SEPARATOR)
 
-  if (passed && retested.total)
+  if (passed && retested.total) {
     out.log(
       `\nAll ${skipped ? "retested" : "previous"} survivors are now killed!`
     )
+  }
   out.log("")
 }
 
@@ -287,13 +292,14 @@ function noteOnUnshown(retested, unjudged) {
 /** Says that the report can't vouch for some sources, if there are any. */
 function noticeOfUnvouched(unvouched) {
   const count = Object.keys(unvouched).length
-  if (count)
+  if (count) {
     return (
       `The last report can't vouch for ${count} source(s): an earlier` +
       " version wrote the same entry for a source with nothing to mutate" +
       " and for one it couldn't parse. A new run of them settles which:" +
       " --all, or --incremental on that report."
     )
+  }
 }
 
 function unshown({ skipped }, unjudged) {

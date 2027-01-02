@@ -6,9 +6,9 @@
 import { globSync, readFileSync } from "node:fs"
 import { extname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { expect } from "vitest"
 
 import { parse } from "@babel/parser"
+import { expect } from "vitest"
 
 import { generateMutations } from "../../src/core/ast-engine.js"
 import { javascript } from "../../src/core/ast-mutators.js"

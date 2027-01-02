@@ -1,6 +1,5 @@
-import { beforeAll, describe, expect, it } from "vitest"
-
 import { normalizePath } from "vite"
+import { beforeAll, describe, expect, it } from "vitest"
 
 import { loadNormalizePath } from "../../src/runners/vite-paths.js"
 

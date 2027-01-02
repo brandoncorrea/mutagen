@@ -36,8 +36,9 @@ afterEach(() => {
 function mayMakeJunctionsOnly() {
   const link = symlinkSync.getMockImplementation()
   symlinkSync.mockImplementation((target, path, type) => {
-    if (type !== "junction")
+    if (type !== "junction") {
       throw Object.assign(new Error("EPERM: symlink"), { code: "EPERM" })
+    }
     link(target, path, type)
   })
 }

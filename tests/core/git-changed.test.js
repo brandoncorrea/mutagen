@@ -1,13 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }))
 vi.mock("node:fs", () => ({ realpathSync: { native: vi.fn() } }))
 
 import { execFileSync } from "node:child_process"
 import { realpathSync } from "node:fs"
-import { GitError } from "../../src/core/git.js"
+
 import { gitUnchanged } from "../../src/core/git-changed.js"
+import { GitError } from "../../src/core/git.js"
 
 const ROOT = resolve("repository")
 const PACKAGE = resolve("repository/packages/app")

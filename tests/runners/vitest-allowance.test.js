@@ -72,8 +72,9 @@ function waitsUntilCancelled({
     endTestModules(mock, specs.slice(0, 1))
     await cancelled
     if (!thenFails) return runResult()
-    for (const { moduleId } of specs.slice(1))
+    for (const { moduleId } of specs.slice(1)) {
       mock.testFileStates[moduleId] = "failed"
+    }
     return endTestModules(mock, specs.slice(1))
   })
   return run

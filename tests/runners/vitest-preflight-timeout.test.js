@@ -5,8 +5,8 @@ vi.mock("../../src/runners/vite-paths.js", () => ({
   loadNormalizePath: async () => path => path
 }))
 
-import { createVitestRunner } from "../../src/runners/vitest.js"
 import { PREFLIGHT_LIMIT_MS } from "../../src/core/preflight-limit.js"
+import { createVitestRunner } from "../../src/runners/vitest.js"
 import {
   createMockVitest,
   mockWithPreflightEndingAfter,

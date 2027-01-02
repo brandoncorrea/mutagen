@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -8,8 +8,9 @@ vi.mock("node:fs", async importOriginal => {
   }
 })
 
-import { resolveGlobs } from "../../src/core/resolve-globs.js"
 import { readdirSync } from "node:fs"
+
+import { resolveGlobs } from "../../src/core/resolve-globs.js"
 import { direntsOf } from "../cli/helpers.js"
 
 beforeEach(() => {

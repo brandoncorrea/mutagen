@@ -1,4 +1,4 @@
-import { mutators, createVitestRunner } from "./src/index.js"
+import { createVitestRunner, mutators } from "./src/index.js"
 
 export default {
   mutators: mutators.javascript,

@@ -127,8 +127,9 @@ function abortReason({ cannotMutate, brokeDown, timedOut }, limit) {
 }
 
 function abortMessage({ cannotMutate, brokeDown, timedOut }, limit) {
-  if (cannotMutate)
+  if (cannotMutate) {
     return `\nABORT: This source can't be MUTATED: ${cannotMutate}.\n`
+  }
   if (brokeDown) return PREFLIGHT_BREAKDOWN_MSG
   return timedOut ? preflightTimeoutMessage(limit) : PREFLIGHT_ABORT_MSG
 }

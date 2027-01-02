@@ -8,7 +8,8 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest"
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("vitest/node", () => ({ createVitest: vi.fn(), version: "5.1.2" }))
 vi.mock("../../src/runners/vite-paths.js", () => ({

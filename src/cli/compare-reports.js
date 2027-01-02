@@ -46,8 +46,9 @@ function classifyChanges(beforeData, afterData) {
     removedMutants: []
   }
 
-  for (const key of allKeys)
+  for (const key of allKeys) {
     classifyChange(changes, beforeMap.get(key), afterMap.get(key))
+  }
 
   return changes
 }
@@ -105,16 +106,20 @@ function computeFileDelta(beforeFiles, afterFiles, file) {
 
 /** The file's score, null when none of its mutants ran, if it is there. */
 function fileScore(files, file) {
-  if (Object.hasOwn(files, file))
+  if (Object.hasOwn(files, file)) {
     return accountFor({ [file]: files[file] }).score
+  }
 }
 
 function buildMutantMap(report) {
   const map = new Map()
-  for (const [path, entry] of Object.entries(report.files))
-    if (entry.mutants)
-      for (const mutant of entry.mutants)
+  for (const [path, entry] of Object.entries(report.files)) {
+    if (entry.mutants) {
+      for (const mutant of entry.mutants) {
         setMutant(map, path, { mutant, entry })
+      }
+    }
+  }
   return map
 }
 

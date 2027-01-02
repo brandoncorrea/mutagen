@@ -65,8 +65,9 @@ function printNotices(out, notices) {
 function printCategory(out, label, results) {
   if (!results.length) return
   out.log(`\n${label} (${results.length})`)
-  for (const { after } of results)
+  for (const { after } of results) {
     out.log(`  ${after.file}:${after.line} ${after.name}`)
+  }
 }
 
 function printNewMutants(out, newMutants) {
@@ -80,8 +81,9 @@ function printNewMutants(out, newMutants) {
     `\n+ NEW MUTANTS: ${total} ` +
       `(${killed} killed, ${survived} survived${others})`
   )
-  for (const mutant of newMutants)
+  for (const mutant of newMutants) {
     if (!isKilled(mutant)) printNewMutant(out, mutant)
+  }
 }
 
 function printNewMutant(out, mutant) {
@@ -91,8 +93,9 @@ function printNewMutant(out, mutant) {
 }
 
 function printRemovedMutants(out, removedMutants) {
-  if (removedMutants.length)
+  if (removedMutants.length) {
     out.log(`\n- REMOVED MUTANTS: ${removedMutants.length}`)
+  }
 }
 
 function printAllBroken(out, allBroken) {

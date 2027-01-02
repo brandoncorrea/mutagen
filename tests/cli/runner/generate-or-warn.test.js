@@ -40,7 +40,7 @@ describe("generateMutationsOrWarn", () => {
     expect(mutations).toEqual([])
     expect(parseError).toMatch(/^Unexpected token.*\(1:10\)$/)
     expect(text()).toMatch(
-      /^Warning: could not parse src\/a\.js: Unexpected token.*\(1:10\)\n  No mutants were generated for it, so it is not tested\.\n$/
+      /^Warning: could not parse src\/a\.js: Unexpected token.*\(1:10\)\n {2}No mutants were generated for it, so it is not tested\.\n$/
     )
   })
 

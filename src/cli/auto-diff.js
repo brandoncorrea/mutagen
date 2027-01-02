@@ -4,7 +4,7 @@
  */
 
 import { identityOf } from "../core/mutation-id.js"
-import { isKilled, isAlive } from "../core/mutation-status.js"
+import { isAlive, isKilled } from "../core/mutation-status.js"
 
 /**
  * Compare current file results against a previous report.
@@ -25,9 +25,11 @@ export function autoDiffSummary(previousReport, currentFileResults) {
 
 function collectSurvivorIds({ survivors }) {
   const ids = new Set()
-  if (survivors)
-    for (const survivor of survivors)
+  if (survivors) {
+    for (const survivor of survivors) {
       ids.add(identityOf(survivor.file, survivor))
+    }
+  }
   return ids
 }
 
@@ -37,10 +39,13 @@ function compileSummary(prevSurvivorIds, currentFileResults) {
     unchangedSurvivors: 0
   }
 
-  for (const { mutants } of Object.values(currentFileResults))
-    if (Array.isArray(mutants))
-      for (const mutant of mutants)
+  for (const { mutants } of Object.values(currentFileResults)) {
+    if (Array.isArray(mutants)) {
+      for (const mutant of mutants) {
         if (prevSurvivorIds.has(mutant.id)) summarizeMutant(summary, mutant)
+      }
+    }
+  }
 
   return summary
 }

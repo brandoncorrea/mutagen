@@ -14,12 +14,12 @@ import {
 } from "./real-vitest/anywhere.js"
 import {
   MATH_MUTANTS,
-  ORIGINAL_MATH,
-  TOTAL_STARTING_AT_ONE,
   mathProjectWithIndirectTests,
+  ORIGINAL_MATH,
   projectWhoseSecondRunnerBreaksDown,
   projectWithALoopingMutant,
-  projectWithOverridesOverDefaults
+  projectWithOverridesOverDefaults,
+  TOTAL_STARTING_AT_ONE
 } from "./real-vitest/fixtures.js"
 
 const KILLED = { passed: false, inconclusive: false }

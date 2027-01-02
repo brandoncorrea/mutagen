@@ -2,13 +2,14 @@
  * Tests for core/pool.js — worker pool manager.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import {
-  createPool,
   _cleanupAllPools,
-  _resetCleanupState
+  _resetCleanupState,
+  createPool
 } from "../../src/core/pool.js"
-import { FAILED, PASSED, fakeWorker, namesIn } from "./fake-worker.js"
+import { FAILED, fakeWorker, namesIn, PASSED } from "./fake-worker.js"
 
 /** A worker on which every run against a mutant gives the result. */
 function fakeRunner(result = FAILED) {
@@ -458,8 +459,9 @@ describe("createPool", () => {
       await pool.close()
 
       expect(runners).toHaveLength(2)
-      for (const runner of runners)
+      for (const runner of runners) {
         expect(runner.switchFile).toHaveBeenCalledWith("/src/b.js")
+      }
     })
 
     it("allows running mutations after switchFile", async () => {

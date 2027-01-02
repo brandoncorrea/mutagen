@@ -1,5 +1,5 @@
 /** What a run prints, as a whole: its banners, progress and summary. */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -17,6 +17,7 @@ vi.mock("../../../src/core/temp-copy.js")
 
 import * as fs from "node:fs"
 import { join, resolve } from "node:path"
+
 import { HEADER_SEPARATOR } from "../../../src/cli/shared.js"
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import { createMemoryProject, sourceWith } from "../memory-project.js"

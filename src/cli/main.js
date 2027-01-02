@@ -10,9 +10,10 @@
  *   bun mutagen --version               # Print version
  */
 
-import { resolve } from "node:path"
 import { createRequire } from "node:module"
+import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+
 import { createManualRunner } from "./manual.js"
 import { defaultOut } from "./shared.js"
 

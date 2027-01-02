@@ -1,14 +1,14 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
-import { mutationId } from "../../src/core/mutation-id.js"
-import { accountFor } from "../../src/core/run-account.js"
 import {
-  printIncrementalSummary,
-  printIncrementalHeader,
+  computeDeltas,
   printAllCachedSummary,
-  computeDeltas
+  printIncrementalHeader,
+  printIncrementalSummary
 } from "../../src/cli/incremental-report.js"
 import { HEADER_SEPARATOR } from "../../src/cli/shared.js"
+import { mutationId } from "../../src/core/mutation-id.js"
+import { accountFor } from "../../src/core/run-account.js"
 import { capture, mutantsWith } from "./helpers.js"
 
 const judged = counts => ({ mutants: mutantsWith(counts) })

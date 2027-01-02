@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -14,8 +14,9 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 
 import { existsSync } from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { sourceCode, fakeWorktree } from "../helpers.js"
+import { fakeWorktree, sourceCode } from "../helpers.js"
 import { retest, survivor } from "./retest-helpers.js"
 
 beforeEach(() => {

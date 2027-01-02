@@ -2,7 +2,7 @@
  * A run asked for in code, by runBatch or runIncremental, gets the verdict
  * of the same run on the command line.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -20,10 +20,11 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 
 import * as fs from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import {
-  LOOPS,
   direntsOf,
+  LOOPS,
   runnerWithLoopingRuns,
   stopTheClock
 } from "../helpers.js"

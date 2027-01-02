@@ -13,7 +13,7 @@ import { toAbortedEntry, toSourceEntry } from "../../core/report-data.js"
 import { printRunReport } from "../report.js"
 import { warningsOfDoubt } from "./doubted-kills.js"
 import { generateMutationsOrWarn } from "./generate-or-warn.js"
-import { mutantReporter, runPreflightTests, printBanner } from "./shared.js"
+import { mutantReporter, printBanner, runPreflightTests } from "./shared.js"
 import { createWorker } from "./worker.js"
 
 /**

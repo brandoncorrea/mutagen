@@ -49,8 +49,9 @@ export function createMemoryProject(fs, createTempCopy, files) {
   }
   const read = path => {
     const text = disk.get(resolve(path))
-    if (text === undefined)
+    if (text === undefined) {
       throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" })
+    }
     return text
   }
   for (const [path, text] of Object.entries(files)) write(path, text)
@@ -170,7 +171,7 @@ function verdictOn(source) {
 
 /** A report in which every mutant of the source survived. */
 export function reportOfSurvivors(path, source) {
-  const name = testMutators[0].name
+  const { name } = testMutators[0]
   const file = normalize(path)
   return JSON.stringify(
     reportOfSurvivorsAt(

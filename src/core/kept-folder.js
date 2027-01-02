@@ -17,8 +17,8 @@ import {
 import { join } from "node:path"
 
 import { holdsWhatItDid, writeFrom } from "./file-origin.js"
-import { isSurelySame, hasSameMarks, stateOf } from "./file-state.js"
-import { KIND, entriesIn } from "./folder-entries.js"
+import { hasSameMarks, isSurelySame, stateOf } from "./file-state.js"
+import { entriesIn, KIND } from "./folder-entries.js"
 import { removeAll } from "./remove-all.js"
 
 const PERMISSIONS = 0o7777
@@ -81,13 +81,15 @@ export function putFolderBack(folder, kept) {
   const found = new Map(
     entriesIn(folder, "").map(({ name, kind }) => [name, kind])
   )
-  for (const [name, kind] of found)
+  for (const [name, kind] of found) {
     if (!isKeptAs(kind, kept.children.get(name))) {
       removeAll(join(folder, name))
       found.delete(name)
     }
-  for (const [name, child] of kept.children)
+  }
+  for (const [name, child] of kept.children) {
     PUT_BACK[child.kind]?.(join(folder, name), child, found.has(name))
+  }
 
   if (!isOpen || mode !== kept.mode) chmodSync(folder, kept.mode)
 }

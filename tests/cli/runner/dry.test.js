@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -12,15 +13,16 @@ vi.mock("node:fs", async importOriginal => {
   }
 })
 
+import { readFileSync } from "node:fs"
+
 import { dryRun } from "../../../src/cli/runner/index.js"
 import { prepareMutationConfig } from "../../../src/core/generate.js"
-import { readFileSync } from "node:fs"
 import {
-  testMutators,
-  sourceCode,
   genericArrowSource,
   mockFs as _mockFs,
-  noop
+  noop,
+  sourceCode,
+  testMutators
 } from "../helpers.js"
 
 const mutationConfig = prepareMutationConfig({ mutators: testMutators })

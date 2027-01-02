@@ -7,7 +7,7 @@
 
 import { realpathSync } from "node:fs"
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:path", async importOriginal => {
   const { win32 } = await importOriginal()

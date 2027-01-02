@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
+
 import { generateMutations } from "../../src/core/ast-engine.js"
 import { javascript } from "../../src/core/ast-mutators.js"
 import { conditionalNegation } from "../../src/core/mutators/statements.js"
@@ -44,8 +45,9 @@ describe("if (cond) → if (!cond)", () => {
       const [mutant] = mutantsOf(ifSource(condition))
       const original = load(ifSource(condition))
       const mutated = load(mutant.source)
-      for (const [a, b] of INPUTS)
+      for (const [a, b] of INPUTS) {
         expect(mutated(a, b), `a=${a} b=${b}`).toBe(!original(a, b))
+      }
     })
 
     it("negates the whole condition of a while", () => {

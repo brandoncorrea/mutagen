@@ -56,8 +56,9 @@ export async function createVitestRunner(sourceFile, options = {}) {
   const testFilter = testFile ? [testFile] : []
   const selection = { testFilter, testFiles, relatedTests, root }
   const previous = openWarmRunners.get(options.previousRunner)
-  if (warm && canMoveOn(previous, vitestOpts))
+  if (warm && canMoveOn(previous, vitestOpts)) {
     return previous.moveOn(sourceFile, { selection, preflightTimeout })
+  }
 
   const { createVitest, version } = await import("vitest/node")
   refuseOlderVitest(version)
@@ -191,8 +192,9 @@ async function moveOnTo(vitest, modules, current, sourceFile, selection) {
 async function preflightWithinLimit(session, { preflightSpecs }, limit) {
   const started = performance.now()
   const run = session.run(preflightSpecs, { endBy: started })
-  if (await resolvesWithin(run, limit))
+  if (await resolvesWithin(run, limit)) {
     return preflightOf(await run, Math.round(performance.now() - started))
+  }
   await session.abort()
   return PREFLIGHT_TIMED_OUT
 }

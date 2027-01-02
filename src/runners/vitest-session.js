@@ -132,9 +132,11 @@ async function withoutVitestSignalHandlers(start) {
   const sigint = process.listeners("SIGINT")
   const sigterm = process.listeners("SIGTERM")
   const vitest = await start()
-  for (const listener of process.listeners("SIGINT"))
+  for (const listener of process.listeners("SIGINT")) {
     if (!sigint.includes(listener)) process.removeListener("SIGINT", listener)
-  for (const listener of process.listeners("SIGTERM"))
+  }
+  for (const listener of process.listeners("SIGTERM")) {
     if (!sigterm.includes(listener)) process.removeListener("SIGTERM", listener)
+  }
   return vitest
 }

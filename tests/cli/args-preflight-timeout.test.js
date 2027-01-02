@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
+
 import { parseArgs } from "../../src/cli/args.js"
 
 const MAX_MS = 2 ** 31 - 1

@@ -11,8 +11,8 @@ function textsUpTo(length) {
 }
 
 function patchesOf(source, replacements) {
-  return Array.from(source + ".").flatMap((_, start) =>
-    Array.from(source.slice(start) + ".").flatMap((_, length) =>
+  return Array.from(`${source}.`).flatMap((_, start) =>
+    Array.from(`${source.slice(start)}.`).flatMap((_, length) =>
       replacements.map(replacement => ({
         start,
         end: start + length,

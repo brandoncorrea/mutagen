@@ -44,8 +44,9 @@ export function git(cwd, args, messages = {}) {
       maxBuffer: Infinity
     })
   } catch ({ code, status, stderr, message }) {
-    if (code === "ENOENT")
+    if (code === "ENOENT") {
       throw new GitError("git is not installed here, or not on the PATH")
+    }
     throw new GitError(messages[status] ?? (stderr?.trim() || message))
   }
 }

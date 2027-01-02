@@ -8,20 +8,20 @@ import { resolve } from "node:path"
 import { readReport } from "../../core/read-report.js"
 import { writeStructuredReportFile } from "../../core/report-data.js"
 import { accountFor } from "../../core/run-account.js"
-import { createBatchWorker } from "./batch-worker.js"
-import { leftOutNote } from "./left-out-report.js"
-import { printSingleBanner, runOnWorker } from "./single.js"
-import { runParallel, createWorkerPool } from "./parallel.js"
-import { printAutoDiffLine } from "../report.js"
+import { autoDiffSummary } from "../auto-diff.js"
 import { createProgressReporter } from "../progress.js"
+import { printAutoDiffLine } from "../report.js"
 import {
   displayPath,
+  HEADER_SEPARATOR,
   isString,
-  parallelWorkerCount,
-  HEADER_SEPARATOR
+  parallelWorkerCount
 } from "../shared.js"
 import { printScoreAndNotes, printScoreLine } from "../summary.js"
-import { autoDiffSummary } from "../auto-diff.js"
+import { createBatchWorker } from "./batch-worker.js"
+import { leftOutNote } from "./left-out-report.js"
+import { createWorkerPool, runParallel } from "./parallel.js"
+import { printSingleBanner, runOnWorker } from "./single.js"
 
 /** Resolves to the run's account (core/run-account.js). */
 export async function runBatch(runContext, jsonOutput, timeout, sourcesToRun) {
@@ -151,11 +151,12 @@ async function runOnBatchWorker(worker, runOptions) {
 }
 
 function createBatchReporter(filesToRun, progress, out) {
-  if (!progress)
+  if (!progress) {
     return {
       startFile() {},
       endFile() {}
     }
+  }
   const reporter = createProgressReporter(filesToRun.map(displayPath), {
     write: out.error
   })

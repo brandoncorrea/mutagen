@@ -3,11 +3,18 @@
  * transform, installed packages, and copied config resolution.
  */
 
-import { describe, it, expect, afterEach } from "vitest"
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs"
-import { join, resolve } from "node:path"
-import { mkdtempSync, rmSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from "node:fs"
 import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+
+import { afterEach, describe, expect, it } from "vitest"
 
 import { createTempCopy } from "../../src/core/temp-copy.js"
 
@@ -45,7 +52,7 @@ function makeTempNextProject() {
   // tsconfig.json with @/ path aliases
   writeFileSync(
     join(root, "tsconfig.json"),
-    JSON.stringify(
+    `${JSON.stringify(
       {
         compilerOptions: {
           baseUrl: ".",
@@ -60,7 +67,7 @@ function makeTempNextProject() {
       },
       null,
       2
-    ) + "\n"
+    )}\n`
   )
 
   // next.config.js
@@ -92,7 +99,7 @@ function makeTempNextProject() {
   )
   writeFileSync(
     join(root, "node_modules", "next", "package.json"),
-    JSON.stringify({ name: "next", version: "14.0.0" }) + "\n"
+    `${JSON.stringify({ name: "next", version: "14.0.0" })}\n`
   )
 
   // .git directory (should be excluded)
@@ -290,7 +297,7 @@ describe("temp-copy with Next.js project", () => {
       // Add a base tsconfig that the main one extends
       writeFileSync(
         join(project, "tsconfig.base.json"),
-        JSON.stringify(
+        `${JSON.stringify(
           {
             compilerOptions: {
               strict: true,
@@ -299,13 +306,13 @@ describe("temp-copy with Next.js project", () => {
           },
           null,
           2
-        ) + "\n"
+        )}\n`
       )
 
       // Update main tsconfig to extend base
       writeFileSync(
         join(project, "tsconfig.json"),
-        JSON.stringify(
+        `${JSON.stringify(
           {
             extends: "./tsconfig.base.json",
             compilerOptions: {
@@ -315,7 +322,7 @@ describe("temp-copy with Next.js project", () => {
           },
           null,
           2
-        ) + "\n"
+        )}\n`
       )
 
       const wt = tracked(createTempCopy(project))
@@ -345,7 +352,7 @@ describe("temp-copy with Next.js project", () => {
 
       writeFileSync(
         join(project, "tsconfig.json"),
-        JSON.stringify(
+        `${JSON.stringify(
           {
             compilerOptions: {
               baseUrl: ".",
@@ -359,7 +366,7 @@ describe("temp-copy with Next.js project", () => {
           },
           null,
           2
-        ) + "\n"
+        )}\n`
       )
 
       const wt = tracked(createTempCopy(project))
@@ -369,7 +376,7 @@ describe("temp-copy with Next.js project", () => {
       )
 
       // All aliases must be preserved
-      const paths = tsconfig.compilerOptions.paths
+      const { paths } = tsconfig.compilerOptions
       expect(paths["@/*"]).toEqual(["./src/*"])
       expect(paths["@components/*"]).toEqual(["./src/components/*"])
       expect(paths["@lib/*"]).toEqual(["./src/lib/*"])

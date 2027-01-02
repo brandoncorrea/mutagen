@@ -83,8 +83,9 @@ export function endTestModules(vitest, specs) {
   for (const { moduleId, project } of specs) {
     const state = vitest.testFileStates[moduleId] ?? "passed"
     const testModule = moduleInState({ moduleId, project, state })
-    for (const reporter of vitest.reporters)
+    for (const reporter of vitest.reporters) {
       reporter.onTestModuleEnd?.(testModule)
+    }
   }
   return runResult(vitest.unhandledErrors)
 }
@@ -224,13 +225,15 @@ export function mockWithPreflightEndingAfter(ms) {
     { moduleId: "test/a.test.js" }
   ])
   useMockVitest(mock)
-  if (ms === Infinity) runStuckInALoop(mock)
-  else
+  if (ms === Infinity) {
+    runStuckInALoop(mock)
+  } else {
     mock.runTestSpecifications.mockImplementationOnce(specs =>
       new Promise(resolve => setTimeout(resolve, ms)).then(() =>
         mock.runTestSpecifications(specs)
       )
     )
+  }
   return mock
 }
 

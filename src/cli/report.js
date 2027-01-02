@@ -15,15 +15,18 @@ export function printRunReport(out, { path, ...entry }) {
   writeCounts(out, account)
   writeSurvivors(out, mutants.filter(isAlive))
   writeUndecided(out, mutants)
-  if (parseError) writeNotParsed(out, parseError)
-  else if (account.allBroken)
+  if (parseError) {
+    writeNotParsed(out, parseError)
+  } else if (account.allBroken) {
     out.log(
       `\nNOT TESTED: none of its mutants parses,` +
         ` by a fault of their mutator.`
     )
-  else if (!account.total) out.log(`\nNo mutants: there was nothing to test.`)
-  else if (account.killed === account.total)
+  } else if (!account.total) {
+    out.log(`\nNo mutants: there was nothing to test.`)
+  } else if (account.killed === account.total) {
     out.log(`\nALL mutations killed. Tests are strong.`)
+  }
 
   out.log(`\n${SECTION_SEPARATOR}\n`)
 }

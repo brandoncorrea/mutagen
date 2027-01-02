@@ -34,18 +34,20 @@ export function readCopyAnyway(copyAnyway) {
  */
 export function copyAnywayError(value) {
   const patterns = patternsOf(value)
-  if (!patterns.every(isPattern))
+  if (!patterns.every(isPattern)) {
     return (
       "copyAnyway in the config must be a path or glob pattern, or a" +
       " list of them."
     )
+  }
   const negation = patterns.findIndex(isNegation)
-  if (negation !== -1)
+  if (negation !== -1) {
     return (
       "copyAnyway in the config names what to copy, but its pattern" +
       ` ${negation + 1} begins with !, for what not to. Name only the files` +
       " to copy."
     )
+  }
 }
 
 function patternsOf(value) {

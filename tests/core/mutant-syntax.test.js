@@ -3,9 +3,8 @@
  * told of, whatever a part of it would say alone.
  */
 
-import { beforeEach, describe, it, expect, vi } from "vitest"
-
 import * as parser from "@babel/parser"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { generateMutations } from "../../src/core/ast-engine.js"
 import { changeText } from "./change-text.js"
@@ -85,7 +84,7 @@ describe("a mutant that its whole source does not take", () => {
   )
 
   it("is told of with the parser's word on the whole source", () => {
-    const { broken } = changeText("b();\n".repeat(50) + "() => { a }", [
+    const { broken } = changeText(`${"b();\n".repeat(50)}() => { a }`, [
       "a",
       "b("
     ])

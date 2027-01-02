@@ -8,15 +8,15 @@ import { resolve } from "node:path"
 import { copyAnywayError } from "../core/copy-anyway.js"
 import { configPreflightTimeoutError } from "../core/preflight-limit.js"
 import { accountFor } from "../core/run-account.js"
-import { diffReports } from "./diff.js"
 import { parseArgs } from "./args.js"
-import { runSingle, runParallel, runBatch, dryRun } from "./runner/index.js"
+import { diffReports } from "./diff.js"
 import { noteOnUnjudged, runIncremental } from "./incremental.js"
-import { runRetest } from "./retest.js"
-import { selectSources } from "./select-sources.js"
-import { sourceFilesError, jsonReportError } from "./source-files.js"
 import { createProgressReporter } from "./progress.js"
+import { runRetest } from "./retest.js"
+import { dryRun, runBatch, runParallel, runSingle } from "./runner/index.js"
+import { selectSources } from "./select-sources.js"
 import { displayPath, isString, parallelWorkerCount } from "./shared.js"
+import { jsonReportError, sourceFilesError } from "./source-files.js"
 import { formatProgressSummary, formatQuietSummary } from "./summary.js"
 
 export async function run(runContext, argv) {
@@ -81,12 +81,13 @@ function prepareRun(runContext, parsed) {
 }
 
 function warnOfUnmatchedTests({ unmatchedTests, out }) {
-  if (unmatchedTests.length)
+  if (unmatchedTests.length) {
     out.error(
       `Warning: no file matches ${unmatchedTests.join(", ")}, in` +
         " testInclude, so --incremental can't see a change in the tests it" +
         " was for\n"
     )
+  }
 }
 
 function pathsErrorOf({ sourceFiles, jsonOutput }) {
@@ -99,8 +100,9 @@ function pathsErrorOf({ sourceFiles, jsonOutput }) {
 
 function configErrorOf(runContext) {
   const { mutationConfig, configPreflightTimeout, copyAnyway } = runContext
-  if (!mutationConfig.mutators.length)
+  if (!mutationConfig.mutators.length) {
     return "The config has no mutators, so there is nothing to run."
+  }
   return (
     configPreflightTimeoutError(configPreflightTimeout) ||
     copyAnywayError(copyAnyway)
@@ -121,8 +123,9 @@ function printPostRunSummary(out, parsed, account) {
 function applyRunFlags(runContext, parsed) {
   const overrides = { minScore: parsed.minScore }
 
-  if (parsed.quiet || parsed.progress)
+  if (parsed.quiet || parsed.progress) {
     overrides.out = { log: () => {}, error: runContext.out.error }
+  }
   if (parsed.progress) overrides.progress = true
   if (parsed.parallel) overrides.parallel = parsed.parallel
   if (parsed.survivorsOnly) overrides.survivorsOnly = true
@@ -156,8 +159,9 @@ function withPreflightTimeout(createRunner, preflightTimeout) {
 
 /** The error for a --json path that is not a report, or undefined. */
 function jsonPathError(jsonOutput) {
-  if (isString(jsonOutput) && jsonOutput !== "-")
+  if (isString(jsonOutput) && jsonOutput !== "-") {
     return jsonReportError(resolve(jsonOutput))
+  }
 }
 
 function hasSeveralFiles(parsed) {
@@ -173,11 +177,12 @@ function runDryRunMode(runContext, parsed) {
       return 0
     }
     const { total, fileCount } = runFilesDryRun(runContext, files)
-    if (parsed.quiet)
+    if (parsed.quiet) {
       runContext.out.error(
         `${total} mutations across ${fileCount}` +
           ` file${fileCount !== 1 ? "s" : ""}\n`
       )
+    }
     return 0
   }
   const count = dryRun(
@@ -197,8 +202,9 @@ function runDryRunMode(runContext, parsed) {
  */
 async function getRunResults(parsed, runContext, timeout) {
   const { jsonOutput } = parsed
-  if (parsed.retestMode)
+  if (parsed.retestMode) {
     return await runRetest(runContext, { ...parsed, timeout })
+  }
   if (parsed.incrementalMode) {
     const account = await runIncremental(
       incrementalConfig(runContext, jsonOutput),
@@ -208,9 +214,10 @@ async function getRunResults(parsed, runContext, timeout) {
     )
     return { ...unlessAllLeftOut(account), note: noteOnUnjudged(account) }
   }
-  if (parsed.allMode)
+  if (parsed.allMode) {
     return unlessAllLeftOut(await runBatch(runContext, jsonOutput, timeout))
-  if (hasSeveralFiles(parsed))
+  }
+  if (hasSeveralFiles(parsed)) {
     return {
       account: await runBatch(
         runContext,
@@ -219,6 +226,7 @@ async function getRunResults(parsed, runContext, timeout) {
         parsed.sourceFiles
       )
     }
+  }
   return { account: await runSingleMode(runContext, parsed, timeout) }
 }
 
@@ -244,8 +252,9 @@ function runDiffMode(runContext, parsed) {
 
 function runFilesDryRun({ mutationConfig, out }, files) {
   let total = 0
-  for (const file of files)
+  for (const file of files) {
     total += dryRun(resolve(file), mutationConfig, null, out)
+  }
   out.log(`\n  Grand total: ${total} mutations across ${files.length} files`)
   return { total, fileCount: files.length }
 }
@@ -302,10 +311,11 @@ function createSingleFileProgress(out, displayPath) {
 }
 
 function getSingleRunResult(runContext, runOptions) {
-  if (runContext.parallel)
+  if (runContext.parallel) {
     return runParallel({
       ...runOptions,
       workerCount: parallelWorkerCount(runContext.parallel)
     })
+  }
   return runSingle(runOptions)
 }

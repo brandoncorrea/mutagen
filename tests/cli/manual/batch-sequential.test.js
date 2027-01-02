@@ -3,8 +3,9 @@
  * from source to source.
  */
 
-import { afterEach, describe, it, expect, vi, beforeEach } from "vitest"
 import { basename, join, resolve } from "node:path"
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -19,20 +20,21 @@ vi.mock("node:fs", async importOriginal => {
 
 vi.mock("../../../src/core/temp-copy.js")
 
-import { createTempCopy } from "../../../src/core/temp-copy.js"
+import { existsSync, readFileSync } from "node:fs"
+
 import { PREFLIGHT_TIMED_OUT } from "../../../src/core/preflight-limit.js"
-import { readFileSync, existsSync } from "node:fs"
+import { createTempCopy } from "../../../src/core/temp-copy.js"
 import {
-  testMutators,
-  sourceCode,
-  fakeRunner,
-  mockFs as _mockFs,
-  fakeWorktree,
   createTestRunner,
-  pathInCopy,
+  fakeRunner,
+  fakeWorktree,
   LOOPS,
+  mockFs as _mockFs,
+  pathInCopy,
   runnerWithLoopingRuns,
-  stopTheClock
+  sourceCode,
+  stopTheClock,
+  testMutators
 } from "../helpers.js"
 
 function mockFs(files) {
@@ -256,11 +258,12 @@ describe("--all, with a runner that fails to close", () => {
     const removedAsItClosed = []
     const withSlowClose = async (...args) => {
       const runner = await createRunner(...args)
-      if (made.length === 3)
+      if (made.length === 3) {
         runner.close.mockImplementation(async () => {
           await new Promise(resolve => setTimeout(resolve, 10))
           removedAsItClosed.push(copies[0].cleanup.mock.calls.length)
         })
+      }
       return runner
     }
 
@@ -334,8 +337,9 @@ describe("--all, when the runners started again after a timed-out run fail their
   })
 
   it("closes the runners given up on, and removes the copy it started in", () => {
-    for (const runner of restarted)
+    for (const runner of restarted) {
       expect(runner.close).toHaveBeenCalledTimes(1)
+    }
     expect(firstCopy.cleanup).toHaveBeenCalledTimes(1)
   })
 })
@@ -426,8 +430,9 @@ describe.each([
     const runners = runnersOf()
     endedOn = runners.endedOn
     createRunner = vi.fn()
-    for (const runner of runners.made)
+    for (const runner of runners.made) {
       createRunner.mockResolvedValueOnce(runner)
+    }
     createRunner.mockResolvedValue(fakeRunner([]))
     const manual = createTestRunner({
       mutators: testMutators,

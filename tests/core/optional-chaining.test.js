@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
+
 import { generateMutations } from "../../src/core/ast-engine.js"
 import { javascript } from "../../src/core/ast-mutators.js"
 
@@ -104,8 +105,9 @@ describe("?. → .", () => {
       "a.b.c",
       "a.b[k]()",
       "x ? .5 : 1"
-    ])
+    ]) {
       expect(mutantsOf(source), source).toEqual([])
+    }
   })
 
   it("gives each mutant its line, the original line and the changed line", () => {

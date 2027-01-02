@@ -1,10 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { spawn } from "node:child_process"
-import { createJestRunner } from "../../src/runners/jest.js"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
 import {
   PREFLIGHT_ABORT_MSG,
   runPreflightTests
 } from "../../src/cli/runner/shared.js"
+import { createJestRunner } from "../../src/runners/jest.js"
 
 vi.mock("node:child_process", () => ({
   spawn: vi.fn()
@@ -418,11 +420,10 @@ describe("a preflight of the Jest runner", () => {
       }
     })
     expect(errors.join("")).toBe(
-      PREFLIGHT_ABORT_MSG +
-        "\nErrors outside any test:\n" +
-        "  Could not read Jest's --json report: JSON Parse error: Unexpected EOF\n" +
-        "  No tests found, exiting with code 1\n" +
-        "Run with `--passWithNoTests` to exit with code 0\n"
+      `${PREFLIGHT_ABORT_MSG}\nErrors outside any test:\n` +
+        `  Could not read Jest's --json report: JSON Parse error: Unexpected EOF\n` +
+        `  No tests found, exiting with code 1\n` +
+        `Run with \`--passWithNoTests\` to exit with code 0\n`
     )
   })
 })

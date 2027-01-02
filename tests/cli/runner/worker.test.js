@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { resolve } from "node:path"
 import { setImmediate } from "node:timers/promises"
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => ({
   ...(await importOriginal()),
@@ -15,9 +16,9 @@ import { CLOSE_LIMIT_MS } from "../../../src/core/close-runner.js"
 import { PREFLIGHT_LIMIT_MS } from "../../../src/core/preflight-limit.js"
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import {
-  LOOPS,
   fakeRunner,
   fakeWorktree,
+  LOOPS,
   pathInCopy,
   runnerWithLoopingRuns
 } from "../helpers.js"
@@ -78,9 +79,10 @@ const neverClosing = runner => ({
 /** createRunner, giving these in turn: an Error is thrown. */
 function creating(...runners) {
   const createRunner = vi.fn()
-  for (const runner of runners)
+  for (const runner of runners) {
     if (runner instanceof Error) createRunner.mockRejectedValueOnce(runner)
     else createRunner.mockResolvedValueOnce(runner)
+  }
   return createRunner
 }
 

@@ -4,7 +4,7 @@
  * some where its new place needs them, an empty statement for one removed,
  * and nothing where the mutator has nothing to change.
  */
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { generateMutations } from "../../src/core/ast-engine.js"
 import { find, mutantsBy } from "./ast-mutators-helpers.js"

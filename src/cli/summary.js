@@ -75,18 +75,21 @@ export function printScoreAndNotes(out, account) {
   if (timedOut) out.log(`Timed out: ${timedOut} (counted as killed)`)
   if (inconclusive) out.log(`Inconclusive: ${inconclusive} (not shown killed)`)
   if (errored) out.log(`Errored: ${errored} (runs that broke down, or not run)`)
-  if (broken)
+  if (broken) {
     out.log(
       `Broken: ${broken} (did not parse, so not run nor in the score,` +
         ` by a fault of: ${mutatorsAtFault(files).join(", ")})`
     )
-  if (allBroken)
+  }
+  if (allBroken) {
     out.log(
       `All broken: ${allBroken}` + " (no mutant of theirs parses, not tested)"
     )
+  }
   if (unparsed) out.log(`Not parsed: ${unparsed} (no mutants, not tested)`)
-  if (leftOut)
+  if (leftOut) {
     out.log(`Left out: ${leftOut} (${reasonsLeftOut(files).join("; ")})`)
+  }
 }
 
 function mutatorsAtFault(files) {

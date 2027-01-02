@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { join, resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -15,15 +16,16 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 
 import { existsSync } from "node:fs"
+
 import { HEADER_SEPARATOR } from "../../../src/cli/shared.js"
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import {
-  sourceCode,
   fakeRunner,
   fakeWorktree,
+  LOOPS,
   runnerWithLoopingRuns,
-  stopTheClock,
-  LOOPS
+  sourceCode,
+  stopTheClock
 } from "../helpers.js"
 import { REPORT, retest, survivor } from "./retest-helpers.js"
 

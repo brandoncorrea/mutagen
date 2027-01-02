@@ -7,10 +7,11 @@
  * itself, not on scheduling order.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import { createPool } from "../../src/core/pool.js"
 import { TimedOutError } from "../../src/core/timeout.js"
-import { FAILED, PASSED, fakeWorker } from "./fake-worker.js"
+import { FAILED, fakeWorker, PASSED } from "./fake-worker.js"
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -100,11 +101,13 @@ describe("result determinism across parallelism levels", () => {
 
   it("is stable across repeated runs with same worker count", async () => {
     const snapshots = []
-    for (let i = 0; i < 5; i++)
+    for (let i = 0; i < 5; i++) {
       snapshots.push(outcomeSnapshot(await runWithWorkers(3)))
+    }
 
-    for (let i = 1; i < snapshots.length; i++)
+    for (let i = 1; i < snapshots.length; i++) {
       expect(snapshots[i]).toEqual(snapshots[0])
+    }
   })
 
   it("preserves killedBy metadata regardless of parallelism", async () => {

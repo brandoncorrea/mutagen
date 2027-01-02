@@ -17,11 +17,12 @@ export async function runOnOriginal(runner, limit) {
   const started = performance.now()
   try {
     const run = runner.run()
-    if (await resolvesWithin(run, limit))
+    if (await resolvesWithin(run, limit)) {
       return {
         ...(await run),
         duration: Math.round(performance.now() - started)
       }
+    }
     return PREFLIGHT_TIMED_OUT
   } catch (error) {
     return preflightBrokenBy(error)
@@ -38,8 +39,9 @@ export function whyNoneIsJudged(original) {
 /** Why a kill shows nothing when the tests didn't pass there after it. */
 export function whyInDoubt(original) {
   const { cannotMutate } = original
-  if (cannotMutate)
+  if (cannotMutate) {
     return `the source couldn't be mutated after its run: ${cannotMutate}`
+  }
   const names = namesAfterColon(original)
   return `${whatFailedBefore(original, "also ")} after its run${names}`
 }
@@ -62,8 +64,9 @@ export function whatFailedBefore(
 /** What one came to that is the last there was, naming no test. */
 export function whatFailed({ cannotMutate, brokeDown, timedOut }) {
   if (cannotMutate) return `the source can't be mutated now: ${cannotMutate}`
-  if (brokeDown)
+  if (brokeDown) {
     return "the test runner also breaks down on the original source now"
+  }
   if (timedOut) return "the tests also do not finish on the original source now"
   return "the tests also fail on the original source now"
 }

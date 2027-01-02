@@ -25,17 +25,20 @@ process.exit(await run(process.argv.slice(2)))
 
 function reasonNotToStart() {
   const { bun } = process.versions
-  if (!bun)
+  if (!bun) {
     return (
       "Mutagen runs on Bun (https://bun.com), not on Node: start it with" +
       " `bun mutagen`."
     )
-  if (!Bun.semver.satisfies(bun, engines.bun))
+  }
+  if (!Bun.semver.satisfies(bun, engines.bun)) {
     return `Mutagen needs Bun ${engines.bun}, and found ${bun}: update Bun.`
-  if (!process.execArgv.includes("--no-env-file"))
+  }
+  if (!process.execArgv.includes("--no-env-file")) {
     return (
       "Started like this, Bun gives the tests what is in the project's" +
       " .env files: start mutagen with `bun mutagen`, or by its path with" +
       " `bun --no-env-file`."
     )
+  }
 }

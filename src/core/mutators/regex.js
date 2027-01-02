@@ -43,10 +43,13 @@ function regexCharMutator(name, char, replacement) {
 function findQuantifierQuestion(pattern) {
   let inClass = false
   for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i] === "\\") i++
-    else if (pattern[i] === "[") inClass = true
-    else if (pattern[i] === "]") inClass = false
-    else if (!inClass && pattern[i] === "?") {
+    if (pattern[i] === "\\") {
+      i++
+    } else if (pattern[i] === "[") {
+      inClass = true
+    } else if (pattern[i] === "]") {
+      inClass = false
+    } else if (!inClass && pattern[i] === "?") {
       if (i > 0 && pattern[i - 1] === "(") continue
       return i
     }

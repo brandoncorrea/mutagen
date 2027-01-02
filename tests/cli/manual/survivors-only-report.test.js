@@ -3,7 +3,7 @@
  * mutant all the same, as the next --incremental run reads its results back
  * from there.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -20,6 +20,7 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 
 import * as fs from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
 import { createMemoryProject, sourceWith } from "../memory-project.js"
 

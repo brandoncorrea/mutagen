@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+
 import { identityOf, mutationId } from "../../src/core/mutation-id.js"
 
 const FILE = "src/a.js"

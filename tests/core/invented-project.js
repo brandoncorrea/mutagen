@@ -68,6 +68,7 @@ function useNoGitSettingsBut(settings) {
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
     "GIT_PREFIX"
-  ])
+  ]) {
     vi.stubEnv(name, undefined)
+  }
 }

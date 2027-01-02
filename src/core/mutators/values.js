@@ -3,7 +3,7 @@
  * Boolean/string/numeric literals, fallbacks, spread, and property access.
  */
 
-import { isStringLiteral, isNumericLiteral } from "./helpers.js"
+import { isNumericLiteral, isStringLiteral } from "./helpers.js"
 import { nextToken, placeOf, replaceNode, replaceWithPart } from "./patches.js"
 import { isTarget } from "./positions.js"
 

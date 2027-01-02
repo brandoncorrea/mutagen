@@ -23,7 +23,7 @@
  */
 
 import { judgeMutant } from "./judge-mutant.js"
-import { STATUS, isKilled } from "./mutation-status.js"
+import { isKilled, STATUS } from "./mutation-status.js"
 import { createOriginalChecks } from "./original-checks.js"
 import { whyInDoubt, whyNoneIsJudged } from "./original-run.js"
 import { emptyOutcomes, recordOutcome } from "./outcomes.js"
@@ -82,8 +82,9 @@ async function judgeOn(worker, work) {
     if (await makeReady(judge)) await judgeOnce(judge, mutation)
     else queue.push(mutation)
   }
-  if (judge.hasRunSince && (judge.kills.length || !options.isLastSource))
+  if (judge.hasRunSince && (judge.kills.length || !options.isLastSource)) {
     await checkOriginal(judge)
+  }
   if (judge.hasGivenUp) giveUp(judge)
 }
 
@@ -132,11 +133,15 @@ async function makeReady(judge) {
 async function checkOriginal(judge) {
   const original = await runOriginal(judge)
   const kills = judge.kills.splice(0)
-  if (original.passed)
-    for (const { mutation, verdict } of kills)
+  if (original.passed) {
+    for (const { mutation, verdict } of kills) {
       settle(judge, { mutation, verdict }, whenOriginalPassed(judge, verdict))
-  else if (kills.length) await judgeAgain(judge, kills)
-  else if (original.isAfresh) judge.hasGivenUp = true
+    }
+  } else if (kills.length) {
+    await judgeAgain(judge, kills)
+  } else if (original.isAfresh) {
+    judge.hasGivenUp = true
+  }
   return original
 }
 
@@ -196,12 +201,13 @@ function leaveAsTimeIsUp(judge) {
 }
 
 function leaveInDoubt(judge, ending) {
-  for (const { mutation, verdict, failure } of judge.doubted.splice(0))
+  for (const { mutation, verdict, failure } of judge.doubted.splice(0)) {
     settle(
       judge,
       { mutation },
       inconclusive(whyNotShown(verdict, failure) + ending)
     )
+  }
 }
 
 function whenOriginalPassed({ checks, work: { options } }, verdict) {
@@ -249,8 +255,9 @@ function giveUp(judge) {
     ? `, and the time to judge mutants again was up ${LONGER}`
     : ""
   const error = `not run: ${whyNoneIsJudged(failure)}${timeUp}`
-  for (const mutation of notRun)
+  for (const mutation of notRun) {
     settle(judge, { mutation }, { status: STATUS.ERROR, error })
+  }
 }
 
 function inconclusive(reason) {

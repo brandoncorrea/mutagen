@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
+
 import { generateMutations } from "../../src/core/ast-engine.js"
 import { javascript } from "../../src/core/ast-mutators.js"
 
@@ -46,8 +47,9 @@ describe("swapping adjacent members of an object literal", () => {
         ...mutatedSources(`x = { ...a, ${member} }`),
         ...mutatedSources(`x = { ${member}, ...a }`)
       ]
-      for (const source of sources)
+      for (const source of sources) {
         expect(() => new Function(source)).not.toThrow()
+      }
     })
   })
 

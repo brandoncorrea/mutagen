@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import {
   accountFor,
@@ -250,7 +250,7 @@ describe("whether a run may pass", () => {
 
   it("is decided by whole counts, for every least score that a run can just meet", () => {
     const wrong = []
-    for (const total of [1, 3, 7, 29, 30, 64, 100])
+    for (const total of [1, 3, 7, 29, 30, 64, 100]) {
       for (let least = 0; least <= 100; least++) {
         const enough = Math.ceil((least * total) / 100)
         const passesWith = killed =>
@@ -259,6 +259,7 @@ describe("whether a run may pass", () => {
           passesWith(enough) && !(enough && passesWith(enough - 1))
         if (!isRight) wrong.push(`${least} of ${total}`)
       }
+    }
 
     expect(wrong).toEqual([])
   })

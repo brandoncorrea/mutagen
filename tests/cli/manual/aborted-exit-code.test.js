@@ -6,8 +6,9 @@
  * would.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { basename, resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -23,21 +24,22 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/pool.js")
 vi.mock("../../../src/core/temp-copy.js")
 
+import { existsSync, readFileSync } from "node:fs"
+
+import { mutationId } from "../../../src/core/mutation-id.js"
 import { createPool } from "../../../src/core/pool.js"
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, existsSync } from "node:fs"
-import { mutationId } from "../../../src/core/mutation-id.js"
 import {
-  testMutators,
-  sourceCode,
-  mockFs as _mockFs,
-  fakeWorktree,
   createTestRunner,
   fakeRunner,
-  outcomes,
+  fakeWorktree,
   hashOf,
+  mockFs as _mockFs,
+  outcomes,
+  reportOfSurvivorsAt,
   setupPool,
-  reportOfSurvivorsAt
+  sourceCode,
+  testMutators
 } from "../helpers.js"
 
 function mockFs(files) {
@@ -105,10 +107,12 @@ function runOne(source, flags) {
 /** A runner for a source that does what its tests do. */
 function runnerFor(sourceFile) {
   const tests = TESTS[basename(sourceFile)]
-  if (tests === "fail")
+  if (tests === "fail") {
     return runnerGiving({ passed: false, killedBy: ["tests/fails.test.js"] })
-  if (tests === "hang")
+  }
+  if (tests === "hang") {
     return { run: vi.fn(() => new Promise(() => {})), close: closed() }
+  }
   return fakeRunner([{ passed: true }, RUNS[tests]])
 }
 

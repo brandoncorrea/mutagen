@@ -11,14 +11,16 @@
  */
 export function parseJestOutput(jsonString, stderr) {
   const { results, problem } = readTestResults(jsonString)
-  if (problem)
+  if (problem) {
     return noVerdict(`Could not read Jest's --json report: ${problem}`, stderr)
+  }
   const ran = results.filter(ranTests)
-  if (!ran.length)
+  if (!ran.length) {
     return noVerdict(
       "Jest ran no test: its report lists no test file that ran one",
       stderr
     )
+  }
   const failed = ran.filter(isFailure)
   return {
     passed: !failed.length,

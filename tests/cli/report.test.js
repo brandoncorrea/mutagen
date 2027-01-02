@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { printRunReport } from "../../src/cli/report.js"
 import { SECTION_SEPARATOR } from "../../src/cli/shared.js"

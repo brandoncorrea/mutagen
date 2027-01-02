@@ -64,8 +64,9 @@ export async function retest(report, sources, options = {}) {
 function serveFiles(report, sources) {
   const files = {}
   if (report) files[resolve(REPORT)] = JSON.stringify(report)
-  for (const [file, content] of Object.entries(sources))
+  for (const [file, content] of Object.entries(sources)) {
     files[resolve(file)] = content
+  }
   readFileSync.mockImplementation(path => {
     if (path in files) return files[path]
     throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" })

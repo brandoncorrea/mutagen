@@ -23,8 +23,9 @@ const BEHIND_LINK =
 export function whyWithout(source, { projectRoot, root, leftOut }) {
   const path = relative(projectRoot, source)
   if (!isInside(projectRoot, source)) return NOT_IN_PROJECT
-  if (!existsSync(join(root, path)))
+  if (!existsSync(join(root, path))) {
     return leftOutBecause(reasonOf(path.replaceAll(sep, "/"), leftOut))
+  }
   if (!isInside(root, realpathSync.native(join(root, path)))) return BEHIND_LINK
 }
 

@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
+
 import { generateMutations } from "../../src/core/ast-engine.js"
 import { javascript } from "../../src/core/ast-mutators.js"
 

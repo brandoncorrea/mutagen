@@ -1,9 +1,9 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import {
+  configPreflightTimeoutError,
   MAX_PREFLIGHT_TIMEOUT_MS,
-  PREFLIGHT_LIMIT_MS,
-  configPreflightTimeoutError
+  PREFLIGHT_LIMIT_MS
 } from "../../src/core/preflight-limit.js"
 
 describe("PREFLIGHT_LIMIT_MS", () => {

@@ -12,9 +12,9 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
-  readdirSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -78,8 +78,9 @@ function everythingIn(folder, path = "") {
       const at = join(folder, entry)
       const stat = lstatSync(at)
       if (stat.isSymbolicLink()) return [`${entry} -> ${readlinkSync(at)}`]
-      if (stat.isDirectory())
+      if (stat.isDirectory()) {
         return [`${entry}/ ${stat.mode}`, ...everythingIn(folder, entry)]
+      }
       const text = stat.isFile() ? readFileSync(at, "utf-8") : "no file"
       return [`${entry} ${stat.mode} ${Math.round(stat.mtimeMs)} ${text}`]
     })
@@ -122,8 +123,9 @@ const DEEDS = {
     write("linked", "a file")
   },
   "empties the copy": () => {
-    for (const name of readdirSync(copy.root))
+    for (const name of readdirSync(copy.root)) {
       rmSync(inCopy(name), { recursive: true })
+    }
   }
 }
 
@@ -145,8 +147,9 @@ const DEEDS_THAT_LEAD_OUT = {
   },
   "writes a folder of links that lead out": () => {
     mkdirSync(inCopy("ways"))
-    for (const name of ["one", "two"])
+    for (const name of ["one", "two"]) {
       symlinkSync(outside, inCopy(`ways/${name}`), "junction")
+    }
   }
 }
 
@@ -281,9 +284,11 @@ describe("keep()", () => {
     const temp = join(copy.root, "..")
     for (const name of copiesIn(temp).filter(
       name => name !== basename(copy.root)
-    ))
-      for (const file of readdirSync(join(temp, name)))
+    )) {
+      for (const file of readdirSync(join(temp, name))) {
         writeFileSync(join(temp, name, file), "spoilt, and longer")
+      }
+    }
 
     write("cache.txt", "changed by a mutant")
 

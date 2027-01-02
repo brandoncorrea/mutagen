@@ -3,8 +3,9 @@
  * of those files, not of the configured sources.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { resolve } from "node:path"
+
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -19,16 +20,17 @@ vi.mock("node:fs", async importOriginal => {
 
 vi.mock("../../../src/core/temp-copy.js")
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+
 import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, writeFileSync, existsSync } from "node:fs"
 import {
-  testMutators,
-  sourceCode,
-  fakeRunner,
-  mockFs as _mockFs,
-  fakeWorktree,
+  capture,
   createTestRunner,
-  capture
+  fakeRunner,
+  fakeWorktree,
+  mockFs as _mockFs,
+  sourceCode,
+  testMutators
 } from "../helpers.js"
 
 function mockFs(files) {

@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
+
 import { javascript } from "../../src/core/ast-mutators.js"
 
 describe("ast-mutators", () => {
@@ -90,12 +91,14 @@ describe("ast-mutators", () => {
         "ObjectProperty",
         "ObjectMethod"
       ])
-      for (const mutator of javascript)
-        for (const type of mutator.types)
+      for (const mutator of javascript) {
+        for (const type of mutator.types) {
           expect(
             valid.has(type),
             `${mutator.name}: unknown node type '${type}'`
           ).toBe(true)
+        }
+      }
     })
   })
 })

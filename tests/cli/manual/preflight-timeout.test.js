@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { resolve } from "node:path"
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal()
@@ -15,20 +16,21 @@ vi.mock("node:fs", async importOriginal => {
 vi.mock("../../../src/core/temp-copy.js")
 vi.mock("../../../src/core/pool.js")
 
-import { createTempCopy } from "../../../src/core/temp-copy.js"
-import { readFileSync, existsSync } from "node:fs"
-import { createPool } from "../../../src/core/pool.js"
+import { existsSync, readFileSync } from "node:fs"
+
 import { mutationId } from "../../../src/core/mutation-id.js"
+import { createPool } from "../../../src/core/pool.js"
 import { PREFLIGHT_LIMIT_MS } from "../../../src/core/preflight-limit.js"
+import { createTempCopy } from "../../../src/core/temp-copy.js"
 import {
-  testMutators,
-  sourceCode,
-  mockFs as _mockFs,
-  fakeWorktree,
   createTestRunner,
+  fakeWorktree,
+  mockFs as _mockFs,
   outcomes,
+  reportOfSurvivorsAt,
   setupPool,
-  reportOfSurvivorsAt
+  sourceCode,
+  testMutators
 } from "../helpers.js"
 
 function mockFs(files) {
