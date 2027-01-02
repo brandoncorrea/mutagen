@@ -415,4 +415,7 @@ bun run test:coverage
 
 # Only tests affected by uncommitted changes
 bun run test --changed
+
+# Lint and layout
+bun run check
 ```

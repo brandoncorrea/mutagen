@@ -52,7 +52,12 @@
     "test:watch": "bun --bun vitest",
     "test:coverage": "bun --bun vitest run --coverage",
     "mutate": "bun --no-env-file src/bin/mutagen.js --incremental --progress --parallel 8 --json reports/mutation/mutations.json",
-    "mutate:dry": "bun --no-env-file src/bin/mutagen.js --all --dry-run"
+    "mutate:dry": "bun --no-env-file src/bin/mutagen.js --all --dry-run",
+    "check": "bun run lint && bun run format:check",
+    "lint": "bun lint --max-warnings=0",
+    "lint:fix": "bun fmt && bun lint --fix && bun fmt || (bun fmt && exit 1)",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
   },
   "peerDependencies": {
     "vitest": "^5.1.1"

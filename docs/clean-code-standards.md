@@ -184,8 +184,11 @@ return { name: name, email: email, role: role }
 return { name, email, role }
 ```
 
-**No trailing commas.** The last item in a list or the last property in an object does
-not get a trailing comma. It's noise.
+**No semicolons, no trailing commas, double quotes.** Leave the semicolon off the end of
+a statement, and the comma off the last item of a list or object. Quote strings with `"`.
+
+`bun run lint:fix` lays the code out, sorts its imports and mends what the linter can.
+`bun run check` fails on what is left. The settings are in `bunfig.toml`.
 
 ```javascript
 // Noisy
@@ -527,7 +530,7 @@ Group imports into sections, separated by a blank line, in this order:
 3. **Internal modules** — your own code, relative imports
 
 Within each group, sort alphabetically by module path. This makes imports scannable,
-keeps diffs clean, and makes duplicates obvious.
+keeps diffs clean, and makes duplicates obvious. `bun fmt` does it.
 
 ```javascript
 import { extname } from 'node:path'

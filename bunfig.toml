@@ -1,0 +1,46 @@
+# How code is laid out: bun fmt. Markdown is prose, which it would rewrap.
+# The samples stand for other people's code: their odd layout is what the
+# mutators are tested on. The fixtures of the runners are what Jest wrote.
+[fmt]
+semi = false
+trailingComma = "none"
+arrowParens = "avoid"
+ignorePatterns = [
+  "*.md",
+  "coverage/",
+  "reports/",
+  ".beads/",
+  ".claude/",
+  "tests/core/samples/",
+  "tests/runners/fixtures/"
+]
+
+# Organized Imports: built-ins, packages, then our own code.
+[fmt.sortImports]
+groups = ["builtin", "external", ["internal", "parent", "sibling", "index"]]
+
+# Bun's default rules, and what docs/clean-code-standards.md asks for that a
+# linter can judge. What it cannot, such as a vague name, is for review. The
+# samples break the rules on purpose, each to be mutated as it is.
+[lint]
+ignorePatterns = [
+  "coverage/",
+  "reports/",
+  ".beads/",
+  ".claude/",
+  "tests/core/samples/"
+]
+
+[lint.rules]
+"arrow-body-style" = ["error", "as-needed"]
+"eqeqeq" = "error"
+"curly" = ["error", "multi-line", "consistent"]
+"no-empty" = ["warn", { allowEmptyCatch = true }]
+"no-var" = "error"
+"object-shorthand" = ["error", "properties"]
+"prefer-const" = "error"
+"prefer-template" = "error"
+"prefer-destructuring" = [
+  "error",
+  { VariableDeclarator = { object = true, array = false }, AssignmentExpression = { object = false, array = false } }
+]

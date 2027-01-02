@@ -1194,6 +1194,12 @@ own test runner.
     # Dry Run mutation tests
     bun run mutate:dry
 
+    # Check the code style
+    bun run check
+
+    # Fix the code style
+    bun run lint:fix
+
 
 ### Release
 
